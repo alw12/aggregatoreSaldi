@@ -184,8 +184,8 @@ export default async function TransfersPage({ searchParams }: PageProps<"/bonifi
                 </li>
               ) : (
                 <li>
-                  Copia i dati uno per uno e incollali nel modulo del bonifico. Niente QR: l’app di {draft.bank} lo legge solo per
-                  pagoPA e bollettini, non per i bonifici.
+                  Copia i dati uno per uno e incollali nel modulo del bonifico. Niente QR: l’app di {draft.bank} non legge il QR
+                  dei bonifici (tra le tue banche funziona solo con Revolut).
                 </li>
               )}
               <li>Conferma nell’app della banca, poi torna qui e segnalo come fatto: finisce nello storico e tra i “Già pagati”.</li>
