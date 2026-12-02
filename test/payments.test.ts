@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankSupport, describeStatus, epcPayload, formatIban, isValidIban, MANUAL_STATUS, parseTransfer, paymentBody, pasteAmount, pickPaymentType, sepaText } from "@/lib/payments";
+import { bankSupport, describeStatus, epcPayload, formatIban, isValidIban, MANUAL_STATUS, parseTransfer, paymentBody, pasteAmount, pickPaymentType, readsSepaQr, sepaText } from "@/lib/payments";
 import { recentBeneficiaries, type StoredPayment } from "@/lib/payment-store";
 
 const base = { fromUid: "acc-1", name: "Mario Rossi", iban: "IT60 X054 2811 1010 0000 0123 456", amount: "1.250,50", reference: "Affitto dicembre", instant: false };
@@ -135,6 +135,12 @@ describe("QR code SEPA (EPC069-12)", () => {
 
   it("importo da incollare con la virgola", () => {
     expect(pasteAmount(1234.5)).toBe("1234,50");
+  });
+
+  it("niente QR per le app che non lo leggono (BancoPosta)", () => {
+    expect(readsSepaQr("BancoPosta")).toBe(false);
+    expect(readsSepaQr("Poste Italiane")).toBe(false);
+    expect(readsSepaQr("Intesa Sanpaolo")).toBe(true);
   });
 
   it("fatto dall'app della banca: stato definitivo e positivo", () => {

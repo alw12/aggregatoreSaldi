@@ -772,7 +772,7 @@ div.pie-item { padding: 6px 4px; }
 .copy-text code { font-size: 14px; }
 .pay-manual { display: grid; gap: 12px; padding-top: 14px; border-top: 1px solid var(--border); }
 .pay-manual-body { display: grid; gap: 14px; }
-@media (min-width: 560px) { .pay-manual-body { grid-template-columns: auto minmax(0, 1fr); align-items: start; } }
+@media (min-width: 560px) { .pay-manual-body:not(.no-qr) { grid-template-columns: auto minmax(0, 1fr); align-items: start; } }
 .pay-qr { margin: 0; display: grid; justify-items: center; gap: 6px; }
 /* Il QR resta nero su bianco anche col tema scuro: le app delle banche lo leggono meglio */
 .pay-qr img { display: block; width: 200px; height: 200px; border-radius: var(--radius); background: #fff; }

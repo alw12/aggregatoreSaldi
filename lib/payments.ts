@@ -104,6 +104,13 @@ export function epcPayload(d: Pick<TransferDraft, "name" | "iban" | "amount" | "
   ].join("\n");
 }
 
+/**
+ * App delle banche che non leggono il QR SEPA: il loro "Inquadra QR" accetta solo pagoPA, bollettini e
+ * simili e scarta il codice come "non valido". Per queste si mostrano solo i dati da copiare.
+ */
+const NO_SEPA_QR = [/poste|bancoposta/i];
+export const readsSepaQr = (bank: string) => !NO_SEPA_QR.some((r) => r.test(bank));
+
 /** Stato di un bonifico fatto a mano dall'app della banca, con i dati preparati qui. */
 export const MANUAL_STATUS = "MANUAL";
 
