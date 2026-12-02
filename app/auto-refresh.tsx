@@ -9,9 +9,9 @@ const MIN_GAP_MS = 60_000;
 
 /**
  * Tiene i saldi aggiornati mentre l'app è aperta: ricarica i dati quando la rilettura in background
- * è finita (`pending`), quando torni sull'app dal telefono e ogni 5 minuti se resta in primo piano.
+ * è finita (`pending`), quando torni sull'app dal telefono e ogni 5 minuti (o `everyMs`) se resta in primo piano.
  */
-export function AutoRefresh({ pending }: { pending: boolean }) {
+export function AutoRefresh({ pending, everyMs = EVERY_MS }: { pending: boolean; everyMs?: number }) {
   const router = useRouter();
   const last = useRef(0);
   const pendingDone = useRef(false);
@@ -30,18 +30,18 @@ export function AutoRefresh({ pending }: { pending: boolean }) {
 
   useEffect(() => {
     const refresh = () => {
-      if (document.visibilityState !== "visible" || Date.now() - last.current < MIN_GAP_MS) return;
+      if (document.visibilityState !== "visible" || Date.now() - last.current < Math.min(MIN_GAP_MS, everyMs) - 1_000) return;
       last.current = Date.now();
       pendingDone.current = false;
       router.refresh();
     };
-    const timer = setInterval(refresh, EVERY_MS);
+    const timer = setInterval(refresh, everyMs);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [router]);
+  }, [router, everyMs]);
 
   return null;
 }

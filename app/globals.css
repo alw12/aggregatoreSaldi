@@ -766,3 +766,19 @@ div.pie-item { padding: 6px 4px; }
 .pay-status.ko { color: var(--negative); }
 .pay-status.wait { color: var(--warn-text); }
 .pay-void { color: var(--muted); text-decoration: line-through; }
+
+/* ── Live ────────────────────────────────────────────── */
+
+.live-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+.live-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: var(--accent); align-self: center;
+  animation: live-pulse 2s ease-in-out infinite;
+}
+@keyframes live-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+.live-account { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+.live-account:first-child { border-top: 0; }
+.live-account .account-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spark { display: block; width: 72px; height: 22px; }
+.spark path { fill: none; stroke: var(--s1); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+@media (max-width: 380px) { .spark { display: none; } .live-account { grid-template-columns: minmax(0, 1fr) auto; } }

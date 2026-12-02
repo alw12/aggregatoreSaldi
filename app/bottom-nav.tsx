@@ -19,6 +19,7 @@ const TABS = [
 
 const MORE = [
   { href: "/essenziale", label: "Essenziale" },
+  { href: "/live", label: "Live (si aggiorna da sola)" },
   { href: "/bonifici", label: "Bonifici" },
   { href: "/budget", label: "Budget e spese ricorrenti" },
   { href: "/report", label: "Report del mese" },

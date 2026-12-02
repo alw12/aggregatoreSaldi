@@ -5,6 +5,7 @@ import { PrivacyToggle } from "./privacy";
 const SECTIONS = [
   { href: "/", label: "Panoramica" },
   { href: "/essenziale", label: "Essenziale" },
+  { href: "/live", label: "Live" },
   { href: "/grafici", label: "Grafici" },
   { href: "/movimenti", label: "Movimenti" },
   { href: "/bonifici", label: "Bonifici" },
