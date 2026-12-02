@@ -325,6 +325,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .tile-value { font-size: 22px; font-weight: 400; letter-spacing: -0.02em; white-space: nowrap; }
 .tile-value.neg { color: var(--negative); }
 .tile-sub { color: var(--muted); font-size: 12px; }
+a.tile-link { color: inherit; }
+a.tile-link:hover { text-decoration: none; border-color: var(--faint); }
+.alerts.essential-alerts { margin: 0 0 12px; }
 .section-head { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 28px 0 10px; }
 .duo { display: grid; gap: 14px; }
 @media (min-width: 640px) { .duo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .duo > .chart-card { margin-bottom: 0; } }
