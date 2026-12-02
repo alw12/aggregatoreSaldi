@@ -42,7 +42,10 @@ export type HoldingView = Holding & {
 };
 
 const KEY = "saldi:portfolio";
-const PRICE_TTL = 15 * 60;
+// Yahoo: 2 minuti, così crypto e prezzi seguono il mercato (ETF e azioni europee hanno comunque ~15 minuti di ritardo).
+// Le fonti di riserva sono pagine e API gratuite con limiti stretti: restano a 15 minuti.
+const PRICE_TTL = 2 * 60;
+const FALLBACK_TTL = 15 * 60;
 // Una fonte di prezzi lenta non deve bloccare la pagina: si passa alla riserva o al prezzo manuale
 const PRICE_TIMEOUT_MS = 6000;
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36";
@@ -227,7 +230,7 @@ async function fetchQuote(symbol: string): Promise<{ price: number; currency: st
   };
 }
 
-/** Prezzo in EUR con cache Redis di 15 minuti; converte le altre valute con il cambio Yahoo. */
+/** Prezzo in EUR con cache Redis di 2 minuti; converte le altre valute con il cambio Yahoo. */
 async function priceEur(symbol: string): Promise<{ price: number; time: string }> {
   const r = redis();
   const key = `saldi:px:${symbol}`;
@@ -278,7 +281,7 @@ async function coinGeckoPrice(id: string): Promise<{ price: number; time: string
   return { price, time: new Date().toISOString() };
 }
 
-/** Prezzo dalla fonte di riserva (justETF per ISIN, CoinGecko per crypto), con la stessa cache di 15 minuti. */
+/** Prezzo dalla fonte di riserva (justETF per ISIN, CoinGecko per crypto), con cache di 15 minuti. */
 async function fallbackPriceEur(id: string): Promise<{ price: number; time: string }> {
   const r = redis();
   const key = `saldi:px:${id}`;
@@ -290,7 +293,7 @@ async function fallbackPriceEur(id: string): Promise<{ price: number; time: stri
   if (coin) value = await coinGeckoPrice(coin.id);
   else if (ISIN_RE.test(id)) value = await justEtfPrice(id);
   else throw new Error(`Nessuna fonte di riserva per ${id}`);
-  if (r) await r.set(key, value, { ex: PRICE_TTL });
+  if (r) await r.set(key, value, { ex: FALLBACK_TTL });
   return value;
 }
 
