@@ -5,7 +5,7 @@ import { describePisError as describeError } from "@/lib/pis";
 import { psuHeadersFrom } from "@/lib/data";
 import { ebRedirectUrl, requestOrigin } from "@/lib/origin";
 import { PAY_STATE_COOKIE, bindState, getPayment, lockSend, removePayment, unlockSend, savePayment, type StoredPayment } from "@/lib/payment-store";
-import { parseTransfer, paymentBody, pickPaymentType } from "@/lib/payments";
+import { MANUAL_STATUS, parseTransfer, paymentBody, pickPaymentType } from "@/lib/payments";
 import { listSessions } from "@/lib/store";
 
 function back(request: NextRequest, params: Record<string, string> = {}) {
@@ -33,6 +33,14 @@ export async function POST(request: NextRequest) {
     const p = await getPayment(id);
     if (p?.status === "draft") await removePayment(id);
     return back(request);
+  }
+
+  // Fatto dall'app della banca con i dati preparati qui: va nello storico e tra i beneficiari già pagati
+  if (action === "paid") {
+    const p = await getPayment(id);
+    if (!p || p.status !== "draft") return back(request, { error: "Bonifico non trovato o già segnato" });
+    await savePayment({ ...p, status: MANUAL_STATUS, final: true });
+    return back(request, { esito: id });
   }
 
   if (action === "send") {

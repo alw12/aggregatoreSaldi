@@ -5,9 +5,11 @@ import { AUTH_COOKIE, authRole } from "@/lib/auth";
 import { loadDashboard, psuHeadersFrom, type AccountView, type BankView } from "@/lib/data";
 import { getPayment as fetchPayment } from "@/lib/eb";
 import { listPayments, recentBeneficiaries, savePayment, type StoredPayment } from "@/lib/payment-store";
-import { bankSupport, describeStatus, formatIban, maskIban, MAX_NAME, MAX_REFERENCE, type BankSupport } from "@/lib/payments";
+import { bankSupport, describeStatus, epcPayload, formatIban, maskIban, MAX_NAME, MAX_REFERENCE, pasteAmount, type BankSupport } from "@/lib/payments";
 import { pisCoverage, type PisCoverage } from "@/lib/pis";
+import { qrDataUrl } from "@/lib/qr";
 import { hasStore } from "@/lib/store";
+import { CopyField } from "@/app/claude/copy-field";
 
 export const dynamic = "force-dynamic";
 
@@ -64,7 +66,11 @@ function StatusLine({ p }: { p: StoredPayment }) {
   );
 }
 
-/** Bonifici SEPA dai conti collegati, autorizzati ogni volta con la SCA della banca. */
+/**
+ * Bonifici SEPA dai conti collegati. Di norma Saldi prepara i dati (QR code SEPA e campi da copiare) e il
+ * bonifico si fa dall'app della banca; se l'applicazione Enable Banking ha i pagamenti (PIS) abilitati
+ * si può anche avviare da qui, con la SCA della banca.
+ */
 export default async function TransfersPage({ searchParams }: PageProps<"/bonifici">) {
   const sp = await searchParams;
   const error = str(sp.error) || null;
@@ -87,11 +93,10 @@ export default async function TransfersPage({ searchParams }: PageProps<"/bonifi
   }
 
   const support = new Map(banks.map((b) => [b.sessionId, bankSupport({ name: b.bank, country: b.country }, coverage)]));
-  // Prima i conti delle banche che accettano bonifici: il primo è quello proposto
+  // Conti con IBAN: il bonifico si fa dall'app della banca, quindi va bene qualunque conto collegato
   const sources: Source[] = banks
     .filter((b) => !b.expired)
-    .flatMap((bank) => bank.accounts.filter((a) => a.iban).map((account) => ({ bank, account })))
-    .sort((a, b) => Number(support.get(a.bank.sessionId)?.kind === "none") - Number(support.get(b.bank.sessionId)?.kind === "none"));
+    .flatMap((bank) => bank.accounts.filter((a) => a.iban).map((account) => ({ bank, account })));
   const draft = draftId ? payments.find((p) => p.id === draftId && p.status === "draft") ?? null : null;
   const outcome = outcomeId ? payments.find((p) => p.id === outcomeId) ?? null : null;
   const history = payments.filter((p) => p.status !== "draft");
@@ -115,6 +120,7 @@ export default async function TransfersPage({ searchParams }: PageProps<"/bonifi
   const nameFor = (iban: string) => recents.find((r) => r.iban === iban)?.name ?? "";
   const ownTargets = sources.filter((s) => s.account.uid !== v.da);
   const draftSource = draft ? sources.find((s) => s.account.uid === draft.fromUid) : undefined;
+  const qr = draft ? await qrDataUrl(epcPayload(draft)).catch(() => null) : null;
 
   return (
     <main className="container">
@@ -129,26 +135,6 @@ export default async function TransfersPage({ searchParams }: PageProps<"/bonifi
         <div className={`notice${describeStatus(outcome.status).tone === "ko" || outcome.status === "error" ? " error" : " ok"}`}>
           {fmt(outcome.amount, outcome.currency)} a {outcome.name}: <StatusLine p={outcome} />
         </div>
-      )}
-
-      {!draft && banks.length > 0 && (
-        <section className="card bank">
-          <div className="bank-head">
-            <div className="bank-name">Le tue banche</div>
-          </div>
-          {banks.map((b) => (
-            <div key={b.sessionId} className="account">
-              <div>
-                <div className="account-label">{b.bank}</div>
-                <div className="account-iban"><SupportLine s={support.get(b.sessionId)!} bank={b} /></div>
-              </div>
-            </div>
-          ))}
-          <p className="form-hint" style={{ margin: "10px 0 0" }}>
-            Dall&apos;elenco ufficiale di Enable Banking, riletto due volte al giorno. Dice cosa accetta la banca: per partire serve anche
-            che la tua applicazione Enable Banking sia abilitata ai pagamenti.
-          </p>
-        </section>
       )}
 
       {draft ? (
@@ -169,15 +155,52 @@ export default async function TransfersPage({ searchParams }: PageProps<"/bonifi
           {draftSource?.account.amount != null && draftSource.account.amount < draft.amount && (
             <div className="notice">L&apos;ultimo saldo letto (<span className="amount">{fmt(draftSource.account.amount, draft.currency)}</span>) è più basso dell&apos;importo: la banca potrebbe rifiutarlo.</div>
           )}
-          <p className="form-hint" style={{ margin: 0 }}>
-            Premendo “Autorizza in banca” vai su {draft.bank}, che ti mostra di nuovo i dati e chiede la conferma con le tue credenziali
-            (SCA). Finché non confermi lì non parte nulla.
-          </p>
+          <div className="pay-manual">
+            <div className="form-title">Fallo dall’app di {draft.bank}</div>
+            <div className="pay-manual-body">
+              {qr && (
+                <figure className="pay-qr">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- data URL generato qui, niente da ottimizzare */}
+                  <img src={qr} width={200} height={200} alt={`QR code SEPA: ${fmt(draft.amount, draft.currency)} a ${draft.name}`} />
+                  <figcaption>
+                    <a href={qr} download={`bonifico-${draft.name.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase()}.png`}>Salva il QR</a>
+                  </figcaption>
+                </figure>
+              )}
+              <div className="pay-copy">
+                <CopyField label="Beneficiario" value={draft.name} />
+                <CopyField label="IBAN" value={formatIban(draft.iban)} copy={draft.iban} />
+                <CopyField label="Importo" value={pasteAmount(draft.amount)} />
+                <CopyField label="Causale" value={draft.reference} />
+              </div>
+            </div>
+            <ol className="pay-steps">
+              <li>Apri l’app di {draft.bank} e vai su <strong>Bonifico</strong>{draft.instant ? <> (scegli <strong>istantaneo</strong>)</> : null}.</li>
+              <li>
+                Se l’app ha “paga con QR” o l’icona della fotocamera, inquadra il QR da un altro schermo, oppure salvalo e caricalo
+                dalla galleria. Altrimenti copia i dati uno per uno.
+              </li>
+              <li>Conferma nell’app della banca, poi torna qui e segnalo come fatto: finisce nello storico e tra i “Già pagati”.</li>
+            </ol>
+            {isOwner && (
+              <form method="post" action="/api/payments">
+                <input type="hidden" name="id" value={draft.id} />
+                <button className="btn btn-primary" type="submit" name="action" value="paid">L’ho fatto: segna come pagato</button>
+              </form>
+            )}
+          </div>
           {isOwner && (
-            <form method="post" action="/api/payments" className="form-grid">
-              <input type="hidden" name="id" value={draft.id} />
-              <button className="btn btn-primary" type="submit" name="action" value="send">Autorizza in banca</button>
-            </form>
+            <details className="pay-pis">
+              <summary>Oppure avvialo da qui via Enable Banking</summary>
+              <p className="form-hint">
+                Funziona solo se la tua applicazione Enable Banking ha i pagamenti (PIS) abilitati: altrimenti la banca risponde
+                “pagamenti non abilitati”. Vai su {draft.bank}, che ti mostra di nuovo i dati e chiede la conferma (SCA).
+              </p>
+              <form method="post" action="/api/payments">
+                <input type="hidden" name="id" value={draft.id} />
+                <button className="btn btn-ghost" type="submit" name="action" value="send">Autorizza in banca</button>
+              </form>
+            </details>
           )}
           <div className="pay-actions">
             <Link className="btn btn-ghost" href={`/bonifici?modifica=${draft.id}`}>Modifica</Link>
@@ -203,7 +226,7 @@ export default async function TransfersPage({ searchParams }: PageProps<"/bonifi
             <select name="from" defaultValue={v.da} required>
               {sources.map(({ bank, account }) => (
                 <option key={account.uid} value={account.uid}>
-                  {bank.bank} · {account.label} ({maskIban(account.iban)}){support.get(bank.sessionId)?.kind === "none" ? " · non accetta bonifici" : ""}
+                  {bank.bank} · {account.label} ({maskIban(account.iban)})
                 </option>
               ))}
             </select>
@@ -257,10 +280,10 @@ export default async function TransfersPage({ searchParams }: PageProps<"/bonifi
           </label>
           <label className="check">
             <input type="checkbox" name="instant" defaultChecked={v.istantaneo} />
-            Istantaneo (arriva in pochi secondi, se la banca lo permette via API)
+            Istantaneo (arriva in pochi secondi; lo scegli nell’app della banca)
           </label>
           <button className="btn btn-primary" type="submit" disabled={!isOwner}>Continua</button>
-          <p className="form-hint" style={{ margin: 0 }}>Prima di partire vedi il riepilogo; poi la conferma la dai sulla tua banca.</p>
+          <p className="form-hint" style={{ margin: 0 }}>Nel riepilogo trovi il QR code e i dati da copiare nell’app della banca.</p>
         </form>
       )}
 
@@ -286,6 +309,27 @@ export default async function TransfersPage({ searchParams }: PageProps<"/bonifi
             </div>
           ))}
         </section>
+      )}
+
+      {!draft && banks.length > 0 && (
+        <details className="card bank pay-pis">
+          <summary>Bonifici automatici via Enable Banking</summary>
+          <p className="form-hint" style={{ margin: "8px 0 0" }}>
+            Per avviare il bonifico da Saldi, invece che dall’app della banca, serve che la tua applicazione Enable Banking abbia i
+            pagamenti (PIS) abilitati: di solito è riservato a chi ha una licenza da istituto di pagamento.
+          </p>
+          {banks.map((b) => (
+            <div key={b.sessionId} className="account">
+              <div>
+                <div className="account-label">{b.bank}</div>
+                <div className="account-iban"><SupportLine s={support.get(b.sessionId)!} bank={b} /></div>
+              </div>
+            </div>
+          ))}
+          <p className="form-hint" style={{ margin: "10px 0 0" }}>
+            Dall&apos;elenco ufficiale di Enable Banking, riletto due volte al giorno: dice cosa accetta ogni banca via API.
+          </p>
+        </details>
       )}
     </main>
   );

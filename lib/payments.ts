@@ -80,6 +80,33 @@ export function parseTransfer(form: {
 /** Importo come lo vuole l'API: stringa con due decimali e il punto. */
 export const apiAmount = (n: number) => n.toFixed(2);
 
+/** Importo da incollare nell'app della banca: virgola decimale, senza separatore delle migliaia. */
+export const pasteAmount = (n: number) => n.toFixed(2).replace(".", ",");
+
+/**
+ * Testo del QR code SEPA (EPC069-12, versione 002): l'app della banca lo inquadra e compila il bonifico
+ * con beneficiario, IBAN, importo e causale. Il BIC nell'area SEPA si può lasciare vuoto.
+ * Nome e causale arrivano già ripuliti da `parseTransfer` (caratteri SEPA, 70 e 140 al massimo).
+ */
+export function epcPayload(d: Pick<TransferDraft, "name" | "iban" | "amount" | "reference">): string {
+  return [
+    "BCD", // servizio
+    "002", // versione
+    "1", // UTF-8
+    "SCT", // bonifico SEPA
+    "", // BIC
+    sepaText(d.name, MAX_NAME),
+    normalizeIban(d.iban),
+    `EUR${apiAmount(d.amount)}`,
+    "", // codice scopo
+    "", // riferimento strutturato (in alternativa alla causale)
+    sepaText(d.reference, MAX_REFERENCE),
+  ].join("\n");
+}
+
+/** Stato di un bonifico fatto a mano dall'app della banca, con i dati preparati qui. */
+export const MANUAL_STATUS = "MANUAL";
+
 /**
  * Stati ISO 20022 del pagamento (enum PaymentStatus di Enable Banking). Se la banca dice che lo stato
  * è definitivo (final_status) non lo si richiede più; senza quell'informazione decide "final" qui.
@@ -104,6 +131,7 @@ const STATUS: Record<string, PaymentStatus> = {
   ACCR: { label: "Annullato su richiesta", tone: "ko", final: true },
   PACR: { label: "Annullato in parte", tone: "ko", final: true },
   RJCR: { label: "Annullamento rifiutato", tone: "wait", final: false },
+  MANUAL: { label: "Fatto dall'app della banca", tone: "ok", final: true },
 };
 
 export function describeStatus(code: string | undefined, finalFromBank?: boolean): PaymentStatus {
