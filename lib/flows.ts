@@ -11,6 +11,23 @@ export type Movement = {
   account: string; // "Banca, conto"
   counterIban?: string | null;
   kind: Kind;
+  info?: MoveInfo;
+};
+
+/** Il resto di quello che dice la banca sul movimento, per la scheda di dettaglio (campi solo se presenti). */
+export type MoveInfo = {
+  text?: string; // causale completa
+  code?: string; // tipo di operazione secondo la banca
+  mcc?: string; // codice esercente ISO 18245
+  opDate?: string; // data dell'operazione (per le carte: il giorno dell'acquisto)
+  booked?: string; // data di contabilizzazione
+  valueDate?: string; // data valuta
+  pending?: boolean;
+  town?: string;
+  country?: string;
+  address?: string;
+  original?: { amount: number; currency: string; rate?: number }; // importo nella valuta dell'acquisto
+  note?: string;
 };
 
 // Soldi spostati verso broker, salvadanai e risparmio: non sono spese, sono messi da parte
