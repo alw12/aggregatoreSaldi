@@ -5,7 +5,7 @@ import { psuHeadersFrom } from "@/lib/data";
 import { hasStore } from "@/lib/store";
 import { byAssetClass } from "@/lib/portfolio";
 import { recordSnapshot, todayRome } from "@/lib/history";
-import { changeSince, loadOverview, type Overview } from "@/lib/overview";
+import { loadOverview, type Overview } from "@/lib/overview";
 import { computeAlerts } from "@/lib/alerts";
 import { addMonths, runway } from "@/lib/budget";
 import { reportMonths } from "@/lib/report";
@@ -16,7 +16,7 @@ import { InflationCard } from "./inflation";
 import { QuickEdit } from "./quick-edit";
 import { Nav } from "./nav";
 import { AutoRefresh } from "./auto-refresh";
-import { AllocationBar } from "./charts";
+import { AllocationBar, HoldingBars } from "./charts";
 import { TrendChart } from "./trend-chart";
 import { Gain, longDate, qty, share, years } from "./detail-format";
 
@@ -25,7 +25,6 @@ export const dynamic = "force-dynamic";
 function fmt(amount: number, currency: string) {
   return new Intl.NumberFormat("it-IT", { style: "currency", currency, useGrouping: "always" }).format(amount);
 }
-const signed = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always", signDisplay: "always" }).format(n);
 
 function maskIban(iban?: string) {
   return iban ? `${iban.slice(0, 4)} •••• ${iban.slice(-4)}` : undefined;
@@ -55,26 +54,6 @@ function HeroAmount({ value }: { value: number }) {
       {head}
       <span className="cents">{tail}</span>
     </>
-  );
-}
-
-/** Variazione a 7 e 30 giorni; se lo storico è più corto, dall'inizio. */
-function Changes({ days }: { days: Overview["days"] }) {
-  const rows: { label: string; delta: number }[] = [];
-  const w = changeSince(days, 7);
-  const m = changeSince(days, 30);
-  if (w) rows.push({ label: "in 7 giorni", delta: w.delta });
-  if (m) rows.push({ label: "in 30 giorni", delta: m.delta });
-  else if (days.length >= 2) rows.push({ label: `dal ${shortDate(days[0].date)}`, delta: days.at(-1)!.total - days[0].total });
-  if (!rows.length) return null;
-  return (
-    <div className="hero-changes">
-      {rows.map((r) => (
-        <span key={r.label} className={`change ${r.delta >= 0 ? "up" : "down"}`}>
-          <span aria-hidden>{r.delta >= 0 ? "▲" : "▼"}</span> {signed(r.delta)} <span className="change-label">{r.label}</span>
-        </span>
-      ))}
-    </div>
   );
 }
 
@@ -152,6 +131,16 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const snap = o.today;
   if (snap) after(() => recordSnapshot(snap));
   const trend = o.days.map((s) => ({ date: s.date, value: s.total }));
+  // Solo i conti (banche collegate e conti manuali, in EUR): giorno per giorno e conto per conto
+  const accountsTrend = o.days.map((s) => ({ date: s.date, value: s.cash }));
+  const accountRows = [
+    ...banks.flatMap((b) =>
+      b.accounts
+        .filter((a) => a.currency === "EUR" && a.amount !== null && a.amount > 0)
+        .map((a) => ({ key: a.uid, label: `${b.bank}, ${a.label}`, value: a.amount ?? 0 })),
+    ),
+    ...manualAccounts.filter((a) => a.currency === "EUR" && a.amount > 0).map((a) => ({ key: a.id, label: a.name, value: a.amount })),
+  ].sort((a, b) => b.value - a.value);
   // Per le quote del Dettaglio: quello che hai (liquidità positiva + investito), senza debiti e beni
   const owned = Math.max(0, t.cash) + t.invested;
   const bankEur = (b: (typeof banks)[number]) => b.accounts.reduce((s, a) => s + (a.currency === "EUR" ? (a.amount ?? 0) : 0), 0);
@@ -179,7 +168,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           <section className="hero" aria-labelledby="hero-label">
             <div id="hero-label" className="hero-label">Patrimonio netto</div>
             <div className="hero-value"><HeroAmount value={t.net} /></div>
-            <Changes days={o.days} />
+            <div className="hero-alt">
+              <span className="hero-alt-label">Sui conti</span>
+              <span className="hero-alt-value">{fmt(t.cash, "EUR")}</span>
+            </div>
             {t.debts > 0 && (
               <div className="hero-alt">
                 <span className="hero-alt-label">Senza debiti</span>
@@ -241,6 +233,23 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           {autonomy && <RunwayCard r={autonomy} link={<> Dettagli in <Link href="/budget">Budget</Link>.</>} />}
 
           {inflation && <InflationCard inf={inflation} impact={wealthImpact(inflation, t, o.days)} />}
+
+          <section className="card chart-card">
+            <div className="chart-title">Sui conti: {fmt(t.cash, "EUR")}</div>
+            {accountsTrend.length >= 2 ? (
+              <>
+                <p className="chart-note">Somma dei saldi di tutti i conti, senza investimenti, buoni, carte e debiti, dal {shortDate(accountsTrend[0].date)}.</p>
+                <TrendChart points={accountsTrend} label="Sui conti" />
+              </>
+            ) : (
+              <p className="chart-note">Somma dei saldi di tutti i conti. Ogni giorno viene salvata: da domani qui compare la linea dell’andamento.</p>
+            )}
+            {accountRows.length > 1 && (
+              <div className="split-sub">
+                <HoldingBars caption="Conto per conto" rows={accountRows} slot={1} />
+              </div>
+            )}
+          </section>
 
           <section className="card chart-card">
             <div className="chart-title">Andamento</div>
