@@ -179,7 +179,16 @@ export function pickBalance(balances: Balance[]): Balance | undefined {
   )[0];
 }
 
-export type Party = { name?: string };
+export type PostalAddress = {
+  street_name?: string;
+  building_number?: string;
+  post_code?: string;
+  town_name?: string;
+  country_sub_division?: string;
+  country?: string;
+  address_line?: string[] | null;
+};
+export type Party = { name?: string; postal_address?: PostalAddress | null };
 export type Transaction = {
   entry_reference?: string;
   transaction_id?: string;
@@ -194,7 +203,10 @@ export type Transaction = {
   creditor_account?: { iban?: string } | null;
   debtor_account?: { iban?: string } | null;
   remittance_information?: string[] | null;
-  bank_transaction_code?: { description?: string } | null;
+  bank_transaction_code?: { description?: string; code?: string; sub_code?: string } | null;
+  merchant_category_code?: string;
+  exchange_rate?: { exchange_rate?: string; instructed_amount?: Amount | null } | null;
+  note?: string;
 };
 
 /** Movimenti dal `dateFrom` (YYYY-MM-DD), seguendo la paginazione della banca (al massimo 10 pagine). */

@@ -1,7 +1,7 @@
 import "server-only";
 import { EbError, getTransactions, type PsuHeaders, type Transaction } from "./eb";
 import { listSessions, redis } from "./store";
-import { classify, ownPattern, type Movement } from "./flows";
+import { classify, ownPattern, type MoveInfo, type Movement } from "./flows";
 import { applyLoanPayments } from "./debts";
 import { recordDeductions } from "./deductions-store";
 
@@ -33,6 +33,38 @@ function partyOf(t: Transaction): string {
   const counter = t.credit_debit_indicator === "DBIT" ? t.creditor?.name : t.debtor?.name;
   const text = counter || t.remittance_information?.filter(Boolean).join(" ") || t.bank_transaction_code?.description || "Movimento";
   return text.replace(/\s+/g, " ").trim().slice(0, 80);
+}
+
+const clip = (s: string | undefined | null, n: number) => s?.replace(/\s+/g, " ").trim().slice(0, n) || undefined;
+
+/** Dettagli per la scheda del movimento: solo i campi che la banca riempie, accorciati (stanno in cache). */
+function infoOf(t: Transaction): MoveInfo {
+  const party = t.credit_debit_indicator === "DBIT" ? t.creditor : t.debtor;
+  const addr = party?.postal_address;
+  const code = t.bank_transaction_code;
+  const orig = t.exchange_rate?.instructed_amount;
+  const origAmount = orig ? Number(orig.amount) : NaN;
+  const rate = Number(t.exchange_rate?.exchange_rate);
+  const street = [addr?.street_name, addr?.building_number].filter(Boolean).join(" ");
+  const info: MoveInfo = {
+    text: clip(t.remittance_information?.filter(Boolean).join(" "), 300),
+    code: clip([code?.description, code?.code && [code.code, code.sub_code].filter(Boolean).join("/")].filter(Boolean).join(" · "), 80),
+    mcc: /^\d{4}$/.test(t.merchant_category_code ?? "") ? t.merchant_category_code : undefined,
+    opDate: t.transaction_date ?? undefined,
+    booked: t.booking_date ?? undefined,
+    valueDate: t.value_date ?? undefined,
+    pending: t.status === "PDNG" || undefined,
+    town: clip(addr?.town_name, 60),
+    country: /^[A-Z]{2}$/.test(addr?.country ?? "") ? addr?.country : undefined,
+    address: clip(street ? [street, addr?.post_code].filter(Boolean).join(", ") : addr?.address_line?.join(", "), 120),
+    original:
+      orig && orig.currency !== t.transaction_amount.currency && Number.isFinite(origAmount)
+        ? { amount: origAmount, currency: orig.currency, ...(Number.isFinite(rate) && rate > 0 ? { rate } : {}) }
+        : undefined,
+    note: clip(t.note, 140),
+  };
+  for (const k of Object.keys(info) as (keyof MoveInfo)[]) if (info[k] === undefined) delete info[k];
+  return info;
 }
 
 function describe(e: unknown): string {
@@ -88,6 +120,7 @@ export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsRe
                 account,
                 counterIban,
                 kind: classify(amount, party, counterIban, ownIbans, own),
+                info: infoOf(t),
               };
             });
           const value: Cached = { fetchedAt: new Date().toISOString(), moves };

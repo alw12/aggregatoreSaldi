@@ -12,6 +12,9 @@ import { loadCatOpts } from "@/lib/cat-store";
 import { biggestChanges, compareCategories, previousPeriod } from "@/lib/compare";
 import { Delta } from "@/app/delta";
 import { CATEGORIES, categorize, spendingByCategory, type CatOpts } from "@/lib/categories";
+import { displayParty } from "@/lib/party";
+import { moveDetails } from "@/lib/move-details";
+import type { Movement } from "@/lib/flows";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +29,82 @@ const daysBefore = (iso: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 const TAG: Partial<Record<Kind, string>> = { invest: "messo da parte", internal: "giroconto" };
+const dayLong = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+/** Cosa dice la banca del movimento: si apre toccando la riga. */
+function MoveInfoList({ m }: { m: Movement }) {
+  const d = moveDetails(m);
+  return (
+    <dl className="tx-details">
+      <dt>Quando</dt>
+      <dd>
+        {dayLong(d.date)}
+        {d.time ? `, ore ${d.time}` : <span className="tx-dim"> · ora non indicata dalla banca</span>}
+        {d.pending && <span className="tx-tag">in attesa</span>}
+      </dd>
+      {(d.booked || d.valueDate) && (
+        <>
+          <dt>Sul conto</dt>
+          <dd>
+            {d.booked && `contabilizzato il ${shortDate(d.booked)}`}
+            {d.booked && d.valueDate && " · "}
+            {d.valueDate && `valuta ${shortDate(d.valueDate)}`}
+          </dd>
+        </>
+      )}
+      <dt>Dove</dt>
+      <dd>
+        {d.place || d.address ? [d.address, d.place].filter(Boolean).join(", ") : <span className="tx-dim">non indicato dalla banca</span>}
+        {d.mapQuery && (
+          <>
+            {" · "}
+            <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.mapQuery)}`} target="_blank" rel="noopener noreferrer">
+              mappa
+            </a>
+          </>
+        )}
+      </dd>
+      <dt>Online?</dt>
+      <dd>
+        {d.channel === "online" ? <strong>Sì, online</strong> : d.channel === "store" || d.channel === "atm" ? <strong>No, {d.channelLabel.toLowerCase()}</strong> : d.channelLabel}
+        {d.why && <span className="tx-dim"> · {d.why}</span>}
+      </dd>
+      {d.mcc && (
+        <>
+          <dt>Esercente</dt>
+          <dd>{d.mcc}</dd>
+        </>
+      )}
+      {d.card && (
+        <>
+          <dt>Carta</dt>
+          <dd>•••• {d.card}</dd>
+        </>
+      )}
+      {d.original && (
+        <>
+          <dt>Importo originale</dt>
+          <dd>{d.original}</dd>
+        </>
+      )}
+      <dt>Conto</dt>
+      <dd>{m.account}</dd>
+      {d.note && (
+        <>
+          <dt>Nota</dt>
+          <dd>{d.note}</dd>
+        </>
+      )}
+      <dt>Descrizione</dt>
+      <dd className="tx-raw">
+        {d.text}
+        {d.code && <span className="tx-dim"> · {d.code}</span>}
+      </dd>
+      {!m.info && <dd className="tx-dim tx-wide">Gli altri dettagli (indirizzo, codice esercente, data dell’acquisto) arrivano alla prossima lettura dalla banca.</dd>}
+    </dl>
+  );
+}
 
 /** Entrate e uscite dai conti collegati: quanto risparmi davvero ogni mese e dove vanno i soldi. */
 export default async function MovementsPage({ searchParams }: PageProps<"/movimenti">) {
@@ -199,11 +278,13 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
               <div className="chart-title">Ultimi movimenti</div>
               <a className="btn btn-ghost" href="/api/movements/export" download>Scarica CSV</a>
             </div>
+            <p className="chart-note">Tocca un movimento per vedere giorno e ora, luogo e se è stato pagato online.</p>
             <div className="tx-list">
               {data.moves.slice(0, 40).map((m) => (
-                <div key={m.id} className="tx">
+                <details key={m.id} className="tx-item">
+                <summary className="tx">
                   <span className="tx-party">
-                    {m.party}
+                    {displayParty(m.party)}
                     {TAG[m.kind] && <span className="tx-tag">{TAG[m.kind]}</span>}
                   </span>
                   <span className="tx-meta">
@@ -218,7 +299,9 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                     )}
                   </span>
                   <span className={`tx-amount${m.amount > 0 ? " in" : ""}`}>{m.amount > 0 ? "+" : ""}{eur(m.amount)}</span>
-                </div>
+                </summary>
+                <MoveInfoList m={m} />
+                </details>
               ))}
             </div>
           </section>
