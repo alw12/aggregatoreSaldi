@@ -58,7 +58,8 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
   );
   const multi = groups.length > 1;
   const instruments = byInstrument(holdings);
-  const shared = instruments.filter((i) => i.brokers.length > 1);
+  // Lo stesso strumento su più broker: in ogni riga una nota con gli altri broker e il totale
+  const shared = new Map(instruments.filter((i) => new Set(i.brokers).size > 1).map((i) => [i.id, i]));
   const classes = byAssetClass(holdings);
 
   return (
@@ -107,31 +108,6 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
         </section>
       )}
 
-      {shared.length > 0 && (
-        <section className="card bank">
-          <div className="bank-head">
-            <div>
-              <div className="bank-name">Su più broker</div>
-              <div className="bank-meta">Lo stesso strumento, sommato</div>
-            </div>
-          </div>
-          {shared.map((i) => (
-            <div key={i.id} className="account">
-              <div>
-                <div className="account-label">{i.name}</div>
-                <div className="account-iban">
-                  {i.id}, {num(i.qty)} quote su {i.brokers.join(" e ")}
-                </div>
-              </div>
-              <div style={{ textAlign: "right" }}>
-                <div className="amount">{eur(i.value)}</div>
-                <Gain gain={i.gain} cost={i.cost} />
-              </div>
-            </div>
-          ))}
-        </section>
-      )}
-
       {groups.map(({ broker, items }) => {
         const t = totals(items);
         return (
@@ -154,6 +130,15 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
                     {h.price !== null && <> a {eur(h.price)}{h.priceSource === "manuale" ? " (manuale)" : ""}</>}
                     {h.avgCost ? <>, carico {eur(h.avgCost)}</> : null}
                   </div>
+                  {shared.has(h.id) && (() => {
+                    const i = shared.get(h.id)!;
+                    const others = [...new Set(i.brokers)].filter((b) => b !== h.broker);
+                    return (
+                      <div className="account-iban shared-note">
+                        Anche su {others.join(" e ")}: in tutto {num(i.qty)} quote, {eur(i.value)}
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div style={{ textAlign: "right" }}>
                   {h.value !== null ? <div className="amount">{eur(h.value)}</div> : <div className="err">{h.error}</div>}
@@ -175,7 +160,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
         <div className="form-title">Aggiungi o aggiorna posizione</div>
         <p className="form-hint">
           Per aggiornare dopo un acquisto del PAC, reinserisci lo stesso ISIN e broker con le quote totali nuove.
-          Le posizioni Scalable si aggiornano anche da sole ogni settimana.
+          Le posizioni Scalable si aggiornano anche da sole, con la sincronizzazione automatica.
         </p>
         <label>
           Broker
