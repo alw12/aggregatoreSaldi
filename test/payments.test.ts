@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankSupport, describeStatus, formatIban, isValidIban, parseTransfer, paymentBody, pickPaymentType, sepaText } from "@/lib/payments";
+import { bankSupport, describeStatus, epcPayload, formatIban, isValidIban, MANUAL_STATUS, parseTransfer, paymentBody, pasteAmount, pickPaymentType, sepaText } from "@/lib/payments";
 import { recentBeneficiaries, type StoredPayment } from "@/lib/payment-store";
 
 const base = { fromUid: "acc-1", name: "Mario Rossi", iban: "IT60 X054 2811 1010 0000 0123 456", amount: "1.250,50", reference: "Affitto dicembre", instant: false };
@@ -112,5 +112,32 @@ describe("banche e bonifici", () => {
     expect(bankSupport({ name: "Revolut", country: "IT" }, coverage)).toEqual({ kind: "none" });
     expect(bankSupport({ name: "Revolut", country: "LT" }, coverage)).toMatchObject({ kind: "unknown", error: expect.stringMatching(/403/) });
     expect(bankSupport({ name: "X", country: "FR" }, coverage).kind).toBe("unknown");
+  });
+});
+
+describe("QR code SEPA (EPC069-12)", () => {
+  it("righe nell'ordine dello standard, BIC vuoto, importo col punto", () => {
+    const text = epcPayload({ name: "Mario Rossi", iban: "it60 x054 2811 1010 0000 0123 456", amount: 150, reference: "Affitto dicembre" });
+    expect(text.split("\n")).toEqual([
+      "BCD", "002", "1", "SCT", "", "Mario Rossi", "IT60X0542811101000000123456", "EUR150.00", "", "", "Affitto dicembre",
+    ]);
+  });
+
+  it("nome e causale ripuliti e accorciati, entro i 331 byte del formato", () => {
+    const text = epcPayload({ name: `Società Àbc ${"x".repeat(100)}`, iban: "IT60X0542811101000000123456", amount: 1234.5, reference: "é".repeat(200) });
+    const lines = text.split("\n");
+    expect(lines[5].length).toBeLessThanOrEqual(70);
+    expect(lines[5].startsWith("Societa Abc")).toBe(true);
+    expect(lines[7]).toBe("EUR1234.50");
+    expect(lines[10].length).toBeLessThanOrEqual(140);
+    expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(331);
+  });
+
+  it("importo da incollare con la virgola", () => {
+    expect(pasteAmount(1234.5)).toBe("1234,50");
+  });
+
+  it("fatto dall'app della banca: stato definitivo e positivo", () => {
+    expect(describeStatus(MANUAL_STATUS)).toMatchObject({ tone: "ok", final: true });
   });
 });
