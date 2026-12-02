@@ -5,7 +5,7 @@ import { AUTH_COOKIE, authRole } from "@/lib/auth";
 import { loadDashboard, psuHeadersFrom, type AccountView, type BankView } from "@/lib/data";
 import { getPayment as fetchPayment } from "@/lib/eb";
 import { listPayments, recentBeneficiaries, savePayment, type StoredPayment } from "@/lib/payment-store";
-import { bankSupport, describeStatus, epcPayload, formatIban, maskIban, MAX_NAME, MAX_REFERENCE, pasteAmount, type BankSupport } from "@/lib/payments";
+import { bankSupport, describeStatus, epcPayload, formatIban, maskIban, MAX_NAME, MAX_REFERENCE, pasteAmount, readsSepaQr, type BankSupport } from "@/lib/payments";
 import { pisCoverage, type PisCoverage } from "@/lib/pis";
 import { qrDataUrl } from "@/lib/qr";
 import { hasStore } from "@/lib/store";
@@ -120,7 +120,8 @@ export default async function TransfersPage({ searchParams }: PageProps<"/bonifi
   const nameFor = (iban: string) => recents.find((r) => r.iban === iban)?.name ?? "";
   const ownTargets = sources.filter((s) => s.account.uid !== v.da);
   const draftSource = draft ? sources.find((s) => s.account.uid === draft.fromUid) : undefined;
-  const qr = draft ? await qrDataUrl(epcPayload(draft)).catch(() => null) : null;
+  // Il QR serve solo se l'app della banca da cui parte il bonifico sa leggerlo
+  const qr = draft && readsSepaQr(draft.bank) ? await qrDataUrl(epcPayload(draft)).catch(() => null) : null;
 
   return (
     <main className="container">
@@ -157,7 +158,7 @@ export default async function TransfersPage({ searchParams }: PageProps<"/bonifi
           )}
           <div className="pay-manual">
             <div className="form-title">Fallo dall’app di {draft.bank}</div>
-            <div className="pay-manual-body">
+            <div className={`pay-manual-body${qr ? "" : " no-qr"}`}>
               {qr && (
                 <figure className="pay-qr">
                   {/* eslint-disable-next-line @next/next/no-img-element -- data URL generato qui, niente da ottimizzare */}
@@ -176,10 +177,17 @@ export default async function TransfersPage({ searchParams }: PageProps<"/bonifi
             </div>
             <ol className="pay-steps">
               <li>Apri l’app di {draft.bank} e vai su <strong>Bonifico</strong>{draft.instant ? <> (scegli <strong>istantaneo</strong>)</> : null}.</li>
-              <li>
-                Se l’app ha “paga con QR” o l’icona della fotocamera, inquadra il QR da un altro schermo, oppure salvalo e caricalo
-                dalla galleria. Altrimenti copia i dati uno per uno.
-              </li>
+              {qr ? (
+                <li>
+                  Se l’app ha “paga con QR” o l’icona della fotocamera, inquadra il QR da un altro schermo, oppure salvalo e caricalo
+                  dalla galleria. Altrimenti copia i dati uno per uno.
+                </li>
+              ) : (
+                <li>
+                  Copia i dati uno per uno e incollali nel modulo del bonifico. Niente QR: l’app di {draft.bank} lo legge solo per
+                  pagoPA e bollettini, non per i bonifici.
+                </li>
+              )}
               <li>Conferma nell’app della banca, poi torna qui e segnalo come fatto: finisce nello storico e tra i “Già pagati”.</li>
             </ol>
             {isOwner && (
