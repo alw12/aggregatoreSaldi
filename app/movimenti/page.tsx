@@ -130,7 +130,10 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   const avg = averageMonth(flows, today.slice(0, 7));
   const since = daysBefore(today, 30);
   const top = data ? topSpending(data.moves, since) : [];
-  const months = flows.map((f) => f.month).reverse().slice(0, 4);
+  const months = flows.map((f) => f.month).reverse().slice(0, 12);
+  // Da quando parte lo storico: la banca dà 90-120 giorni, l'archivio tiene quello che è già stato letto
+  const oldest = data?.moves.at(-1)?.date ?? null;
+  const historyMonths = oldest ? Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${oldest}T00:00:00Z`)) / (30.44 * 86_400_000))) : 0;
   const [catFrom, catTo] = period === "30" ? [since, today] : [`${period}-01`, `${period}-31`];
   const categories = data ? spendingByCategory(data.moves, catFrom, catTo, cat) : [];
   const catTotal = categories.reduce((t, c) => t + c.total, 0);
@@ -158,6 +161,16 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
         <div className="notice">
           Non letti: {data.errors.join("; ")}. Se il consenso è vecchio, ricollega la banca da <Link href="/connect">Collega banca</Link> per dare accesso ai movimenti.
         </div>
+      )}
+
+      {data && data.moves.length > 0 && oldest && (
+        <p className="chart-note">
+          Storico dal <strong>{new Date(`${oldest}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</strong>
+          {historyMonths >= 1 ? `, circa ${historyMonths} ${historyMonths === 1 ? "mese" : "mesi"}` : ""}.
+          {historyMonths < 6 && (
+            <> Per averne fino a 12, <Link href="/connect">ricollega la banca</Link>: subito dopo il collegamento Saldi le chiede tutto lo storico che concede e lo tiene.</>
+          )}
+        </p>
       )}
 
       {data && data.moves.length > 0 && (

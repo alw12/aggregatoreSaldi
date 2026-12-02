@@ -1,7 +1,12 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { authorizeSession, getPayment } from "@/lib/eb";
 import { STATE_COOKIE, saveSession, type StoredAccount } from "@/lib/store";
 import { PAY_STATE_COOKIE, paymentForState, savePayment } from "@/lib/payment-store";
+import { loadMovements, resetHistoryRead } from "@/lib/transactions";
+import { psuHeadersFrom } from "@/lib/data";
+
+// Dopo il collegamento si scarica lo storico lungo (fino a 12 mesi, molte pagine): serve più tempo del normale
+export const maxDuration = 60;
 
 function back(request: NextRequest, params: Record<string, string>) {
   const url = new URL("/connect", request.url);
@@ -77,6 +82,13 @@ export async function GET(request: NextRequest) {
       validUntil: session.access.valid_until,
       createdAt: new Date().toISOString(),
       accounts,
+    });
+
+    // SCA appena fatta: è il momento in cui la banca concede più storico. Si chiede subito, dopo la risposta
+    const psu = psuHeadersFrom(request.headers);
+    after(async () => {
+      await resetHistoryRead(accounts.map((a) => a.uid)).catch(() => undefined);
+      await loadMovements(psu).catch(() => undefined);
     });
 
     const res = NextResponse.redirect(new URL("/", request.url), 303);

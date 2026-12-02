@@ -210,10 +210,11 @@ export type Transaction = {
 };
 
 /** Movimenti dal `dateFrom` (YYYY-MM-DD), seguendo la paginazione della banca (al massimo 10 pagine). */
-export async function getTransactions(accountUid: string, dateFrom: string, psu?: PsuHeaders): Promise<Transaction[]> {
+/** `maxPages`: uno storico di 12 mesi può arrivare in molte pagine. */
+export async function getTransactions(accountUid: string, dateFrom: string, psu?: PsuHeaders, maxPages = 10): Promise<Transaction[]> {
   const out: Transaction[] = [];
   let key: string | undefined;
-  for (let page = 0; page < 10; page++) {
+  for (let page = 0; page < maxPages; page++) {
     const qs = new URLSearchParams({ date_from: dateFrom, ...(key ? { continuation_key: key } : {}) });
     const data = await ebFetch<{ transactions?: Transaction[]; continuation_key?: string | null }>(`/accounts/${accountUid}/transactions?${qs}`, { psu });
     out.push(...(data.transactions ?? []));
