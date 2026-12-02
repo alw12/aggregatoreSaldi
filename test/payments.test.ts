@@ -137,10 +137,11 @@ describe("QR code SEPA (EPC069-12)", () => {
     expect(pasteAmount(1234.5)).toBe("1234,50");
   });
 
-  it("niente QR per le app che non lo leggono (BancoPosta)", () => {
+  it("QR solo per le app che lo leggono (Revolut)", () => {
+    expect(readsSepaQr("Revolut")).toBe(true);
     expect(readsSepaQr("BancoPosta")).toBe(false);
-    expect(readsSepaQr("Poste Italiane")).toBe(false);
-    expect(readsSepaQr("Intesa Sanpaolo")).toBe(true);
+    expect(readsSepaQr("BBVA")).toBe(false);
+    expect(readsSepaQr("Wise")).toBe(false);
   });
 
   it("fatto dall'app della banca: stato definitivo e positivo", () => {
