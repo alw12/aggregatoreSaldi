@@ -97,23 +97,25 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .tools { display: flex; gap: 4px; }
 .tools form { margin: 0; }
 
-.sections {
-  display: flex; gap: 6px; margin: 14px -16px 0; padding: 0 16px;
+/* Menu a due livelli: gruppi in testata (su telefono nella barra in basso), pagine del gruppo sotto */
+.navgroups { display: flex; gap: 2px; margin: 0 auto 0 20px; }
+.navgroup-link {
+  padding: 7px 14px; border-radius: 999px; font-size: 15px; font-weight: 550; color: var(--muted);
+}
+.navgroup-link:hover { color: var(--text); text-decoration: none; background: var(--sunken); }
+.navgroup-link[aria-current="true"] { color: var(--accent); background: var(--accent-soft); }
+
+.subnav {
+  display: flex; gap: 2px; margin: 14px 0 0; padding: 4px;
+  background: var(--sunken); border-radius: 999px; width: fit-content; max-width: 100%;
   overflow-x: auto; scrollbar-width: none;
 }
-.sections::-webkit-scrollbar { display: none; }
-/* Da tablet in su tutte le sezioni stanno a vista, su più righe: niente scorrimento nascosto */
-@media (min-width: 640px) {
-  .sections { flex-wrap: wrap; gap: 4px; margin: 14px 0 0; padding: 0; overflow: visible; }
-  .section-link { padding: 6px 12px; }
+.subnav::-webkit-scrollbar { display: none; }
+.subnav-link {
+  flex: none; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 500; color: var(--muted);
 }
-.section-link {
-  flex: none; padding: 7px 13px; border-radius: 999px; font-size: 14px; font-weight: 500;
-  color: var(--muted); border: 1px solid transparent;
-}
-.section-link:hover { color: var(--text); text-decoration: none; background: var(--sunken); }
-.section-link[aria-current="page"] { color: var(--text); background: var(--surface); border-color: var(--border); }
-.section-link.add { color: var(--accent); }
+.subnav-link:hover { color: var(--text); text-decoration: none; }
+.subnav-link[aria-current="page"] { color: var(--text); background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
 
 .page-title { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 6px; }
 .page-lead { color: var(--muted); margin: 0 0 20px; max-width: 60ch; }
@@ -379,6 +381,7 @@ a.tile-link:hover { text-decoration: none; border-color: var(--faint); }
 .split-tag { margin-left: 8px; font-size: 12px; color: var(--faint); }
 .split-sub { margin-top: 18px; }
 .account-iban.estimate { color: var(--warn-text); }
+.shared-note { color: var(--accent); }
 
 .liabilities { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 16px; }
 .liability {
@@ -404,12 +407,16 @@ a.tile-link:hover { text-decoration: none; border-color: var(--faint); }
 .tabbar { display: none; }
 
 @media (max-width: 639px) {
-  .sections { display: none; }
+  .navgroups { display: none; }
   .masthead { margin-bottom: 20px; }
+  /* La riga delle pagine scorre da bordo a bordo */
+  .subnav { width: auto; gap: 6px; margin: 12px -16px 0; padding: 4px 16px; border-radius: 0; background: none; }
+  .subnav-link { background: var(--sunken); }
+  .subnav-link[aria-current="page"] { background: var(--accent); color: var(--accent-text); box-shadow: none; }
   .container { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   .tabbar {
     position: fixed; z-index: 20; left: 0; right: 0; bottom: 0;
-    display: grid; grid-template-columns: repeat(5, 1fr);
+    display: grid; grid-template-columns: repeat(4, 1fr);
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
     background: color-mix(in srgb, var(--surface) 92%, transparent);
     backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
@@ -421,16 +428,7 @@ a.tile-link:hover { text-decoration: none; border-color: var(--faint); }
     background: none; border: 0; cursor: pointer; border-radius: var(--radius-sm);
   }
   .tab:hover { text-decoration: none; color: var(--text); }
-  .tab[aria-current="page"] { color: var(--accent); }
-  .sheet-backdrop { position: fixed; inset: 0; z-index: 19; background: rgb(0 0 0 / .32); }
-  .sheet {
-    position: absolute; left: 8px; right: 8px; bottom: calc(76px + env(safe-area-inset-bottom));
-    display: grid; padding: 6px; background: var(--surface); border: 1px solid var(--border);
-    border-radius: var(--radius-lg); box-shadow: 0 12px 40px rgb(0 0 0 / .18);
-  }
-  .sheet-link { padding: 13px 14px; border-radius: var(--radius); color: var(--text); font-size: 16px; }
-  .sheet-link:hover { text-decoration: none; background: var(--sunken); }
-  .sheet-link[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
+  .tab[aria-current="true"] { color: var(--accent); }
 }
 
 /* ── Nascondi importi ────────────────────────────────── */

@@ -1,36 +1,26 @@
 import Link from "next/link";
 import { BottomNav } from "./bottom-nav";
 import { PrivacyToggle } from "./privacy";
+import { SubnavScroll } from "./subnav-scroll";
+import { NAV, locate } from "./nav-items";
 
-const SECTIONS = [
-  { href: "/", label: "Panoramica" },
-  { href: "/essenziale", label: "Essenziale" },
-  { href: "/live", label: "Live" },
-  { href: "/grafici", label: "Grafici" },
-  { href: "/movimenti", label: "Movimenti" },
-  { href: "/bonifici", label: "Bonifici" },
-  { href: "/budget", label: "Budget" },
-  { href: "/report", label: "Report" },
-  { href: "/investimenti", label: "Investimenti" },
-  { href: "/portfolio", label: "Portafoglio" },
-  { href: "/buoni", label: "Buoni" },
-  { href: "/carte", label: "Carte" },
-  { href: "/conti", label: "Conti" },
-  { href: "/beni", label: "Beni" },
-  { href: "/debiti", label: "Debiti" },
-  { href: "/auto", label: "Auto" },
-  { href: "/730", label: "Spese 730" },
-  { href: "/consigli", label: "Milionario" },
-  { href: "/avvisi", label: "Avvisi" },
-  { href: "/claude", label: "Claude" },
-] as const;
-
-/** Testata comune: marchio, sezioni (su telefono nella barra in basso), privacy, aggiorna ed esci. */
+/**
+ * Testata comune. Due livelli: i quattro gruppi (in alto su web, nella barra in basso su telefono) e,
+ * sotto, le pagine del gruppo in cui sei. Poi privacy, aggiorna ed esci.
+ */
 export function Nav({ current }: { current: string }) {
+  const { group, item } = locate(current);
   return (
     <header className="masthead">
       <div className="masthead-row">
         <Link href="/" className="wordmark">Saldi</Link>
+        <nav className="navgroups" aria-label="Gruppi di sezioni">
+          {NAV.map((g) => (
+            <Link key={g.key} href={g.items[0].href} className="navgroup-link" aria-current={g.key === group.key ? "true" : undefined}>
+              {g.label}
+            </Link>
+          ))}
+        </nav>
         <div className="tools">
           <PrivacyToggle />
           <form method="post" action="/api/refresh">
@@ -41,17 +31,15 @@ export function Nav({ current }: { current: string }) {
           </form>
         </div>
       </div>
-      <nav className="sections" aria-label="Sezioni" id="sections">
-        {SECTIONS.map((s) => (
-          <Link key={s.href} href={s.href} className="section-link" aria-current={s.href === current ? "page" : undefined}>
-            {s.label}
+      <nav className="subnav" aria-label={group.label} id="subnav">
+        {group.items.map((i) => (
+          <Link key={i.href} href={i.href} className="subnav-link" aria-current={i === item ? "page" : undefined}>
+            {i.label}
           </Link>
         ))}
-        <Link href="/connect" className="section-link add" aria-current={current === "/connect" ? "page" : undefined}>
-          Collega banca
-        </Link>
       </nav>
-      <BottomNav />
+      <SubnavScroll />
+      <BottomNav active={group.key} />
     </header>
   );
 }

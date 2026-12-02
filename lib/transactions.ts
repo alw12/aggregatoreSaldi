@@ -13,23 +13,30 @@ import { byYear, LOAD_DAYS, mergeArchive, yearsBetween } from "./move-archive";
  */
 
 const TTL = 6 * 3600;
-// Alcune banche (es. BancoPosta, BBVA) rifiutano con 422 un periodo più lungo di quanto concedono senza nuova SCA:
-// si riprova con finestre più corte
+// Alcune banche (es. BancoPosta, BBVA) rifiutano con 422 (o 400) un periodo più lungo di quanto concedono senza
+// nuova SCA: si riprova con finestre più corte
 const WINDOWS = [120, 89, 30];
+// La prima lettura di ogni conto chiede prima 12 e 6 mesi: molte banche li danno, soprattutto subito dopo la SCA
+// del collegamento. Quello che arriva resta nell'archivio, poi bastano le finestre normali
+const DEEP_WINDOWS = [365, 180, ...WINDOWS];
+const DEEP_PAGES = 40;
+const deepKey = (uid: string) => `saldi:txa:deep:${uid}`;
+/** Esito della lettura lunga di un conto: quanti giorni ha concesso la banca. */
+type DeepRead = { at: string; days: number };
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
 const archiveKey = (uid: string, year: string) => `saldi:txa:${uid}:${year}`;
 
-async function fetchWithShorterWindows(uid: string, psu: PsuHeaders): Promise<{ txs: Transaction[]; from: string }> {
+async function fetchWithShorterWindows(uid: string, psu: PsuHeaders, deep: boolean): Promise<{ txs: Transaction[]; from: string; days: number }> {
   let last: unknown;
-  for (const days of WINDOWS) {
+  for (const days of deep ? DEEP_WINDOWS : WINDOWS) {
     try {
       const from = daysAgo(days);
-      return { txs: await getTransactions(uid, from, psu), from };
+      return { txs: await getTransactions(uid, from, psu, deep ? DEEP_PAGES : undefined), from, days };
     } catch (e) {
       last = e;
-      if (!(e instanceof EbError && e.status === 422)) throw e;
+      if (!(e instanceof EbError && (e.status === 422 || e.status === 400))) throw e;
     }
   }
   throw last;
@@ -119,7 +126,9 @@ export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsRe
         // Senza lettura dalla banca restano comunque i movimenti archiviati
         if (!psu) return reclassify(archived);
         try {
-          const { txs, from } = await fetchWithShorterWindows(a.uid, psu);
+          // Lettura lunga solo la prima volta per conto (o dopo un ricollegamento, che dà conti nuovi)
+          const deep = r ? !(await r.get<DeepRead>(deepKey(a.uid))) : false;
+          const { txs, from, days } = await fetchWithShorterWindows(a.uid, psu, deep);
           const account = `${s.aspsp.name}, ${a.label}`;
           const moves = txs
             .filter((t) => t.status !== "RJCT")
@@ -143,6 +152,7 @@ export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsRe
           const all = mergeArchive(moves, archived, from);
           if (r) {
             await r.set(key, value, { ex: TTL });
+            if (deep) await r.set(deepKey(a.uid), { at: value.fetchedAt, days } satisfies DeepRead).catch(() => undefined);
             // Si riscrivono per intero solo gli anni letti sopra; quelli più vecchi restano come sono
             const parts = byYear(all);
             const writes = years.filter((y) => parts.has(y)).map((y) => [archiveKey(a.uid, y), parts.get(y)!] as const);
@@ -162,6 +172,16 @@ export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsRe
   // Le spese detraibili si salvano per anno: la banca dà solo gli ultimi mesi, il 730 vuole l'anno intero
   await recordDeductions(moves).catch(() => 0);
   return { moves, errors, fetchedAt: stamps.sort()[0] ?? null };
+}
+
+/**
+ * Dopo un collegamento (SCA appena fatta) la banca concede di più: si dimentica cache e lettura lunga dei
+ * conti indicati, così la prossima lettura chiede di nuovo 12 mesi.
+ */
+export async function resetHistoryRead(uids: string[]): Promise<void> {
+  const r = redis();
+  if (!r || !uids.length) return;
+  await r.del(...uids.flatMap((u) => [`saldi:tx:${u}`, deepKey(u)]));
 }
 
 export async function clearMovementsCache(): Promise<void> {
