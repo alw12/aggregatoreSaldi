@@ -17,6 +17,12 @@ const FORMAT: Record<Unit, { tick: Intl.NumberFormat; full: Intl.NumberFormat }>
 };
 const day = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
+const ROME = { timeZone: "Europe/Rome" } as const;
+/** Le date sono giorni (YYYY-MM-DD) o istanti ISO: per questi conta l'ora, e il giorno solo nel dettaglio. */
+const when = (iso: string, full = false) =>
+  iso.length <= 10
+    ? day(iso)
+    : new Date(iso).toLocaleString("it-IT", { ...ROME, hour: "2-digit", minute: "2-digit", ...(full ? { day: "numeric", month: "short" } : {}) });
 
 const H = 180;
 const PAD = { top: 12, right: 12, bottom: 24, left: 56 };
@@ -80,7 +86,7 @@ export function TrendChart({ points, unit = "eur", label, slot = 1 }: { points: 
       className={`trend slot${slot}`}
       tabIndex={0}
       role="img"
-      aria-label={`${label} dal ${day(first.date)} al ${day(last.date)}: da ${eurFull(first.value)} a ${eurFull(last.value)}`}
+      aria-label={`${label} dal ${when(first.date, true)} al ${when(last.date, true)}: da ${eurFull(first.value)} a ${eurFull(last.value)}`}
       onPointerMove={(e) => pick(e.clientX)}
       onPointerDown={(e) => pick(e.clientX)}
       onPointerLeave={() => setHover(null)}
@@ -98,8 +104,8 @@ export function TrendChart({ points, unit = "eur", label, slot = 1 }: { points: 
             <text className="tick" x={PAD.left - 8} y={geo.y(t)} dy="0.35em" textAnchor="end">{eur(t)}</text>
           </g>
         ))}
-        <text className="tick" x={PAD.left} y={H - 6}>{day(first.date)}</text>
-        {points.length > 1 && <text className="tick" x={width - PAD.right} y={H - 6} textAnchor="end">{day(last.date)}</text>}
+        <text className="tick" x={PAD.left} y={H - 6}>{when(first.date)}</text>
+        {points.length > 1 && <text className="tick" x={width - PAD.right} y={H - 6} textAnchor="end">{when(last.date)}</text>}
         <path className="trend-area" d={geo.area} />
         <path className="trend-line" d={geo.path} />
         {h && (
@@ -115,7 +121,7 @@ export function TrendChart({ points, unit = "eur", label, slot = 1 }: { points: 
           className="tooltip"
           style={{ left: Math.min(width - 150, Math.max(0, geo.x(hover!) - 70)), top: Math.max(0, geo.y(h.value) - 58) }}
         >
-          <div className="tooltip-date">{day(h.date)}</div>
+          <div className="tooltip-date">{when(h.date, true)}</div>
           <div className="tooltip-value">{eurFull(h.value)}</div>
         </div>
       )}

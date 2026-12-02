@@ -48,10 +48,10 @@ function context() {
   return { overview, catOpts, today: todayRome() };
 }
 
-/** Quanto indietro arrivano i movimenti salvati: le banche PSD2 danno 90-120 giorni. */
+/** Quanto indietro arrivano i movimenti salvati: le banche PSD2 danno 90-120 giorni, l'archivio di Saldi fino a 13 mesi. */
 function coverage(moves: Movement[]) {
   if (!moves.length) return { dal: null, al: null, nota: "Nessun movimento salvato: apri Movimenti su Saldi per leggerli dalle banche." };
-  return { dal: moves.at(-1)!.date, al: moves[0].date, nota: "Le banche danno solo gli ultimi 90-120 giorni di movimenti." };
+  return { dal: moves.at(-1)!.date, al: moves[0].date, nota: "Le banche danno gli ultimi 90-120 giorni; i movimenti più vecchi vengono dall'archivio di Saldi, che li tiene da quando sono stati letti la prima volta (fino a 13 mesi indietro)." };
 }
 
 function period(args: Record<string, unknown>, today: string) {
@@ -518,7 +518,7 @@ export const INSTRUCTIONS = [
   "Saldi è l'app personale di finanza dell'utente: conti bancari letti via PSD2, conti manuali, ETF e crypto, buoni postali, carte, debiti e beni.",
   "Tutti gli strumenti sono in sola lettura. Gli importi sono in euro, le date in YYYY-MM-DD, l'ora di riferimento è Europe/Rome.",
   "Parti da `riepilogo`; per le spese usa `spese_per_categoria`, `movimenti` e `report_mese`.",
-  "I saldi sono l'ultima lettura salvata (campo `letto`), non una lettura in tempo reale; i movimenti coprono solo gli ultimi 90-120 giorni.",
+  "I saldi sono l'ultima lettura salvata (campo `letto`), non una lettura in tempo reale; i movimenti arrivano fino a 13 mesi indietro, ma la banca ne dà solo 90-120 giorni: quelli più vecchi ci sono solo se Saldi li aveva già letti (vedi il campo `dati_disponibili`).",
   `Categorie di spesa: ${CAT_KEYS.map((k) => `${k} = ${catLabel(k)}`).join(", ")}.`,
   "Rispondi in italiano. Non sei un consulente finanziario autorizzato: dai numeri e ragionamenti, non raccomandazioni di investimento personalizzate.",
 ].join(" ");

@@ -94,7 +94,11 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
   const isEmpty =
     banks.length === 0 && portfolio.holdings.length === 0 && bonds.length === 0 && cards.length === 0 && manual.length === 0 && debts.length === 0;
   const complete = !isEmpty && failed === 0 && !portfolio.error && portfolio.holdings.every((h) => h.value !== null);
-  const today = complete ? { total: net, cash, invested, cards: cardsDebt, debts: debtsTotal } : null;
+  const accountPoints = [
+    ...banks.flatMap((b) => b.accounts.filter((a) => a.currency === "EUR" && a.amount !== null).map((a) => ({ id: a.uid, name: `${b.bank}, ${a.label}`, amount: a.amount ?? 0 }))),
+    ...manual.filter((a) => a.currency === "EUR").map((a) => ({ id: `m:${a.id}`, name: a.name, amount: a.amount })),
+  ];
+  const today = complete ? { total: net, cash, invested, cards: cardsDebt, debts: debtsTotal, accounts: accountPoints } : null;
   const date = todayRome();
   const days = [
     ...history.filter((s) => s.date !== date),

@@ -9,9 +9,20 @@ export type Snapshot = {
   invested: number;
   cards: number;
   debts?: number; // assente nelle fotografie salvate prima dei debiti
+  /** Saldo di ogni conto in EUR (banche e conti manuali); assente nelle fotografie più vecchie. */
+  accounts?: AccountPoint[];
 };
 
+export type AccountPoint = { id: string; name: string; amount: number };
+
+/** Un punto della giornata: cosa c'era sui conti e il patrimonio netto a quell'ora. */
+export type IntradayPoint = { at: string; cash: number; total: number; invested: number };
+
 const KEY = "saldi:history";
+const INTRADAY_KEY = "saldi:intraday";
+/** Un punto ogni 5 minuti al massimo, tenuti per 35 giorni (circa 10.000 punti). */
+const INTRADAY_EVERY_S = 5 * 60;
+const INTRADAY_KEEP_MS = 35 * 86_400_000;
 
 export function todayRome(now = new Date()): string {
   // en-CA formatta come YYYY-MM-DD
@@ -30,12 +41,32 @@ export async function recordSnapshot(s: Omit<Snapshot, "date">): Promise<void> {
     invested: round(s.invested),
     cards: round(s.cards),
     debts: round(s.debts ?? 0),
+    ...(s.accounts ? { accounts: s.accounts.map((a) => ({ ...a, amount: round(a.amount) })) } : {}),
   };
   try {
     await r.hset(KEY, { [snap.date]: snap });
+    await recordIntraday(r, snap);
   } catch {
     // storico non essenziale
   }
+}
+
+/** Aggiunge un punto alla serie della giornata, se l'ultimo ha più di 5 minuti; toglie quelli troppo vecchi. */
+async function recordIntraday(r: NonNullable<ReturnType<typeof redis>>, s: Snapshot): Promise<void> {
+  if ((await r.set(`${INTRADAY_KEY}:lock`, 1, { nx: true, ex: INTRADAY_EVERY_S - 10 })) !== "OK") return;
+  const now = Date.now();
+  const point: IntradayPoint = { at: new Date(now).toISOString(), cash: s.cash, total: s.total, invested: s.invested };
+  await r.zadd(INTRADAY_KEY, { score: now, member: JSON.stringify(point) });
+  await r.zremrangebyscore(INTRADAY_KEY, 0, now - INTRADAY_KEEP_MS);
+}
+
+/** Punti della giornata dalle ultime `hours` ore, dal più vecchio. */
+export async function loadIntraday(hours = 24): Promise<IntradayPoint[]> {
+  const r = redis();
+  if (!r) return [];
+  const raw = await r.zrange<(string | IntradayPoint)[]>(INTRADAY_KEY, Date.now() - hours * 3_600_000, "+inf", { byScore: true });
+  // Il client Upstash può restituire il JSON già decodificato
+  return raw.map((m) => (typeof m === "string" ? (JSON.parse(m) as IntradayPoint) : m));
 }
 
 /** Ultimi `days` giorni registrati, dal più vecchio. */

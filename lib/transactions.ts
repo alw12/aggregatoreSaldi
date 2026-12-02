@@ -4,8 +4,13 @@ import { listSessions, redis } from "./store";
 import { classify, ownPattern, type MoveInfo, type Movement } from "./flows";
 import { applyLoanPayments } from "./debts";
 import { recordDeductions } from "./deductions-store";
+import { byYear, LOAD_DAYS, mergeArchive, yearsBetween } from "./move-archive";
 
-/** Movimenti di tutti i conti collegati, ultimi ~4 mesi, con cache di 6 ore (le banche limitano le letture). */
+/**
+ * Movimenti di tutti i conti collegati. La banca dà gli ultimi ~4 mesi, riletti al massimo ogni 6 ore
+ * (le banche limitano le letture); tutto quello che è stato letto resta nell'archivio, diviso per anno,
+ * così le pagine vedono gli ultimi 13 mesi anche quando la banca non li dà più.
+ */
 
 const TTL = 6 * 3600;
 // Alcune banche (es. BancoPosta, BBVA) rifiutano con 422 un periodo più lungo di quanto concedono senza nuova SCA:
@@ -14,11 +19,14 @@ const WINDOWS = [120, 89, 30];
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
-async function fetchWithShorterWindows(uid: string, psu: PsuHeaders): Promise<Transaction[]> {
+const archiveKey = (uid: string, year: string) => `saldi:txa:${uid}:${year}`;
+
+async function fetchWithShorterWindows(uid: string, psu: PsuHeaders): Promise<{ txs: Transaction[]; from: string }> {
   let last: unknown;
   for (const days of WINDOWS) {
     try {
-      return await getTransactions(uid, daysAgo(days), psu);
+      const from = daysAgo(days);
+      return { txs: await getTransactions(uid, from, psu), from };
     } catch (e) {
       last = e;
       if (!(e instanceof EbError && e.status === 422)) throw e;
@@ -77,7 +85,7 @@ function describe(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-type Cached = { fetchedAt: string; moves: Movement[] };
+type Cached = { fetchedAt: string; moves: Movement[]; from?: string };
 
 /** `psu` vuoto = nessuna lettura dalla banca, solo cache (per non consumare il limite giornaliero). */
 export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
@@ -88,22 +96,30 @@ export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsRe
   const labels = sessions.flatMap((s) => s.accounts.map((a) => a.label));
   const errors: string[] = [];
   const stamps: string[] = [];
+  const loadFrom = daysAgo(LOAD_DAYS);
+  const years = yearsBetween(loadFrom, daysAgo(0));
+  const accounts = sessions.flatMap((s) => s.accounts.map((a) => ({ s, a })));
+  // L'archivio di tutti i conti con una sola richiesta: un anno per chiave
+  const archiveKeys = accounts.flatMap(({ a }) => years.map((y) => archiveKey(a.uid, y)));
+  const archives = r && archiveKeys.length ? await r.mget<(Movement[] | null)[]>(...archiveKeys).catch(() => [] as (Movement[] | null)[]) : [];
 
   const lists = await Promise.all(
-    sessions.flatMap((s) =>
-      s.accounts.map(async (a): Promise<Movement[]> => {
+    accounts.map(async ({ s, a }, i): Promise<Movement[]> => {
         const key = `saldi:tx:${a.uid}`;
         const cached = r ? await r.get<Cached>(key) : null;
+        const archived = years.flatMap((_, j) => archives[i * years.length + j] ?? []);
         const own = ownPattern(s.aspsp.name, bankNames, labels);
         // La classificazione si rifà a ogni lettura: cambia se colleghi o scolleghi una banca
-        const reclassify = (moves: Movement[]) => moves.map((m) => ({ ...m, kind: classify(m.amount, m.party, m.counterIban ?? null, ownIbans, own) }));
+        const reclassify = (moves: Movement[]) =>
+          moves.filter((m) => m.date >= loadFrom).map((m) => ({ ...m, kind: classify(m.amount, m.party, m.counterIban ?? null, ownIbans, own) }));
         if (cached) {
           stamps.push(cached.fetchedAt);
-          return reclassify(cached.moves);
+          return reclassify(mergeArchive(cached.moves, archived, cached.from ?? daysAgo(0)));
         }
-        if (!psu) return [];
+        // Senza lettura dalla banca restano comunque i movimenti archiviati
+        if (!psu) return reclassify(archived);
         try {
-          const txs = await fetchWithShorterWindows(a.uid, psu);
+          const { txs, from } = await fetchWithShorterWindows(a.uid, psu);
           const account = `${s.aspsp.name}, ${a.label}`;
           const moves = txs
             .filter((t) => t.status !== "RJCT")
@@ -123,16 +139,22 @@ export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsRe
                 info: infoOf(t),
               };
             });
-          const value: Cached = { fetchedAt: new Date().toISOString(), moves };
-          if (r) await r.set(key, value, { ex: TTL });
+          const value: Cached = { fetchedAt: new Date().toISOString(), moves, from };
+          const all = mergeArchive(moves, archived, from);
+          if (r) {
+            await r.set(key, value, { ex: TTL });
+            // Si riscrivono per intero solo gli anni letti sopra; quelli più vecchi restano come sono
+            const parts = byYear(all);
+            const writes = years.filter((y) => parts.has(y)).map((y) => [archiveKey(a.uid, y), parts.get(y)!] as const);
+            await Promise.all(writes.map(([k, v]) => r.set(k, v))).catch(() => undefined);
+          }
           stamps.push(value.fetchedAt);
-          return moves;
+          return reclassify(all);
         } catch (e) {
           errors.push(`${s.aspsp.name} ${a.label}: ${describe(e)}`);
-          return [];
+          return reclassify(archived);
         }
-      }),
-    ),
+    }),
   );
   const moves = lists.flat().sort((a, b) => b.date.localeCompare(a.date));
   // Le rate dei prestiti con "scala in automatico" vengono tolte dal debito appena compaiono
