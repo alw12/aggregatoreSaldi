@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isBroker, syncBroker, type SyncPosition } from "@/lib/portfolio";
-import { bearerMatches } from "@/lib/token";
+import { bearerError, checkBearer } from "@/lib/token";
 
 /**
  * Sincronizzazione delle posizioni di un broker da un job esterno (routine Claude con il
@@ -10,9 +10,12 @@ import { bearerMatches } from "@/lib/token";
  * Sostituisce tutte le posizioni di quel broker.
  */
 export async function POST(request: NextRequest) {
-  if (!(await bearerMatches(request.headers.get("authorization"), process.env.SYNC_TOKEN))) {
-    await new Promise((r) => setTimeout(r, 1500));
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const auth = await checkBearer(request.headers.get("authorization"), process.env.SYNC_TOKEN);
+  if (auth !== "ok") {
+    // Rallenta i tentativi a vuoto; la risposta dice cosa non va, mai il token
+    if (auth === "invalid") await new Promise((r) => setTimeout(r, 1500));
+    const { error, status } = bearerError(auth, "SYNC_TOKEN");
+    return NextResponse.json({ error }, { status });
   }
 
   let body: { broker?: unknown; positions?: unknown };
