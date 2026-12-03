@@ -5,6 +5,7 @@ import { listCatRules } from "./cat-store";
 import { todayRome } from "./history";
 import { MAX_SINGLE, liveMessage, pickNewSpending, spendMessage, spendSummary, fingerprint, type LiveSpend, type SentSpend } from "./spend-notify";
 import { notifySince, sendTelegram, telegramChat, telegramConfigured } from "./telegram";
+import { BACK, spendButtons } from "./bot-commands";
 
 /** Spese comunicate su Telegram (id del movimento → impronta) e pagamenti arrivati dal telefono. */
 const SENT = "saldi:tg:sent";
@@ -48,11 +49,11 @@ export async function notifyNewSpending(moves: Movement[]): Promise<number> {
   const run: SpendRun = { at: new Date().toISOString(), notified: 0, silent: pick.silent.length };
   try {
     if (claimed.length > MAX_SINGLE) {
-      await sendTelegram(spendSummary(claimed, today));
+      await sendTelegram(spendSummary(claimed, today), [[{ text: "🧾 Oggi", data: "c:oggi" }, { text: "📋 Movimenti", data: "c:movimenti" }], BACK]);
       run.notified = claimed.length;
     } else {
       for (const m of claimed) {
-        await sendTelegram(spendMessage(m, today, moves, { rules }));
+        await sendTelegram(spendMessage(m, today, moves, { rules }), spendButtons(m, { rules }));
         run.notified++;
       }
     }
@@ -80,7 +81,7 @@ export async function notifyLivePayment(p: { amount: number; currency: string; m
   if (!r) throw new Error("Storage non configurato");
   const now = new Date();
   const time = new Intl.DateTimeFormat("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }).format(now);
-  const sent = await sendTelegram(liveMessage({ ...p, time }, { rules: await listCatRules().catch(() => ({})) }));
+  const sent = await sendTelegram(liveMessage({ ...p, time }, { rules: await listCatRules().catch(() => ({})) }), [[{ text: "🧾 Oggi", data: "c:oggi" }, { text: "🗓 Mese", data: "c:mese" }], BACK]);
   if (!sent) throw new Error("Telegram non collegato: collega il bot dalla pagina Avvisi");
   if (p.currency === "EUR") {
     const entry: LiveSpend = { id: crypto.randomUUID(), cents: Math.round(p.amount * 100), date: todayRome(now), merchant: p.merchant };

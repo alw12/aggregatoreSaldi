@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_COOKIE, authRole } from "@/lib/auth";
-import { confirmLink, sendTelegram, startLink, unlinkTelegram } from "@/lib/telegram";
+import { confirmLink, sendTelegram, setupBot, startLink, unlinkTelegram } from "@/lib/telegram";
+import { requestOrigin } from "@/lib/origin";
 
 /** Collegamento del bot Telegram dalla pagina Avvisi: solo il proprietario. */
 export async function POST(request: NextRequest) {
@@ -17,8 +18,16 @@ export async function POST(request: NextRequest) {
     switch (body.action) {
       case "link":
         return NextResponse.json(await startLink());
-      case "confirm":
-        return NextResponse.json(await confirmLink());
+      case "confirm": {
+        const res = await confirmLink();
+        // Appena collegata la chat si attivano anche i comandi (in locale, senza https, non si può)
+        const commands = res.linked ? await setupBot(requestOrigin(request.headers)).then(() => true, () => false) : false;
+        return NextResponse.json({ ...res, commands });
+      }
+      case "commands":
+        await setupBot(requestOrigin(request.headers));
+        await sendTelegram("✅ Comandi attivi: tocca ☰ accanto al campo di testo, oppure scrivi /menu.", [[{ text: "☰ Menu", data: "c:menu" }]]);
+        return NextResponse.json({ ok: true });
       case "test":
         return NextResponse.json({ ok: await sendTelegram("👋 Prova da <b>Saldi</b>: gli avvisi sulle spese arrivano qui.") });
       case "unlink":

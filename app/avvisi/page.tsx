@@ -31,9 +31,9 @@ export default async function AlertsPage() {
   const isOwner = (await authRole((await cookies()).get(AUTH_COOKIE)?.value)) === "owner";
   const token = isOwner ? await liveToken() : null;
   const [tg, spendRun]: [TelegramStatus, SpendRun | null] = await Promise.all([
-    telegramStatus(),
+    telegramStatus(requestOrigin(h)),
     lastSpendRun().catch(() => null),
-  ]).catch(() => [{ configured: false, linked: false, fromEnv: false }, null]);
+  ]).catch(() => [{ configured: false, linked: false, fromEnv: false, commands: false }, null]);
   if (hasStore()) {
     try {
       const [o, r, subs] = await Promise.all([loadOverview(psuHeadersFrom(h)), lastCronRun(), listSubscriptions()]);
@@ -82,11 +82,12 @@ export default async function AlertsPage() {
         <p className="chart-note">
           Ogni spesa nuova in un messaggio: quanto, dove (luogo e mappa, quando la banca lo dice), giorno e ora, online o di persona, categoria e
           quanto hai speso in quella categoria nel mese. Arrivano appena Saldi rilegge i movimenti: quando apri l’app e, con il controllo
-          automatico, circa ogni 6 ore (di più le banche non permettono senza di te).
+          automatico, circa ogni 6 ore (di più le banche non permettono senza di te). Con i comandi chiedi al bot saldi, spese di oggi,
+          della settimana e del mese, categorie, budget, investimenti e debiti, e tocchi un movimento per vederne tutti i dettagli.
           {spendRun && <> Ultimo invio: {when(spendRun.at)}, {spendRun.notified} {spendRun.notified === 1 ? "spesa" : "spese"}{spendRun.error ? ` (errore: ${spendRun.error})` : ""}.</>}
         </p>
         {tg.configured ? (
-          <TelegramControl linked={tg.linked} fromEnv={tg.fromEnv} isOwner={isOwner} />
+          <TelegramControl linked={tg.linked} fromEnv={tg.fromEnv} isOwner={isOwner} commands={tg.commands} />
         ) : (
           <p className="chart-note" style={{ marginBottom: 0 }}>
             Per attivarle: su Telegram scrivi a <strong>@BotFather</strong>, <code>/newbot</code>, scegli un nome; copia il token in{" "}
