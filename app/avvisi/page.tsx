@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore } from "@/lib/store";
@@ -9,6 +9,12 @@ import { todayRome } from "@/lib/history";
 import { lastCronRun, type CronRun } from "@/lib/cron";
 import { listSubscriptions, pushPublicKey } from "@/lib/push";
 import { PushControl } from "./push-control";
+import { TelegramControl } from "./telegram-control";
+import { CopyField } from "@/app/claude/copy-field";
+import { AUTH_COOKIE, authRole } from "@/lib/auth";
+import { requestOrigin } from "@/lib/origin";
+import { telegramStatus, type TelegramStatus } from "@/lib/telegram";
+import { lastSpendRun, liveToken, type SpendRun } from "@/lib/spend-alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +27,16 @@ export default async function AlertsPage() {
   let run: CronRun | null = null;
   let devices = 0;
   let error: string | null = null;
+  const h = await headers();
+  const isOwner = (await authRole((await cookies()).get(AUTH_COOKIE)?.value)) === "owner";
+  const token = isOwner ? await liveToken() : null;
+  const [tg, spendRun]: [TelegramStatus, SpendRun | null] = await Promise.all([
+    telegramStatus(),
+    lastSpendRun().catch(() => null),
+  ]).catch(() => [{ configured: false, linked: false, fromEnv: false }, null]);
   if (hasStore()) {
     try {
-      const [o, r, subs] = await Promise.all([loadOverview(psuHeadersFrom(await headers())), lastCronRun(), listSubscriptions()]);
+      const [o, r, subs] = await Promise.all([loadOverview(psuHeadersFrom(h)), lastCronRun(), listSubscriptions()]);
       alerts = computeAlerts(o, todayRome());
       run = r;
       devices = subs.length;
@@ -62,6 +75,44 @@ export default async function AlertsPage() {
           {devices > 0 && <> Dispositivi iscritti: {devices}.</>}
         </p>
         <PushControl publicKey={pushPublicKey()} />
+      </section>
+
+      <section className="card chart-card">
+        <div className="chart-title">Spese su Telegram</div>
+        <p className="chart-note">
+          Ogni spesa nuova in un messaggio: quanto, dove (luogo e mappa, quando la banca lo dice), giorno e ora, online o di persona, categoria e
+          quanto hai speso in quella categoria nel mese. Arrivano appena Saldi rilegge i movimenti: quando apri l’app e, con il controllo
+          automatico, circa ogni 6 ore (di più le banche non permettono senza di te).
+          {spendRun && <> Ultimo invio: {when(spendRun.at)}, {spendRun.notified} {spendRun.notified === 1 ? "spesa" : "spese"}{spendRun.error ? ` (errore: ${spendRun.error})` : ""}.</>}
+        </p>
+        {tg.configured ? (
+          <TelegramControl linked={tg.linked} fromEnv={tg.fromEnv} isOwner={isOwner} />
+        ) : (
+          <p className="chart-note" style={{ marginBottom: 0 }}>
+            Per attivarle: su Telegram scrivi a <strong>@BotFather</strong>, <code>/newbot</code>, scegli un nome; copia il token in{" "}
+            <code>TELEGRAM_BOT_TOKEN</code> nelle variabili d’ambiente di Vercel, rifai il deploy e torna qui per collegare la chat.
+          </p>
+        )}
+        {tg.linked && token && (
+          <details className="group" style={{ marginTop: 14 }}>
+            <summary>In tempo reale con iPhone (Apple Pay)</summary>
+            <p className="chart-note">
+              La banca mostra le spese con qualche ora di ritardo. Con Comandi di iPhone l’avviso arriva nel momento in cui paghi con
+              Apple Pay; quando poi la banca mostra la stessa spesa non te la ripeto.
+            </p>
+            <ol className="chart-note" style={{ paddingLeft: 18 }}>
+              <li>Comandi ▸ <strong>Automazione</strong> ▸ <strong>+</strong> ▸ <strong>Transazione</strong>: scegli le carte, “Quando tocco”, <strong>Esegui immediatamente</strong>.</li>
+              <li>Facoltativo, per il luogo: azione <strong>Ottieni posizione attuale</strong>, poi <strong>Ottieni dettagli delle posizioni</strong> ▸ Città.</li>
+              <li>
+                Azione <strong>Ottieni contenuto dell’URL</strong> con l’indirizzo qui sotto, metodo <strong>POST</strong>, intestazione{" "}
+                <code>Authorization</code> = <code>Bearer</code> + spazio + token, corpo <strong>JSON</strong> con i campi <code>importo</code>{" "}
+                (Importo), <code>esercente</code> (Esercente), <code>carta</code> (Carta o pass) e, se vuoi, <code>luogo</code> (Città).
+              </li>
+            </ol>
+            <CopyField label="Indirizzo" value={`${requestOrigin(h)}/api/spese/live`} />
+            <CopyField label="Token" value={`${token.slice(0, 6)}…`} copy={token} />
+          </details>
+        )}
       </section>
 
       <section className="card chart-card">

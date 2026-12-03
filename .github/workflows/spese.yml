@@ -1,0 +1,24 @@
+# Controllo delle spese per gli avvisi Telegram: chiama Saldi ogni ora. La banca viene riletta solo quando
+# la cache dei movimenti (6 ore) è scaduta, quindi al massimo 4 volte al giorno, come vuole il PSD2.
+# Serve: variabile del repository SALDI_URL (es. https://visualizzasaldi.vercel.app) e segreto CRON_SECRET,
+# uguale a quello su Vercel. Senza SALDI_URL il job non parte.
+name: Controllo spese
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    if: ${{ vars.SALDI_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Rileggi i movimenti e avvisa
+        env:
+          SALDI_URL: ${{ vars.SALDI_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: curl -fsS --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "${SALDI_URL%/}/api/cron/spese"

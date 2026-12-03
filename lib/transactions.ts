@@ -5,6 +5,7 @@ import { classify, ownPattern, type MoveInfo, type Movement } from "./flows";
 import { applyLoanPayments } from "./debts";
 import { recordDeductions } from "./deductions-store";
 import { byYear, LOAD_DAYS, mergeArchive, yearsBetween } from "./move-archive";
+import { notifyNewSpending } from "./spend-alerts";
 
 /**
  * Movimenti di tutti i conti collegati. La banca dà gli ultimi ~4 mesi, riletti al massimo ogni 6 ore
@@ -103,6 +104,7 @@ export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsRe
   const labels = sessions.flatMap((s) => s.accounts.map((a) => a.label));
   const errors: string[] = [];
   const stamps: string[] = [];
+  let fresh = false;
   const loadFrom = daysAgo(LOAD_DAYS);
   const years = yearsBetween(loadFrom, daysAgo(0));
   const accounts = sessions.flatMap((s) => s.accounts.map((a) => ({ s, a })));
@@ -159,6 +161,7 @@ export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsRe
             await Promise.all(writes.map(([k, v]) => r.set(k, v))).catch(() => undefined);
           }
           stamps.push(value.fetchedAt);
+          fresh = true;
           return reclassify(all);
         } catch (e) {
           errors.push(`${s.aspsp.name} ${a.label}: ${describe(e)}`);
@@ -171,6 +174,8 @@ export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsRe
   await applyLoanPayments(moves).catch(() => 0);
   // Le spese detraibili si salvano per anno: la banca dà solo gli ultimi mesi, il 730 vuole l'anno intero
   await recordDeductions(moves).catch(() => 0);
+  // Spese nuove su Telegram: solo quando qualche conto è stato appena riletto dalla banca
+  if (fresh) await notifyNewSpending(moves).catch(() => 0);
   return { moves, errors, fetchedAt: stamps.sort()[0] ?? null };
 }
 
