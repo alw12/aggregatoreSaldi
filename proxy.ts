@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_COOKIE, verifyAuthToken } from "@/lib/auth";
 
 // /api/portfolio/sync si autentica da sé con SYNC_TOKEN, /api/cron/daily e /api/cron/spese con CRON_SECRET,
-// /api/spese/live con il token mostrato nella pagina Avvisi (automazione del telefono).
+// /api/spese/live con il token mostrato nella pagina Avvisi (automazione del telefono), /api/telegram/webhook
+// con il segreto che Telegram rimanda nell'header X-Telegram-Bot-Api-Secret-Token.
 // Il connettore di Claude: /api/mcp vuole un token OAuth, registrazione/token/revoca sono il protocollo
 // OAuth stesso, /.well-known sono metadati pubblici. Il consenso (/oauth/authorize) resta dietro il login.
 const PUBLIC_PATHS = [
@@ -12,6 +13,7 @@ const PUBLIC_PATHS = [
   "/api/cron/daily",
   "/api/cron/spese",
   "/api/spese/live",
+  "/api/telegram/webhook",
   "/api/mcp",
   "/api/oauth/register",
   "/api/oauth/token",
