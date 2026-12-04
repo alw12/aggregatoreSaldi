@@ -11,6 +11,7 @@ import { todayRome } from "@/lib/history";
 import { CATEGORIES, type CatOpts } from "@/lib/categories";
 import { monthReport, reportMonths, type MonthTotals } from "@/lib/report";
 import { addMonths } from "@/lib/budget";
+import { CALENDAR, periodCfg, periodRange, type PeriodCfg } from "@/lib/period";
 import { Delta } from "@/app/delta";
 import type { Movement } from "@/lib/flows";
 
@@ -41,6 +42,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
   let moves: Movement[] = [];
   let cat: CatOpts = {};
   let goal: number | null = null;
+  let p: PeriodCfg = CALENDAR;
   let error: string | null = null;
   if (hasStore()) {
     try {
@@ -48,14 +50,15 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
       const [debts, budget] = await Promise.all([listDebts(), getBudget()]);
       cat = await loadCatOpts(debts);
       goal = budget.goal;
+      p = periodCfg(budget);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
   }
   const today = todayRome();
-  const months = reportMonths(moves, today);
+  const months = reportMonths(moves, today, p);
   const month = typeof sp.mese === "string" && months.includes(sp.mese) ? sp.mese : months[0];
-  const r = month ? monthReport(moves, month, today, cat, goal) : null;
+  const r = month ? monthReport(moves, month, today, cat, goal, p) : null;
   const max = r ? Math.max(...r.categories.map((c) => Math.max(c.total, c.prev ?? 0)), 0) : 0;
 
   return (
@@ -83,6 +86,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
       ) : (
         <>
           <h2 className="report-month">{monthName(r.month)}</h2>
+          {periodRange(r.month, p) && <p className="chart-note">Dal {periodRange(r.month, p)!.replace(" – ", " al ")}.</p>}
           <div className="tiles">
             <Tile label="Entrate" k="income" t={r.totals} prev={r.prev} good="up" />
             <Tile label="Uscite" k="spending" t={r.totals} prev={r.prev} good="down" />

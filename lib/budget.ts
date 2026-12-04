@@ -3,20 +3,20 @@
 import type { Movement } from "./flows";
 import { CATEGORIES, categorize, type CategoryKey, type CatOpts } from "./categories";
 import { partyKey } from "./party";
+import { CALENDAR, addMonths, daysInMonth, periodDay, periodDays, periodOf, periodStart, type PeriodCfg } from "./period";
+
+export { addMonths, daysInMonth } from "./period";
 
 export type BudgetSettings = {
   goal: number | null; // € da mettere da parte ogni mese
   limits: Partial<Record<CategoryKey, number>>; // tetto mensile per categoria
+  startDay?: number | null; // giorno in cui comincia il mese dei conti (es. 27, lo stipendio); vuoto = il 1°
+  startWeekend?: boolean | null; // se cade di sabato o domenica, il mese parte dal venerdì prima
 };
 
 export const EMPTY_BUDGET: BudgetSettings = { goal: null, limits: {} };
 
 const dayOf = (iso: string) => Number(iso.slice(8, 10));
-export const daysInMonth = (ym: string) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate();
-export function addMonths(ym: string, n: number): string {
-  const d = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1));
-  return d.toISOString().slice(0, 7);
-}
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 /** Lo stesso giorno il mese dopo (il 31 diventa l'ultimo giorno del mese, se più corto). */
 function nextMonthSameDay(iso: string): string {
@@ -28,13 +28,15 @@ const counts = (m: Movement) => m.currency === "EUR" && m.kind !== "internal";
 
 /**
  * Mesi interi letti, prima di quello in corso. Il primo mese è intero solo se i movimenti partono
- * dal giorno 1: le banche danno gli ultimi 90-120 giorni, quindi di solito inizia a metà.
+ * dal suo primo giorno: le banche danno gli ultimi 90-120 giorni, quindi di solito inizia a metà.
+ * Con `p` i mesi sono quelli dei conti (es. dal 27 al 26).
  */
-export function completeMonths(moves: Movement[], currentMonth: string): string[] {
+export function completeMonths(moves: Movement[], currentMonth: string, p: PeriodCfg = CALENDAR): string[] {
   const dates = moves.filter(counts).map((m) => m.date);
   if (!dates.length) return [];
   const first = dates.reduce((a, b) => (a < b ? a : b));
-  let m = dayOf(first) === 1 ? first.slice(0, 7) : addMonths(first.slice(0, 7), 1);
+  const firstKey = periodOf(first, p);
+  let m = first === periodStart(firstKey, p) ? firstKey : addMonths(firstKey, 1);
   const out: string[] = [];
   while (m < currentMonth) {
     out.push(m);
@@ -58,14 +60,14 @@ export type Forecast = {
  * arrivate dopo questo giorno del mese (affitto il 1°, carta il 15… contano al loro posto).
  * Entrate: almeno la media dei mesi interi, così lo stipendio non ancora arrivato conta.
  */
-export function forecastMonth(moves: Movement[], today: string): Forecast {
-  const month = today.slice(0, 7);
-  const d = dayOf(today);
-  const full = completeMonths(moves, month).slice(-3);
+export function forecastMonth(moves: Movement[], today: string, p: PeriodCfg = CALENDAR): Forecast {
+  const month = periodOf(today, p);
+  const d = periodDay(today, p);
+  const full = completeMonths(moves, month, p).slice(-3);
   const sums = (ym: string, upTo: number) => {
     let income = 0, spending = 0, invested = 0;
     for (const m of moves) {
-      if (!counts(m) || m.date.slice(0, 7) !== ym || dayOf(m.date) > upTo) continue;
+      if (!counts(m) || periodOf(m.date, p) !== ym || periodDay(m.date, p) > upTo) continue;
       if (m.kind === "in") income += m.amount;
       else if (m.kind === "invest") invested -= m.amount;
       else spending -= m.amount;
@@ -74,13 +76,13 @@ export function forecastMonth(moves: Movement[], today: string): Forecast {
   };
   const now = sums(month, d);
   const avg = (f: (ym: string) => number) => (full.length ? full.reduce((s, ym) => s + f(ym), 0) / full.length : 0);
-  const avgIncome = avg((ym) => sums(ym, 31).income);
-  const restSpending = avg((ym) => sums(ym, 31).spending - sums(ym, Math.min(d, daysInMonth(ym))).spending);
+  const avgIncome = avg((ym) => sums(ym, Infinity).income);
+  const restSpending = avg((ym) => sums(ym, Infinity).spending - sums(ym, Math.min(d, periodDays(ym, p))).spending);
   const income = { sofar: now.income, expected: Math.max(now.income, avgIncome) };
   const spending = { sofar: now.spending, expected: now.spending + Math.max(0, restSpending) };
   return {
     month,
-    daysLeft: daysInMonth(month) - d + 1,
+    daysLeft: periodDays(month, p) - d + 1,
     basis: full.length,
     income,
     spending,
@@ -155,9 +157,9 @@ export function recurringSpending(moves: Movement[], today: string, cat: CatOpts
 }
 
 /** Ricorrenti attese da domani a fine mese e non ancora passate questo mese. */
-export function recurringDue(rec: Recurring[], today: string): Recurring[] {
-  const month = today.slice(0, 7);
-  return rec.filter((r) => r.last.slice(0, 7) !== month && r.next > today && r.next.slice(0, 7) === month);
+export function recurringDue(rec: Recurring[], today: string, p: PeriodCfg = CALENDAR): Recurring[] {
+  const month = periodOf(today, p);
+  return rec.filter((r) => periodOf(r.last, p) !== month && r.next > today && periodOf(r.next, p) === month);
 }
 
 export type BudgetLine = {
@@ -170,11 +172,11 @@ export type BudgetLine = {
 };
 
 /** Spesa per categoria del mese in corso fino a oggi. */
-export function spentThisMonth(moves: Movement[], today: string, cat: CatOpts = {}): Map<CategoryKey, number> {
-  const month = today.slice(0, 7);
+export function spentThisMonth(moves: Movement[], today: string, cat: CatOpts = {}, p: PeriodCfg = CALENDAR): Map<CategoryKey, number> {
+  const month = periodOf(today, p);
   const map = new Map<CategoryKey, number>();
   for (const m of moves) {
-    if (m.kind !== "out" || m.currency !== "EUR" || m.date.slice(0, 7) !== month || m.date > today) continue;
+    if (m.kind !== "out" || m.currency !== "EUR" || m.date > today || periodOf(m.date, p) !== month) continue;
     const k = categorize(m, cat);
     map.set(k, (map.get(k) ?? 0) - m.amount);
   }
@@ -182,12 +184,12 @@ export function spentThisMonth(moves: Movement[], today: string, cat: CatOpts = 
 }
 
 /** Spesa media al mese per categoria, sugli ultimi tre mesi interi. */
-export function usualByCategory(moves: Movement[], today: string, cat: CatOpts = {}): Map<CategoryKey, number> {
-  const full = new Set(completeMonths(moves, today.slice(0, 7)).slice(-3));
+export function usualByCategory(moves: Movement[], today: string, cat: CatOpts = {}, p: PeriodCfg = CALENDAR): Map<CategoryKey, number> {
+  const full = new Set(completeMonths(moves, periodOf(today, p), p).slice(-3));
   const map = new Map<CategoryKey, number>();
   if (!full.size) return map;
   for (const m of moves) {
-    if (m.kind !== "out" || m.currency !== "EUR" || !full.has(m.date.slice(0, 7))) continue;
+    if (m.kind !== "out" || m.currency !== "EUR" || !full.has(periodOf(m.date, p))) continue;
     const k = categorize(m, cat);
     map.set(k, (map.get(k) ?? 0) - m.amount / full.size);
   }
@@ -195,9 +197,9 @@ export function usualByCategory(moves: Movement[], today: string, cat: CatOpts =
 }
 
 /** Categorie con un tetto: speso finora, tetto e spesa abituale. Dalla più vicina al limite. */
-export function budgetLines(moves: Movement[], limits: BudgetSettings["limits"], today: string, cat: CatOpts = {}): BudgetLine[] {
-  const spent = spentThisMonth(moves, today, cat);
-  const usual = usualByCategory(moves, today, cat);
+export function budgetLines(moves: Movement[], limits: BudgetSettings["limits"], today: string, cat: CatOpts = {}, p: PeriodCfg = CALENDAR): BudgetLine[] {
+  const spent = spentThisMonth(moves, today, cat, p);
+  const usual = usualByCategory(moves, today, cat, p);
   return (Object.entries(limits) as [CategoryKey, number][])
     .filter(([, limit]) => limit > 0)
     .map(([key, limit]) => ({ key, ...CATEGORIES[key], limit, spent: spent.get(key) ?? 0, usual: usual.has(key) ? usual.get(key)! : null }))
@@ -209,12 +211,12 @@ export const BUDGET_WARN = 0.8;
 export type GoalMonth = { month: string; saved: number; reached: boolean };
 
 /** Risparmio dei mesi interi rispetto all'obiettivo (entrate − uscite, come in Movimenti). */
-export function goalHistory(moves: Movement[], goal: number, today: string): GoalMonth[] {
-  return completeMonths(moves, today.slice(0, 7))
+export function goalHistory(moves: Movement[], goal: number, today: string, p: PeriodCfg = CALENDAR): GoalMonth[] {
+  return completeMonths(moves, periodOf(today, p), p)
     .slice(-6)
     .map((month) => {
       let saved = 0;
-      for (const m of moves) if (counts(m) && m.kind !== "invest" && m.date.slice(0, 7) === month) saved += m.amount;
+      for (const m of moves) if (counts(m) && m.kind !== "invest" && periodOf(m.date, p) === month) saved += m.amount;
       return { month, saved, reached: saved >= goal };
     });
 }
@@ -225,11 +227,11 @@ export type Runway = { months: number; monthly: number; available: number; basis
  * Mesi di autonomia: per quanti mesi la liquidità (tolto quello che le carte addebiteranno) copre le
  * spese medie degli ultimi mesi interi, senza nessuna entrata. Contano tutte le uscite, rate comprese.
  */
-export function runway(cash: number, owedSoon: number, moves: Movement[], today: string): Runway | null {
-  const full = new Set(completeMonths(moves, today.slice(0, 7)).slice(-3));
+export function runway(cash: number, owedSoon: number, moves: Movement[], today: string, p: PeriodCfg = CALENDAR): Runway | null {
+  const full = new Set(completeMonths(moves, periodOf(today, p), p).slice(-3));
   if (!full.size) return null;
   let spent = 0;
-  for (const m of moves) if (m.kind === "out" && m.currency === "EUR" && full.has(m.date.slice(0, 7))) spent -= m.amount;
+  for (const m of moves) if (m.kind === "out" && m.currency === "EUR" && full.has(periodOf(m.date, p))) spent -= m.amount;
   const monthly = spent / full.size;
   if (monthly <= 0) return null;
   const available = cash - owedSoon;

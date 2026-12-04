@@ -15,6 +15,7 @@ import { deductionYears, listDeductions } from "./deductions-store";
 import { summarizeDeductions } from "./deductions";
 import { getCarSettings } from "./car-store";
 import { EMPTY_CAR, carCost, guessCarLoan } from "./car";
+import { periodCfg, periodEnd, periodOf, periodStart, type PeriodCfg } from "./period";
 
 /**
  * Gli strumenti del connettore di Claude: solo lettura, solo dati già salvati (mai una lettura dalle
@@ -45,7 +46,8 @@ function context() {
     const ov = await overview();
     return { installments: ov.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: ov.catRules };
   };
-  return { overview, catOpts, today: todayRome() };
+  const period = async (): Promise<PeriodCfg> => periodCfg((await overview()).budget);
+  return { overview, catOpts, period, today: todayRome() };
 }
 
 /** Quanto indietro arrivano i movimenti salvati: le banche PSD2 danno 90-120 giorni, l'archivio di Saldi fino a 13 mesi. */
@@ -54,9 +56,9 @@ function coverage(moves: Movement[]) {
   return { dal: moves.at(-1)!.date, al: moves[0].date, nota: "Le banche danno gli ultimi 90-120 giorni; i movimenti più vecchi vengono dall'archivio di Saldi, che li tiene da quando sono stati letti la prima volta (fino a 13 mesi indietro)." };
 }
 
-function period(args: Record<string, unknown>, today: string) {
+function period(args: Record<string, unknown>, today: string, p: PeriodCfg) {
   const al = typeof args.al === "string" ? args.al : today;
-  const dal = typeof args.dal === "string" ? args.dal : `${today.slice(0, 7)}-01`;
+  const dal = typeof args.dal === "string" ? args.dal : periodStart(periodOf(today, p), p);
   if (dal > al) throw new Error(`"dal" (${dal}) è dopo "al" (${al})`);
   return { dal, al };
 }
@@ -76,7 +78,7 @@ export function buildTools(): Tool[] {
         const t = o.totals;
         const w = changeSince(o.days, 7);
         const m = changeSince(o.days, 30);
-        const rw = runway(t.cash, t.cards, o.moves, ctx.today);
+        const rw = runway(t.cash, t.cards, o.moves, ctx.today, await ctx.period());
         return {
           oggi: ctx.today,
           patrimonio_netto: r2(t.net),
@@ -185,11 +187,11 @@ export function buildTools(): Tool[] {
       name: "spese_per_categoria",
       title: "Spese per categoria",
       description:
-        "Spese di un periodo divise per categoria (casa e bollette, spesa, ristoranti, trasporti, abbonamenti, salute, shopping, rate, altro), con le controparti principali e il confronto con il periodo precedente della stessa durata. Default: mese in corso fino a oggi.",
+        "Spese di un periodo divise per categoria (casa e bollette, spesa, ristoranti, trasporti, abbonamenti, salute, shopping, rate, altro), con le controparti principali e il confronto con il periodo precedente della stessa durata. Default: mese in corso fino a oggi (il mese dei conti: dal 1° o dal giorno scelto in Budget, es. dal 27).",
       inputSchema: {
         type: "object",
         properties: {
-          dal: { type: "string", description: "Data iniziale YYYY-MM-DD (default: primo del mese)", pattern: DATE },
+          dal: { type: "string", description: "Data iniziale YYYY-MM-DD (default: primo giorno del mese dei conti)", pattern: DATE },
           al: { type: "string", description: "Data finale YYYY-MM-DD compresa (default: oggi)", pattern: DATE },
         },
         additionalProperties: false,
@@ -197,7 +199,7 @@ export function buildTools(): Tool[] {
       run: async (args) => {
         const o = await ctx.overview();
         const cat = await ctx.catOpts();
-        const { dal, al } = period(args, ctx.today);
+        const { dal, al } = period(args, ctx.today, await ctx.period());
         const len = daysBetween(dal, al) + 1;
         const prevAl = shift(dal, -1);
         const prevDal = shift(prevAl, -(len - 1));
@@ -234,11 +236,15 @@ export function buildTools(): Tool[] {
       run: async () => {
         const o = await ctx.overview();
         const cat = await ctx.catOpts();
-        const f = forecastMonth(o.moves, ctx.today);
-        const due = recurringDue(recurringSpending(o.moves, ctx.today, cat), ctx.today);
+        const p = await ctx.period();
+        const f = forecastMonth(o.moves, ctx.today, p);
+        const due = recurringDue(recurringSpending(o.moves, ctx.today, cat), ctx.today, p);
+        const mese = periodOf(ctx.today, p);
         return {
-          mese: ctx.today.slice(0, 7),
-          tetti: budgetLines(o.moves, o.budget.limits, ctx.today, cat).map((l) => ({
+          mese,
+          dal: periodStart(mese, p),
+          al: periodEnd(mese, p),
+          tetti: budgetLines(o.moves, o.budget.limits, ctx.today, cat, p).map((l) => ({
             categoria: l.label,
             tetto: r2(l.limit),
             speso: r2(l.spent),
@@ -289,19 +295,22 @@ export function buildTools(): Tool[] {
       description: "Report di un mese intero: entrate, spese, messo da parte, risparmio e tasso di risparmio, spese per categoria con il mese prima, le spese più grandi e se l'obiettivo è stato raggiunto.",
       inputSchema: {
         type: "object",
-        properties: { mese: { type: "string", description: "Mese YYYY-MM (default: l'ultimo mese intero disponibile)", pattern: MONTH } },
+        properties: { mese: { type: "string", description: "Mese YYYY-MM (default: l'ultimo mese intero disponibile). Se il mese dei conti parte da un altro giorno (es. il 27), 2026-12 è dal 27 novembre al 26 dicembre", pattern: MONTH } },
         additionalProperties: false,
       },
       run: async (args) => {
         const o = await ctx.overview();
-        const months = reportMonths(o.moves, ctx.today);
+        const p = await ctx.period();
+        const months = reportMonths(o.moves, ctx.today, p);
         const mese = (args.mese as string) ?? months[0];
         if (!mese) throw new Error("Non ci sono ancora mesi interi nei movimenti salvati.");
         if (!months.includes(mese)) throw new Error(`Report non disponibile per ${mese}. Mesi disponibili: ${months.join(", ") || "nessuno"}.`);
-        const r = monthReport(o.moves, mese, ctx.today, await ctx.catOpts(), o.budget.goal);
+        const r = monthReport(o.moves, mese, ctx.today, await ctx.catOpts(), o.budget.goal, p);
         const tot = (x: typeof r.totals) => ({ entrate: r2(x.income), spese: r2(x.spending), messo_da_parte: r2(x.invested), risparmio: r2(x.saved), tasso_di_risparmio: x.rate === null ? null : Math.round(x.rate * 100) });
         return {
           mese: r.month,
+          dal: periodStart(r.month, p),
+          al: periodEnd(r.month, p),
           mesi_disponibili: months,
           totali: tot(r.totals),
           mese_prima: r.prev ? tot(r.prev) : null,
@@ -318,10 +327,11 @@ export function buildTools(): Tool[] {
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();
-        const flows = monthlyFlows(o.moves);
-        const avg = averageMonth(flows, ctx.today.slice(0, 7));
+        const p = await ctx.period();
+        const flows = monthlyFlows(o.moves, p);
+        const avg = averageMonth(flows, periodOf(ctx.today, p));
         return {
-          mesi: flows.map((f) => ({ mese: f.month, entrate: r2(f.income), spese: r2(f.spending), messo_da_parte: r2(f.invested), risparmio: r2(f.saved), tasso_di_risparmio: f.rate === null ? null : Math.round(f.rate * 100) })),
+          mesi: flows.map((f) => ({ mese: f.month, dal: periodStart(f.month, p), al: periodEnd(f.month, p), entrate: r2(f.income), spese: r2(f.spending), messo_da_parte: r2(f.invested), risparmio: r2(f.saved), tasso_di_risparmio: f.rate === null ? null : Math.round(f.rate * 100) })),
           media_mesi_interi: avg ? { entrate: r2(avg.income), spese: r2(avg.spending), risparmio: r2(avg.saved), mesi: avg.months } : null,
           nota: "Il mese in corso è parziale.",
         };

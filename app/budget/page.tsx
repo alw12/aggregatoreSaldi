@@ -20,7 +20,6 @@ import {
   EMPTY_BUDGET,
   addMonths,
   budgetLines,
-  daysInMonth,
   forecastMonth,
   goalHistory,
   recurringDue,
@@ -31,6 +30,7 @@ import {
   displayParty,
   type BudgetSettings,
 } from "@/lib/budget";
+import { periodCfg, periodDay, periodDays, periodOf, periodRange, MAX_START } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
 
@@ -77,23 +77,26 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
   }
 
   const today = todayRome();
-  const month = today.slice(0, 7);
-  const f = forecastMonth(moves, today);
+  // Il mese dei conti: dal 1° o dal giorno scelto (es. dal 27, quando arriva lo stipendio)
+  const p = periodCfg(budget);
+  const month = periodOf(today, p);
+  const range = periodRange(month, p);
+  const f = forecastMonth(moves, today, p);
   const rec = recurringSpending(moves, today, cat);
-  const due = recurringDue(rec, today);
+  const due = recurringDue(rec, today, p);
   const dueTotal = due.reduce((s, r) => s + r.amount, 0);
   const recTotal = rec.reduce((s, r) => s + r.amount, 0);
-  const lines = budgetLines(moves, budget.limits, today, cat);
-  const usual = usualByCategory(moves, today, cat);
+  const lines = budgetLines(moves, budget.limits, today, cat, p);
+  const usual = usualByCategory(moves, today, cat, p);
   const goal = budget.goal;
-  const history = goal ? goalHistory(moves, goal, today) : [];
-  const pace = (Number(today.slice(8, 10)) / daysInMonth(month)) * 100;
+  const history = goal ? goalHistory(moves, goal, today, p) : [];
+  const pace = (periodDay(today, p) / periodDays(month, p)) * 100;
   const available = goal !== null ? f.income.expected - goal - f.spending.sofar - dueTotal : null;
   const loans = debts
     .filter((d) => d.installment && d.amount > 0)
     .map((d) => ({ d, plan: payoff(d.amount, d.installment!, d.rate ?? 0) }));
   const hasMoves = moves.length > 0;
-  const autonomy = cash !== null ? runway(cash, owed, moves, today) : null;
+  const autonomy = cash !== null ? runway(cash, owed, moves, today, p) : null;
 
   return (
     <main className="container">
@@ -113,7 +116,10 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
 
       {hasMoves && (
         <section className="card chart-card">
-          <div className="chart-title" style={{ textTransform: "capitalize" }}>{monthName(month)}</div>
+          <div className="chart-title">
+            <span style={{ textTransform: "capitalize" }}>{monthName(month)}</span>
+            {range && <span className="tx-dim" style={{ fontWeight: 400 }}> · dal {range.replace(" – ", " al ")}</span>}
+          </div>
           <p className="chart-note">
             {f.basis
               ? `Previsione dai ${f.basis === 1 ? "movimenti dell’ultimo mese intero" : `ultimi ${f.basis} mesi interi`}: le spese che di solito arrivano dopo oggi contano al loro posto.`
@@ -277,7 +283,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
                     <span className="rec-main">
                       <span className="tx-party" title={r.party}>{displayParty(r.party)}</span>
                       <span className="rec-meta">
-                        {CATEGORIES[r.category].label} · {r.months} mesi · {r.next.slice(0, 7) === month && r.last.slice(0, 7) !== month ? "prossimo" : "poi"} il {shortDate(r.next)}
+                        {CATEGORIES[r.category].label} · {r.months} mesi · {periodOf(r.next, p) === month && periodOf(r.last, p) !== month ? "prossimo" : "poi"} il {shortDate(r.next)}
                       </span>
                     </span>
                     <span className="due-amt">{eur(r.amount)}</span>
@@ -301,7 +307,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
               <div key={d.id} className="tile">
                 <span className="tile-label">{d.name}</span>
                 <span className="tile-value loan-figure" style={{ textTransform: "capitalize" }}>
-                  {plan ? monthName(addMonths(month, plan.months)) : "—"}
+                  {plan ? monthName(addMonths(today.slice(0, 7), plan.months)) : "—"}
                 </span>
                 <span className="tile-sub">
                   {plan ? `ultima rata; poi ${eur0(d.installment!)} al mese in più` : "con questa rata il debito non scende"}
@@ -320,6 +326,19 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
             <input name="goal" inputMode="decimal" placeholder="es. 300" defaultValue={goal ? it(goal) : undefined} />
           </label>
           <p className="form-hint">Entrate meno uscite. Lascia vuoto per non avere un obiettivo.</p>
+          <div className="form-title" style={{ fontSize: 15, marginTop: 6 }}>Il mese dei conti</div>
+          <label>
+            Il mese comincia il giorno
+            <input name="startDay" type="number" inputMode="numeric" min={1} max={MAX_START} placeholder="1" defaultValue={p.start > 1 ? p.start : undefined} />
+          </label>
+          <p className="form-hint">
+            Per esempio 27 se lo stipendio arriva il 27: il mese va dal 27 al 26 del mese dopo e porta il nome del mese in cui finisce (dal 27 novembre al
+            26 dicembre è dicembre). Vale per budget, previsione, obiettivo, report, Movimenti e Telegram. Vuoto o 1 = dal 1° alla fine del mese.
+          </p>
+          <label className="check">
+            <input name="startWeekend" type="checkbox" defaultChecked={p.weekend} />
+            Se quel giorno è sabato o domenica, il mese comincia dal venerdì prima
+          </label>
           <div className="form-title" style={{ fontSize: 15, marginTop: 6 }}>Tetto al mese per categoria</div>
           <p className="form-hint">Vuoto = nessun tetto. Accanto vedi quanto spendi di solito.</p>
           <div className="limit-grid">

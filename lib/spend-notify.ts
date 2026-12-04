@@ -7,6 +7,7 @@ import type { Movement } from "./flows";
 import { moveDetails, type Channel } from "./move-details";
 import { categorize, CATEGORIES, type CatOpts } from "./categories";
 import { partyKey } from "./party";
+import { CALENDAR, periodName, periodOf, type PeriodCfg } from "./period";
 
 /** Una spesa già comunicata, per id del movimento. */
 export type SentSpend = { fp: string; date: string };
@@ -97,17 +98,15 @@ function dayLabel(date: string, today: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 }
 
-const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", timeZone: "UTC" });
-
-/** Totale del mese per la stessa categoria, per dare un'idea di quanto si sta spendendo. */
-function monthTotal(all: Movement[], month: string, key: string, cat: CatOpts): number {
+/** Totale del mese (dei conti) per la stessa categoria, per dare un'idea di quanto si sta spendendo. */
+function monthTotal(all: Movement[], month: string, key: string, cat: CatOpts, p: PeriodCfg): number {
   let total = 0;
-  for (const m of all) if (m.kind === "out" && m.currency === "EUR" && m.date.startsWith(month) && categorize(m, cat) === key) total -= m.amount;
+  for (const m of all) if (m.kind === "out" && m.currency === "EUR" && periodOf(m.date, p) === month && categorize(m, cat) === key) total -= m.amount;
   return total;
 }
 
 /** Messaggio (HTML di Telegram) per una spesa letta dalla banca: quanto, dove, quando, come, categoria e conto. */
-export function spendMessage(m: Movement, today: string, all: Movement[] = [], cat: CatOpts = {}): string {
+export function spendMessage(m: Movement, today: string, all: Movement[] = [], cat: CatOpts = {}, p: PeriodCfg = CALENDAR): string {
   const d = moveDetails(m);
   const key = categorize(m, cat);
   const label = CATEGORIES[key].label;
@@ -118,8 +117,8 @@ export function spendMessage(m: Movement, today: string, all: Movement[] = [], c
   if (d.original) lines.push(`🌍 ${escapeHtml(d.original)}`);
   lines.push(`🏷 ${escapeHtml(label)} · ${escapeHtml(m.account)}`);
   if (m.currency === "EUR" && key !== "altro") {
-    const month = m.date.slice(0, 7);
-    lines.push(`📊 ${escapeHtml(label)} a ${monthName(month)}: ${escapeHtml(money(monthTotal(all, month, key, cat)))}`);
+    const month = periodOf(m.date, p);
+    lines.push(`📊 ${escapeHtml(label)} a ${periodName(month)}: ${escapeHtml(money(monthTotal(all, month, key, cat, p)))}`);
   }
   if (d.pending) lines.push("⏳ In attesa di contabilizzazione");
   if (d.mapQuery) lines.push(`<a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(d.mapQuery)}">Apri sulla mappa</a>`);

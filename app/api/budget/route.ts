@@ -3,6 +3,7 @@ import { CATEGORIES, type CategoryKey } from "@/lib/categories";
 import { saveBudget } from "@/lib/budget-store";
 import type { BudgetSettings } from "@/lib/budget";
 import { parseNumber } from "@/lib/parse";
+import { MAX_START } from "@/lib/period";
 
 function back(request: NextRequest, params: Record<string, string> = {}) {
   const url = new URL("/budget", request.url);
@@ -10,7 +11,7 @@ function back(request: NextRequest, params: Record<string, string> = {}) {
   return NextResponse.redirect(url, 303);
 }
 
-/** Obiettivo di risparmio e tetti per categoria: campo vuoto o 0 = nessun limite. */
+/** Obiettivo di risparmio, tetti per categoria e giorno d'inizio del mese: campo vuoto o 0 = nessun limite. */
 export async function POST(request: NextRequest) {
   const form = await request.formData();
   const goal = parseNumber(form.get("goal"));
@@ -21,6 +22,10 @@ export async function POST(request: NextRequest) {
     if (Number.isNaN(v) || (v !== null && v < 0)) return back(request, { error: `Budget non valido per ${CATEGORIES[key].label}` });
     if (v) limits[key] = Math.round(v * 100) / 100;
   }
-  await saveBudget({ goal: goal || null, limits });
+  const start = parseNumber(form.get("startDay"));
+  if (Number.isNaN(start) || (start !== null && (!Number.isInteger(start) || start < 1 || start > MAX_START))) {
+    return back(request, { error: `Il mese può cominciare da un giorno tra 1 e ${MAX_START}` });
+  }
+  await saveBudget({ goal: goal || null, limits, startDay: start && start > 1 ? start : null, startWeekend: form.get("startWeekend") === "on" });
   return back(request, { ok: "1" });
 }

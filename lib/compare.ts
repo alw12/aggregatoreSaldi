@@ -2,14 +2,14 @@
 
 import type { Movement } from "./flows";
 import { spendingByCategory, type CatOpts, type CategoryKey } from "./categories";
-import { addMonths, daysInMonth } from "./budget";
+import { CALENDAR, addMonths, periodDay, periodEnd, periodName, periodOf, periodStart, type PeriodCfg } from "./period";
 
 const shift = (iso: string, days: number) => {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 };
-const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", timeZone: "UTC" });
+const dayMonth = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", timeZone: "UTC" });
 
 export type PrevPeriod = { from: string; to: string; label: string };
 
@@ -18,23 +18,28 @@ export type PrevPeriod = { from: string; to: string; label: string };
  * 1-15), per un mese passato il mese prima intero, per gli ultimi 30 giorni i 30 prima.
  * null se i movimenti letti non coprono tutto il periodo prima (la banca dà 90-120 giorni).
  */
-export function previousPeriod(period: string, today: string, moves: Movement[]): PrevPeriod | null {
+export function previousPeriod(period: string, today: string, moves: Movement[], p: PeriodCfg = CALENDAR): PrevPeriod | null {
   const dates = moves.filter((m) => m.currency === "EUR" && m.kind !== "internal").map((m) => m.date);
   if (!dates.length) return null;
   const first = dates.reduce((a, b) => (a < b ? a : b));
-  let p: PrevPeriod;
+  let out: PrevPeriod;
   if (period === "30") {
-    p = { from: shift(today, -61), to: shift(today, -31), label: "rispetto ai 30 giorni prima" };
+    out = { from: shift(today, -61), to: shift(today, -31), label: "rispetto ai 30 giorni prima" };
   } else {
     const prev = addMonths(period, -1);
-    if (period === today.slice(0, 7)) {
-      const d = Math.min(Number(today.slice(8, 10)), daysInMonth(prev));
-      p = { from: `${prev}-01`, to: `${prev}-${String(d).padStart(2, "0")}`, label: `rispetto a ${monthLabel(prev)} fino al ${d}` };
+    const from = periodStart(prev, p);
+    const end = periodEnd(prev, p);
+    if (period === periodOf(today, p)) {
+      // Lo stesso tratto del mese prima: tanti giorni quanti ne sono passati in questo
+      const sameDay = shift(from, periodDay(today, p) - 1);
+      const to = sameDay < end ? sameDay : end;
+      const until = p.start <= 1 ? String(Number(to.slice(8, 10))) : dayMonth(to);
+      out = { from, to, label: `rispetto a ${periodName(prev)} fino al ${until}` };
     } else {
-      p = { from: `${prev}-01`, to: `${prev}-${String(daysInMonth(prev)).padStart(2, "0")}`, label: `rispetto a ${monthLabel(prev)}` };
+      out = { from, to: end, label: `rispetto a ${periodName(prev)}` };
     }
   }
-  return first <= p.from ? p : null;
+  return first <= out.from ? out : null;
 }
 
 export type CategoryChange = { key: CategoryKey; label: string; now: number; before: number; delta: number };
