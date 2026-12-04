@@ -9,6 +9,7 @@ import { loadOverview, type Overview } from "@/lib/overview";
 import { recordSnapshot, todayRome } from "@/lib/history";
 import { computeAlerts } from "@/lib/alerts";
 import { forecastMonth, runway } from "@/lib/budget";
+import { periodCfg } from "@/lib/period";
 import { loadMovements } from "@/lib/transactions";
 
 export const dynamic = "force-dynamic";
@@ -75,8 +76,9 @@ export default async function EssentialPage() {
   const today = todayRome();
   // La Panoramica legge i movimenti solo dalla cache: qui, se è vuota, li rilegge per il mese e l'autonomia
   const moves = o.moves.length || !o.banks.length ? o.moves : ((await loadMovements(psu).catch(() => null))?.moves ?? []);
-  const f = moves.length ? forecastMonth(moves, today) : null;
-  const autonomy = runway(t.cash, t.cards, moves, today);
+  const per = periodCfg(o.budget);
+  const f = moves.length ? forecastMonth(moves, today, per) : null;
+  const autonomy = runway(t.cash, t.cards, moves, today, per);
   const alerts = computeAlerts({ ...o, moves }, today);
   const owed = t.cards + t.debts;
   const trend = o.days.map((s) => ({ date: s.date, value: s.cash }));

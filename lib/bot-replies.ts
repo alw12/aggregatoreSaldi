@@ -13,6 +13,8 @@ import { displayParty } from "./party";
 import { byAssetClass, byInstrument } from "./portfolio";
 import { payoff } from "./finance";
 import { escapeHtml as h, money } from "./spend-notify";
+import { periodCfg, periodName, periodOf, periodRange, periodStart } from "./period";
+import { previousPeriod } from "./compare";
 import { BACK, COMMANDS, moveKey, type Button } from "./bot-commands";
 
 export type { Button } from "./bot-commands";
@@ -37,7 +39,6 @@ const shift = (iso: string, days: number) => {
 const eur = (n: number) => h(money(n));
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${eur(Math.abs(n))}`;
 const shortDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
-const monthName = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", timeZone: "UTC" });
 const readAt = (iso: string) =>
   new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }).format(new Date(iso));
 const bar = (ratio: number) => {
@@ -45,6 +46,13 @@ const bar = (ratio: number) => {
   return "▓".repeat(full) + "░".repeat(10 - full);
 };
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+const per = (o: Overview) => periodCfg(o.budget);
+/** " · 27 nov – 26 dic" quando il mese dei conti non è quello di calendario. */
+const rangeOf = (o: Overview, key: string) => {
+  const r = periodRange(key, per(o));
+  return r ? ` · ${r}` : "";
+};
 
 const catOpts = (o: Overview): CatOpts => ({ installments: o.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: o.catRules });
 
@@ -79,7 +87,7 @@ export function balancesReply(o: Overview, today: string): Reply {
   const t = o.totals;
   const w = changeSince(o.days, 7);
   const m = changeSince(o.days, 30);
-  const rw = runway(t.cash, t.cards, o.moves, today);
+  const rw = runway(t.cash, t.cards, o.moves, today, per(o));
   const lines = [`💰 <b>Patrimonio netto: ${eur(t.net)}</b>`];
   const parts = [`Liquidità ${eur(t.cash)}`, t.invested ? `Investimenti ${eur(t.invested)}` : null, t.cards ? `Carte −${eur(t.cards)}` : null, t.debts ? `Debiti −${eur(t.debts)}` : null];
   lines.push(parts.filter(Boolean).join(" · "));
@@ -145,21 +153,21 @@ export function weekReply(o: Overview, today: string): Reply {
 }
 
 export function categoriesReply(o: Overview, today: string): Reply {
-  const month = today.slice(0, 7);
-  const day = Number(today.slice(8, 10));
-  const prevMonth = shift(`${month}-01`, -1).slice(0, 7);
-  const prevEnd = `${prevMonth}-${String(Math.min(day, Number(shift(`${month}-01`, -1).slice(8, 10)))).padStart(2, "0")}`;
-  return categoryReply(o, `🏷 Spese di ${monthName(month)}`, `${month}-01`, today, "m", { from: `${prevMonth}-01`, to: prevEnd, label: `rispetto a ${monthName(prevMonth)} allo stesso giorno` });
+  const p = per(o);
+  const month = periodOf(today, p);
+  const prev = previousPeriod(month, today, o.moves, p) ?? undefined;
+  return categoryReply(o, `🏷 Spese di ${periodName(month)}${rangeOf(o, month)}`, periodStart(month, p), today, "m", prev);
 }
 
 /** Le spese di una categoria nel periodo scelto (mese in corso o ultimi 7 giorni). */
 export function categoryDetailReply(o: Overview, today: string, key: string, scope: string): Reply {
   if (!isCategory(key)) return menuReply();
   const cat = catOpts(o);
-  const from = scope === "7" ? shift(today, -6) : `${today.slice(0, 7)}-01`;
+  const month = periodOf(today, per(o));
+  const from = scope === "7" ? shift(today, -6) : periodStart(month, per(o));
   const c = spendingByCategory(o.moves, from, today, cat).find((x) => x.key === key);
   const label = CATEGORIES[key as CategoryKey].label;
-  const when = scope === "7" ? "negli ultimi 7 giorni" : `a ${monthName(today.slice(0, 7))}`;
+  const when = scope === "7" ? "negli ultimi 7 giorni" : `a ${periodName(month)}${rangeOf(o, month)}`;
   if (!c) return { text: `${h(label)}: nessuna spesa ${when}.`, buttons: [BACK] };
   const limit = o.budget.limits[key as CategoryKey];
   const lines = [`🏷 <b>${h(label)} ${when}: ${eur(c.total)}</b> in ${c.moves.length} ${c.moves.length === 1 ? "spesa" : "spese"}`];
@@ -172,9 +180,11 @@ export function categoryDetailReply(o: Overview, today: string, key: string, sco
 }
 
 export function monthReply(o: Overview, today: string): Reply {
-  const month = today.slice(0, 7);
-  const f = forecastMonth(o.moves, today);
-  const lines = [`🗓 <b>${monthName(month)[0].toUpperCase()}${monthName(month).slice(1)}</b>`, ""];
+  const p = per(o);
+  const month = periodOf(today, p);
+  const f = forecastMonth(o.moves, today, p);
+  const name = periodName(month);
+  const lines = [`🗓 <b>${name[0].toUpperCase()}${name.slice(1)}</b>${rangeOf(o, month)}`, ""];
   lines.push(`Entrate: ${eur(f.income.sofar)}${f.basis ? ` · previste ${eur(f.income.expected)}` : ""}`);
   lines.push(`Uscite: ${eur(f.spending.sofar)}${f.basis ? ` · previste ${eur(f.spending.expected)}` : ""}`);
   if (f.invested) lines.push(`Messo da parte: ${eur(f.invested)}`);
@@ -186,7 +196,7 @@ export function monthReply(o: Overview, today: string): Reply {
     lines.push(`Puoi ancora spendere circa ${eur(Math.max(0, room) / f.daysLeft)} al giorno oltre al solito`);
   }
   lines.push(`Giorni rimasti: ${f.daysLeft}`);
-  const top = spendingByCategory(o.moves, `${month}-01`, today, catOpts(o)).slice(0, 5);
+  const top = spendingByCategory(o.moves, periodStart(month, p), today, catOpts(o)).slice(0, 5);
   if (top.length) lines.push("", "<b>Dove vanno i soldi</b>", ...top.map((c) => `• ${h(c.label)}: ${eur(c.total)}`));
   if (!f.basis) lines.push("", "<i>Previsione non disponibile: servono almeno un mese intero di movimenti.</i>");
   return { text: lines.join("\n") + movesNote(o), buttons: [[{ text: "🏷 Categorie", data: "c:categorie" }, { text: "🎯 Budget", data: "c:budget" }], BACK] };
@@ -231,7 +241,8 @@ export function searchReply(o: Overview, query: string, today: string): Reply {
   const hits = o.moves.filter((m) => m.kind !== "internal" && (m.party.toLowerCase().includes(q) || m.info?.text?.toLowerCase().includes(q)));
   if (!hits.length) return { text: `Nessun movimento con «${h(query)}».`, buttons: MENU };
   const spent = hits.filter((m) => m.amount < 0).reduce((s, m) => s - m.amount, 0);
-  const month = hits.filter((m) => m.amount < 0 && m.date.startsWith(today.slice(0, 7))).reduce((s, m) => s - m.amount, 0);
+  const cur = periodOf(today, per(o));
+  const month = hits.filter((m) => m.amount < 0 && periodOf(m.date, per(o)) === cur).reduce((s, m) => s - m.amount, 0);
   const lines = [`🔎 <b>«${h(query)}»</b>: ${hits.length} movimenti dal ${shortDay(hits.at(-1)!.date)}`];
   if (spent) lines.push(`Speso in tutto: ${eur(spent)}${month ? ` · questo mese ${eur(month)}` : ""}`);
   return { text: lines.join("\n"), buttons: [...hits.slice(0, 10).map(moveButton), BACK] };
@@ -239,15 +250,17 @@ export function searchReply(o: Overview, query: string, today: string): Reply {
 
 export function budgetReply(o: Overview, today: string): Reply {
   const cat = catOpts(o);
-  const lines = [`🎯 <b>Budget di ${monthName(today.slice(0, 7))}</b>`];
-  const tetti = budgetLines(o.moves, o.budget.limits, today, cat);
+  const p = per(o);
+  const month = periodOf(today, p);
+  const lines = [`🎯 <b>Budget di ${periodName(month)}</b>${rangeOf(o, month)}`];
+  const tetti = budgetLines(o.moves, o.budget.limits, today, cat, p);
   if (tetti.length) {
     lines.push("");
     for (const l of tetti) lines.push(`${h(l.label)}: ${eur(l.spent)} di ${eur(l.limit)}\n${bar(l.spent / l.limit)} ${Math.round((l.spent / l.limit) * 100)}%${l.spent > l.limit ? " ⚠️" : ""}`);
   } else lines.push("Nessun tetto di spesa: si impostano dalla pagina Budget di Saldi.");
-  const f = forecastMonth(o.moves, today);
+  const f = forecastMonth(o.moves, today, p);
   if (o.budget.goal) lines.push("", `Obiettivo di risparmio: ${eur(o.budget.goal)}${f.basis ? ` · previsto ${signed(f.saved)}` : ""}`);
-  const due = recurringDue(recurringSpending(o.moves, today, cat), today);
+  const due = recurringDue(recurringSpending(o.moves, today, cat), today, p);
   if (due.length) lines.push("", "<b>Ancora da pagare questo mese</b>", ...due.map((d) => `• ${shortDay(d.next)} ${h(displayParty(d.party))}: ${eur(d.amount)}`));
   return { text: lines.join("\n") + movesNote(o), buttons: [[{ text: "🗓 Mese", data: "c:mese" }, { text: "🔁 Ricorrenti", data: "c:ricorrenti" }], BACK] };
 }

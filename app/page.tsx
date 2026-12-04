@@ -9,6 +9,7 @@ import { loadOverview, type Overview } from "@/lib/overview";
 import { computeAlerts } from "@/lib/alerts";
 import { addMonths, runway } from "@/lib/budget";
 import { reportMonths } from "@/lib/report";
+import { periodCfg, periodDay, periodOf } from "@/lib/period";
 import { loadMovements } from "@/lib/transactions";
 import { loadInflation, wealthImpact } from "@/lib/inflation";
 import { RunwayCard } from "./runway";
@@ -116,10 +117,12 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const multiBroker = new Set(holdings.map((h) => h.broker)).size > 1;
   const today = todayRome();
   const alerts = computeAlerts(o, today);
-  const autonomy = runway(t.cash, t.cards, o.moves, today);
+  const per = periodCfg(o.budget);
+  const autonomy = runway(t.cash, t.cards, o.moves, today, per);
   // Nella prima settimana del mese: il report del mese appena finito
-  const lastMonth = addMonths(today.slice(0, 7), -1);
-  const reportReady = Number(today.slice(8, 10)) <= 7 && reportMonths(o.moves, today).includes(lastMonth);
+  // Il report del mese appena finito, nella prima settimana del mese dei conti
+  const lastMonth = addMonths(periodOf(today, per), -1);
+  const reportReady = periodDay(today, per) <= 7 && reportMonths(o.moves, today, per).includes(lastMonth);
   // La Panoramica legge i movimenti solo dalla cache (6 ore): se è scaduta la riempie dopo la risposta,
   // così alla prossima apertura ci sono i mesi di autonomia senza rallentare questa
   if (!o.moves.length && banks.length) {

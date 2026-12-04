@@ -110,6 +110,15 @@ describe("bot Telegram", () => {
     expect(replyFor("/cerca", o, today).text).toContain("almeno 2 lettere");
   });
 
+  it("con il mese dal 27 i totali partono dal 27 del mese prima", () => {
+    const o27 = { ...o, budget: { ...o.budget, startDay: 27 } } as Overview;
+    const t = plain(replyFor("/categorie", o27, today));
+    expect(t).toContain("Spese di dicembre · 27 nov – 26 dic");
+    // Anche l'Esselunga del 28 novembre è nel mese di dicembre
+    expect(t).toContain("Spesa: <b>77,10 €</b>");
+    expect(plain(replyFor("/mese", o27, today))).toContain("Dicembre</b> · 27 nov – 26 dic");
+  });
+
   it("i pulsanti stanno nei 64 byte di Telegram", () => {
     const all = ["/menu", "/oggi", "/settimana", "/categorie", "/movimenti", "/mese", "/budget", "esselunga"].flatMap((c) => data(replyFor(c, o, today)));
     all.push(...spendButtons(moves[0], {}).flat().flatMap((b) => (b.data ? [b.data] : [])));

@@ -15,6 +15,8 @@ import { CATEGORIES, categorize, spendingByCategory, type CatOpts } from "@/lib/
 import { displayParty } from "@/lib/party";
 import { moveDetails } from "@/lib/move-details";
 import type { Movement } from "@/lib/flows";
+import { getBudget } from "@/lib/budget-store";
+import { CALENDAR, periodCfg, periodEnd, periodOf, periodRange, periodStart, type PeriodCfg } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
 
@@ -114,9 +116,12 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   let cat: CatOpts = {};
   let hasBanks = false;
   let error: string | null = null;
+  let p: PeriodCfg = CALENDAR;
   if (hasStore()) {
     try {
       hasBanks = (await listSessions()).length > 0;
+      // Il mese dei conti (dal 1° o dal giorno scelto in Budget)
+      p = periodCfg(await getBudget().catch(() => null));
       if (hasBanks) data = await loadMovements(psuHeadersFrom(await headers()));
       // Le rate dei prestiti si riconoscono dall'importo, qualunque sia la controparte
       cat = await loadCatOpts(await listDebts().catch(() => []));
@@ -126,19 +131,19 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   }
 
   const today = todayRome();
-  const flows = data ? monthlyFlows(data.moves) : [];
-  const avg = averageMonth(flows, today.slice(0, 7));
+  const flows = data ? monthlyFlows(data.moves, p) : [];
+  const avg = averageMonth(flows, periodOf(today, p));
   const since = daysBefore(today, 30);
   const top = data ? topSpending(data.moves, since) : [];
   const months = flows.map((f) => f.month).reverse().slice(0, 12);
   // Da quando parte lo storico: la banca dà 90-120 giorni, l'archivio tiene quello che è già stato letto
   const oldest = data?.moves.at(-1)?.date ?? null;
   const historyMonths = oldest ? Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${oldest}T00:00:00Z`)) / (30.44 * 86_400_000))) : 0;
-  const [catFrom, catTo] = period === "30" ? [since, today] : [`${period}-01`, `${period}-31`];
+  const [catFrom, catTo] = period === "30" ? [since, today] : [periodStart(period, p), periodEnd(period, p)];
   const categories = data ? spendingByCategory(data.moves, catFrom, catTo, cat) : [];
   const catTotal = categories.reduce((t, c) => t + c.total, 0);
   // Confronto con il periodo prima: per il mese in corso lo stesso tratto del mese prima
-  const prev = data ? previousPeriod(period, today, data.moves) : null;
+  const prev = data ? previousPeriod(period, today, data.moves, p) : null;
   const changes = data && prev ? compareCategories(data.moves, catFrom, period === "30" ? today : catTo, prev, cat) : [];
   const beforeOf = new Map(changes.map((c) => [c.key, c.before]));
   const big = biggestChanges(changes);
@@ -197,7 +202,10 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
 
           <section className="card chart-card">
             <div className="chart-title">Mese per mese</div>
-            <p className="chart-note">Il mese in corso è parziale{flows.length > 1 ? " e il primo può esserlo" : ""}.</p>
+            <p className="chart-note">
+              {p.start > 1 && <>Ogni mese va dal {p.start} al {p.start - 1} del mese dopo e porta il nome del mese in cui finisce (lo cambi in <Link href="/budget#imposta">Budget</Link>). </>}
+              Il mese in corso è parziale{flows.length > 1 ? " e il primo può esserlo" : ""}.
+            </p>
             <FlowChart
               rows={flows
                 .slice()
@@ -216,11 +224,12 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
             <nav className="periods" aria-label="Periodo">
               <Link className="period" href="/movimenti#categorie" aria-current={period === "30" ? "page" : undefined}>Ultimi 30 giorni</Link>
               {months.map((m) => (
-                <Link key={m} className="period" href={`/movimenti?periodo=${m}#categorie`} aria-current={period === m ? "page" : undefined}>
+                <Link key={m} className="period" href={`/movimenti?periodo=${m}#categorie`} aria-current={period === m ? "page" : undefined} title={periodRange(m, p) ?? undefined}>
                   {monthName(m)}
                 </Link>
               ))}
             </nav>
+            {period !== "30" && periodRange(period, p) && <p className="chart-note">Dal {periodRange(period, p)!.replace(" – ", " al ")}.</p>}
             {catTotal > 0 ? (
               <>
                 <p className="chart-note">

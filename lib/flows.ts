@@ -1,5 +1,7 @@
 /** Classificazione e somme mensili dei movimenti: logica pura (testata in flows.test.ts). */
 
+import { CALENDAR, periodOf, type PeriodCfg } from "./period";
+
 export type Kind = "in" | "out" | "invest" | "internal";
 
 export type Movement = {
@@ -55,12 +57,12 @@ export function classify(amount: number, party: string, counterIban: string | nu
 
 export type MonthFlow = { month: string; income: number; spending: number; invested: number; saved: number; rate: number | null };
 
-/** Somme per mese (solo EUR, senza giroconti), dal più vecchio. */
-export function monthlyFlows(moves: Movement[]): MonthFlow[] {
+/** Somme per mese (solo EUR, senza giroconti), dal più vecchio. Con `p` i mesi sono quelli dei conti (es. dal 27 al 26). */
+export function monthlyFlows(moves: Movement[], p: PeriodCfg = CALENDAR): MonthFlow[] {
   const map = new Map<string, MonthFlow>();
   for (const m of moves) {
     if (m.currency !== "EUR" || m.kind === "internal") continue;
-    const key = m.date.slice(0, 7);
+    const key = periodOf(m.date, p);
     const f = map.get(key) ?? { month: key, income: 0, spending: 0, invested: 0, saved: 0, rate: null };
     if (m.kind === "in") f.income += m.amount;
     else if (m.kind === "invest") f.invested -= m.amount;

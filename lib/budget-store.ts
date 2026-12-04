@@ -8,7 +8,7 @@ export async function getBudget(): Promise<BudgetSettings> {
   const r = redis();
   if (!r) return EMPTY_BUDGET;
   const b = await r.get<BudgetSettings>(KEY);
-  return b ? { goal: b.goal ?? null, limits: b.limits ?? {} } : EMPTY_BUDGET;
+  return b ? { goal: b.goal ?? null, limits: b.limits ?? {}, startDay: b.startDay ?? null, startWeekend: b.startWeekend ?? null } : EMPTY_BUDGET;
 }
 
 export async function saveBudget(b: BudgetSettings): Promise<void> {

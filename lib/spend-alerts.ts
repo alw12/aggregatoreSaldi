@@ -2,6 +2,8 @@ import "server-only";
 import { redis } from "./store";
 import type { Movement } from "./flows";
 import { listCatRules } from "./cat-store";
+import { getBudget } from "./budget-store";
+import { periodCfg } from "./period";
 import { todayRome } from "./history";
 import { MAX_SINGLE, liveMessage, pickNewSpending, spendMessage, spendSummary, fingerprint, type LiveSpend, type SentSpend } from "./spend-notify";
 import { notifySince, sendTelegram, telegramChat, telegramConfigured } from "./telegram";
@@ -31,11 +33,12 @@ export async function notifyNewSpending(moves: Movement[]): Promise<number> {
   const r = redis();
   if (!r || !telegramConfigured() || !(await telegramChat())) return 0;
   const today = todayRome();
-  const [sent, liveMap, since, rules] = await Promise.all([
+  const [sent, liveMap, since, rules, budget] = await Promise.all([
     r.hgetall<Record<string, SentSpend>>(SENT).then((x) => x ?? {}),
     r.hgetall<Record<string, LiveSpend>>(LIVE).then((x) => x ?? {}),
     notifySince(),
     listCatRules().catch(() => ({})),
+    getBudget().catch(() => null),
   ]);
   const pick = pickNewSpending(moves, sent, Object.values(liveMap), since, today);
   const claimed: Movement[] = [];
@@ -53,7 +56,7 @@ export async function notifyNewSpending(moves: Movement[]): Promise<number> {
       run.notified = claimed.length;
     } else {
       for (const m of claimed) {
-        await sendTelegram(spendMessage(m, today, moves, { rules }), spendButtons(m, { rules }));
+        await sendTelegram(spendMessage(m, today, moves, { rules }, periodCfg(budget)), spendButtons(m, { rules }));
         run.notified++;
       }
     }

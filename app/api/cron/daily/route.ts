@@ -5,6 +5,7 @@ import { computeAlerts } from "@/lib/alerts";
 import { notifyAlerts, sendMonthlyReport } from "@/lib/push";
 import { monthReport, reportMessage, reportMonths } from "@/lib/report";
 import { addMonths } from "@/lib/budget";
+import { periodCfg, periodDay, periodOf } from "@/lib/period";
 import { saveCronRun, type CronRun } from "@/lib/cron";
 import { bearerMatches } from "@/lib/token";
 import { loadMovements } from "@/lib/transactions";
@@ -37,11 +38,12 @@ export async function GET(request: NextRequest) {
     const alerts = computeAlerts(o, today);
     run.alerts = alerts.length;
     run.notified = await notifyAlerts(alerts, today);
-    // Dal 1° al 5 del mese: report del mese appena finito, una volta sola
-    const month = addMonths(today.slice(0, 7), -1);
-    if (Number(today.slice(8, 10)) <= 5 && reportMonths(o.moves, today).includes(month)) {
+    // Nei primi 5 giorni del mese dei conti (dal 1° o dal giorno scelto in Budget): report del mese appena finito, una volta sola
+    const per = periodCfg(o.budget);
+    const month = addMonths(periodOf(today, per), -1);
+    if (periodDay(today, per) <= 5 && reportMonths(o.moves, today, per).includes(month)) {
       const cat = { installments: o.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: o.catRules };
-      const report = monthReport(o.moves, month, today, cat, o.budget.goal);
+      const report = monthReport(o.moves, month, today, cat, o.budget.goal, per);
       if (await sendMonthlyReport(month, { ...reportMessage(report), url: `/report?mese=${month}`, tag: "saldi-report" })) run.report = month;
     }
   } catch (e) {

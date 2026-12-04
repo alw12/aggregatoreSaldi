@@ -2,7 +2,8 @@
 
 import type { Movement } from "./flows";
 import { CATEGORIES, categorize, type CatOpts, type CategoryKey } from "./categories";
-import { addMonths, completeMonths } from "./budget";
+import { completeMonths } from "./budget";
+import { CALENDAR, addMonths, periodName, periodOf, type PeriodCfg } from "./period";
 import { displayParty } from "./party";
 
 export type MonthTotals = { income: number; spending: number; invested: number; saved: number; rate: number | null };
@@ -20,10 +21,10 @@ export type MonthReport = {
 
 const counts = (m: Movement) => m.currency === "EUR" && m.kind !== "internal";
 
-function totalsOf(moves: Movement[], month: string): MonthTotals {
+function totalsOf(moves: Movement[], month: string, p: PeriodCfg): MonthTotals {
   let income = 0, spending = 0, invested = 0;
   for (const m of moves) {
-    if (!counts(m) || m.date.slice(0, 7) !== month) continue;
+    if (!counts(m) || periodOf(m.date, p) !== month) continue;
     if (m.kind === "in") income += m.amount;
     else if (m.kind === "invest") invested -= m.amount;
     else spending -= m.amount;
@@ -32,10 +33,10 @@ function totalsOf(moves: Movement[], month: string): MonthTotals {
   return { income, spending, invested, saved, rate: income > 0 ? saved / income : null };
 }
 
-function byCategory(moves: Movement[], month: string, cat: CatOpts) {
+function byCategory(moves: Movement[], month: string, cat: CatOpts, p: PeriodCfg) {
   const map = new Map<CategoryKey, { total: number; count: number }>();
   for (const m of moves) {
-    if (m.kind !== "out" || m.currency !== "EUR" || m.date.slice(0, 7) !== month) continue;
+    if (m.kind !== "out" || m.currency !== "EUR" || periodOf(m.date, p) !== month) continue;
     const k = categorize(m, cat);
     const cur = map.get(k) ?? { total: 0, count: 0 };
     cur.total -= m.amount;
@@ -46,28 +47,28 @@ function byCategory(moves: Movement[], month: string, cat: CatOpts) {
 }
 
 /** Mesi interi di cui si può fare il report, dal più recente. */
-export function reportMonths(moves: Movement[], today: string): string[] {
-  return completeMonths(moves, today.slice(0, 7)).reverse();
+export function reportMonths(moves: Movement[], today: string, p: PeriodCfg = CALENDAR): string[] {
+  return completeMonths(moves, periodOf(today, p), p).reverse();
 }
 
-export function monthReport(moves: Movement[], month: string, today: string, cat: CatOpts = {}, goal: number | null = null): MonthReport {
+export function monthReport(moves: Movement[], month: string, today: string, cat: CatOpts = {}, goal: number | null = null, p: PeriodCfg = CALENDAR): MonthReport {
   const prevMonth = addMonths(month, -1);
-  const prevComplete = completeMonths(moves, today.slice(0, 7)).includes(prevMonth);
-  const now = byCategory(moves, month, cat);
-  const before = prevComplete ? byCategory(moves, prevMonth, cat) : null;
+  const prevComplete = completeMonths(moves, periodOf(today, p), p).includes(prevMonth);
+  const now = byCategory(moves, month, cat, p);
+  const before = prevComplete ? byCategory(moves, prevMonth, cat, p) : null;
   const categories = [...now.entries()]
     .map(([key, v]) => ({ key, ...CATEGORIES[key], total: v.total, count: v.count, prev: before ? (before.get(key)?.total ?? 0) : null }))
     .sort((a, b) => (a.key === "altro" ? 1 : b.key === "altro" ? -1 : b.total - a.total));
   const biggest = moves
-    .filter((m) => m.kind === "out" && m.currency === "EUR" && m.date.slice(0, 7) === month)
+    .filter((m) => m.kind === "out" && m.currency === "EUR" && periodOf(m.date, p) === month)
     .sort((a, b) => a.amount - b.amount)
     .slice(0, 5)
     .map((m) => ({ party: displayParty(m.party), date: m.date, amount: -m.amount, category: categorize(m, cat) }));
-  const totals = totalsOf(moves, month);
+  const totals = totalsOf(moves, month, p);
   return {
     month,
     totals,
-    prev: prevComplete ? totalsOf(moves, prevMonth) : null,
+    prev: prevComplete ? totalsOf(moves, prevMonth, p) : null,
     categories,
     biggest,
     goal: goal ? { amount: goal, reached: totals.saved >= goal } : null,
@@ -75,7 +76,7 @@ export function monthReport(moves: Movement[], month: string, today: string, cat
 }
 
 const eur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
-const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", timeZone: "UTC" });
+const monthLabel = periodName;
 
 /** Testo della notifica del 1° del mese: tre numeri e le tre categorie più care. */
 export function reportMessage(r: MonthReport): { title: string; body: string } {
