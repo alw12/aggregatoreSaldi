@@ -8,6 +8,8 @@ import { deductionYears, listDeductions } from "@/lib/deductions-store";
 import { FRANCHIGIA, VET_LIMIT, summarizeDeductions, type Deduction } from "@/lib/deductions";
 import { displayParty } from "@/lib/party";
 import { todayRome } from "@/lib/history";
+import { listPayslips } from "@/lib/payslip-store";
+import { PENSION_CAP, pensionDeduction, type PensionDeduction } from "@/lib/pension-tax";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +26,7 @@ export default async function DeductionsPage({ searchParams }: PageProps<"/730">
   let items: Deduction[] = [];
   let years: string[] = [];
   let loadError: string | null = null;
+  let fund: PensionDeduction | null = null;
   let year = today.slice(0, 4);
   if (hasStore()) {
     try {
@@ -32,6 +35,7 @@ export default async function DeductionsPage({ searchParams }: PageProps<"/730">
       years = await deductionYears();
       year = typeof sp.anno === "string" && /^\d{4}$/.test(sp.anno) ? sp.anno : (years[0] ?? year);
       items = await listDeductions(year);
+      fund = pensionDeduction(await listPayslips(), year);
     } catch (e) {
       loadError = e instanceof Error ? e.message : String(e);
     }
@@ -81,6 +85,38 @@ export default async function DeductionsPage({ searchParams }: PageProps<"/730">
           <span className="tile-sub">19%, nel 730 dell’anno dopo</span>
         </div>
       </div>
+
+      {fund && (
+        <section className="card chart-card">
+          <div className="chart-title">Fondo pensione {year}</div>
+          <p className="chart-note">
+            I contributi al fondo (tuoi e dell’azienda, non il TFR) si deducono fino a {eur(PENSION_CAP)} l’anno. Quelli trattenuti in busta sono già
+            dedotti dall’azienda: nel 730 non devi fare niente, a meno di versamenti fatti per conto tuo fuori dalla busta paga.
+          </p>
+          <div className="tiles" style={{ marginBottom: 8 }}>
+            <div className="tile">
+              <span className="tile-label">Dedotti in busta</span>
+              <span className="tile-value">{eur(fund.deducted)}</span>
+              <span className="tile-sub">{fund.months === 1 ? "1 cedolino" : `${fund.months} cedolini`}, a fine anno circa {eur(fund.projected)}</span>
+            </div>
+            <div className="tile">
+              <span className="tile-label">IRPEF risparmiata</span>
+              <span className="tile-value">{eur(fund.saved)}</span>
+              <span className="tile-sub">al {Math.round(fund.rate * 100)}%, a fine anno circa {eur(fund.savedProjected)}</span>
+            </div>
+            <div className="tile">
+              <span className="tile-label">Spazio sotto il tetto</span>
+              <span className="tile-value">{eur(fund.room)}</span>
+              <span className="tile-sub">a fine anno, su {eur(PENSION_CAP)}</span>
+            </div>
+          </div>
+          <p className="chart-note" style={{ marginBottom: 0 }}>
+            Con un imponibile stimato di {eur(fund.taxableYear)} l’anno l’aliquota IRPEF più alta che paghi è il {Math.round(fund.rate * 100)}%: ogni 100 €
+            in più versati al fondo entro il tetto costano {eur(100 - fund.rate * 100)} di stipendio netto, più le addizionali risparmiate. Dati
+            dai cedolini in <Link href="/stipendio">Stipendio</Link>.
+          </p>
+        </section>
+      )}
 
       <section className="card chart-card">
         <div className="chart-title">Spese trovate</div>
