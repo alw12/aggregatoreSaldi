@@ -19,6 +19,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/movimenti", label: "Movimenti" },
       { href: "/budget", label: "Budget" },
+      { href: "/abbonamenti", label: "Abbonamenti" },
       { href: "/report", label: "Report" },
       { href: "/730", label: "Spese 730" },
       { href: "/auto", label: "Auto" },
