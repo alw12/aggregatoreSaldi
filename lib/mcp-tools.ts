@@ -20,6 +20,14 @@ import { monthsUntil } from "./pension-calc";
 import { publicPensionNet } from "./pension-tax";
 import { listPayslips } from "./payslip-store";
 import { employerPension, pensionInflow } from "./payslip";
+import { subscriptions } from "./subscriptions";
+import { calendarFor, listDeadlines } from "./deadline-store";
+import { daysUntil } from "./deadlines";
+import { goalAccounts, goalCurrent, listGoals } from "./goal-store";
+import { goalProgress } from "./goals";
+import { INFLATION, PAYOUT_YEARS, projectPension, retirementMonth } from "./pension-projection";
+import { fundPayoutTax } from "./pension-tax";
+import { getPensionSettings } from "./pension";
 
 /**
  * Gli strumenti del connettore di Claude: solo lettura, solo dati già salvati (mai una lettura dalle
@@ -274,23 +282,105 @@ export function buildTools(): Tool[] {
     },
     {
       name: "spese_ricorrenti",
-      title: "Spese ricorrenti",
-      description: "Abbonamenti, bollette, rate e altre spese che tornano ogni mese, con ultimo importo, prossimo addebito previsto e totale mensile.",
+      title: "Abbonamenti e spese fisse",
+      description:
+        "Abbonamenti, bollette e altre spese che tornano ogni mese, riconosciute dai movimenti: importo al mese e all'anno, prossimo addebito, da quando, cambi di prezzo e quelli comparsi da poco. Le rate dei prestiti sono a parte (vedi anche `debiti_e_carte`).",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();
-        const rec = recurringSpending(o.moves, ctx.today, await ctx.catOpts());
+        const cat = await ctx.catOpts();
+        const s = subscriptions(o.moves, ctx.today, cat);
+        const rate = recurringSpending(o.moves, ctx.today, cat).filter((r) => r.category === "rate");
         return {
-          totale_mensile: r2(rec.reduce((s, x) => s + x.amount, 0)),
-          spese: rec.map((x) => ({
+          totale_mensile: r2(s.monthly),
+          totale_annuo: r2(s.yearly),
+          per_categoria: s.byCategory.map((c) => ({ categoria: catLabel(c.key), al_mese: r2(c.monthly), quante: c.count })),
+          spese: s.items.map((x) => ({
             controparte: displayParty(x.party),
             importo: r2(x.amount),
+            all_anno: r2(x.yearly),
             categoria: catLabel(x.category),
             volte: x.months,
             prima: x.first,
             ultima: x.last,
             prossima_prevista: x.next,
+            prezzo_precedente: r2n(x.previous),
+            prezzo_cambiato_il: x.changedAt,
+            nuova: x.isNew,
           })),
+          aumenti_ultimi_90_giorni: s.raised.map((x) => ({ controparte: displayParty(x.party), prima: r2(x.previous ?? 0), adesso: r2(x.amount), dal: x.changedAt })),
+          rate_mensili: rate.map((x) => ({ controparte: displayParty(x.party), importo: r2(x.amount), prossima_prevista: x.next })),
+        };
+      },
+    },
+    {
+      name: "scadenze",
+      title: "Scadenze",
+      description:
+        "Calendario dei prossimi giorni: scadenze inserite dall'utente (bollo, assicurazione, revisione, tasse; con ripetizione e promemoria su Telegram) e quelle che Saldi conosce già (addebiti delle carte, debiti in scadenza, spese ricorrenti, buoni postali che scadono).",
+      inputSchema: {
+        type: "object",
+        properties: { giorni: { type: "integer", description: "Quanti giorni avanti (default 90)", minimum: 1, maximum: 365 } },
+        additionalProperties: false,
+      },
+      run: async (args) => {
+        const giorni = (args.giorni as number) ?? 90;
+        const [o, manual] = await Promise.all([ctx.overview(), listDeadlines()]);
+        const items = calendarFor(o, manual, ctx.today, giorni);
+        const within = (n: number) => items.filter((i) => daysUntil(ctx.today, i.date) <= n).reduce((s, i) => s + (i.amount ?? 0), 0);
+        const REPEAT = { none: "una volta", monthly: "ogni mese", yearly: "ogni anno" } as const;
+        return {
+          oggi: ctx.today,
+          fino_al: shift(ctx.today, giorni),
+          totale_prossimi_30_giorni: r2(within(30)),
+          totale_periodo: r2(within(giorni)),
+          scadenze: items.map((i) => ({
+            data: i.date,
+            tra_giorni: daysUntil(ctx.today, i.date),
+            cosa: i.name,
+            importo: r2n(i.amount),
+            origine: i.source,
+            si_ripete: REPEAT[i.repeat],
+          })),
+          inserite_dall_utente: manual.map((d) => ({ cosa: d.name, data: d.date, importo: r2n(d.amount), si_ripete: REPEAT[d.repeat], promemoria_giorni_prima: d.remindDays, nota: d.note })),
+          nota: "Le scadenze singole già passate restano finché l'utente non le segna come fatte (tra_giorni negativo).",
+        };
+      },
+    },
+    {
+      name: "obiettivi",
+      title: "Obiettivi di risparmio",
+      description:
+        "Traguardi di risparmio dell'utente (fondo emergenza, anticipo casa, viaggio…) con scadenza: quanto c'è già (da un conto, dalla liquidità, dal patrimonio netto o scritto a mano), quanto manca, quanto serve al mese per arrivarci in tempo e in che mese ci si arriva al ritmo indicato o al risparmio medio.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      run: async () => {
+        const [o, goals] = await Promise.all([ctx.overview(), listGoals()]);
+        const p = await ctx.period();
+        const avg = averageMonth(monthlyFlows(o.moves, p), periodOf(ctx.today, p));
+        const accounts = goalAccounts(o);
+        const source = (l: (typeof goals)[number]["link"]) =>
+          l.kind === "manual" ? "scritto a mano" : l.kind === "cash" ? "tutta la liquidità" : l.kind === "net" ? "patrimonio netto" : `conto: ${accounts.find((a) => a.id === l.id)?.name ?? "non più collegato"}`;
+        return {
+          risparmio_medio_mensile: avg ? r2(avg.saved) : null,
+          obiettivi: goals.map((g) => {
+            const current = goalCurrent(g, o);
+            const base = { nome: g.name, traguardo: r2(g.target), entro: g.deadline, fonte: source(g.link), nota: g.note };
+            if (current === null) return { ...base, errore: "Il conto collegato non è stato letto o non c'è più." };
+            const pr = goalProgress(g, current, avg?.saved ?? null, ctx.today);
+            return {
+              ...base,
+              attuale: r2(current),
+              percentuale: Math.round(pr.share * 100),
+              mancano: r2(pr.remaining),
+              raggiunto: pr.reached,
+              mesi_alla_scadenza: pr.monthsLeft,
+              servono_al_mese: r2n(pr.needed),
+              ritmo_al_mese: r2n(pr.pace),
+              ritmo_da: pr.paceSource === "goal" ? "indicato dall'utente" : pr.paceSource === "average" ? "risparmio medio (vale per tutti gli obiettivi insieme)" : null,
+              ci_arrivi_a: pr.eta,
+              in_tempo: pr.onTrack,
+            };
+          }),
         };
       },
     },
@@ -425,12 +515,50 @@ export function buildTools(): Tool[] {
       name: "pensione",
       title: "Pensione",
       description:
-        "Fondi pensione con valore della posizione (dall'estratto conto, aggiornato a mano, più i versamenti mensili arrivati dopo) e totale versato, più la pensione pubblica stimata (assegno mensile e da quando). Il fondo pensione non entra nel patrimonio netto.",
+        "Fondi pensione con valore della posizione (dall'estratto conto, aggiornato a mano, più i versamenti mensili arrivati dopo) e totale versato; pensione pubblica stimata da INPS (vecchiaia ed eventuale anticipata, lorda e netta); proiezione del fondo fino alla pensione in tre scenari di rendimento e pensione totale netta (INPS più rendita del fondo) confrontata con lo stipendio netto di oggi. Il fondo pensione non entra nel patrimonio netto.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
-        const o = await ctx.overview();
+        const [o, settings, slips] = await Promise.all([ctx.overview(), getPensionSettings(), listPayslips()]);
         const p = o.publicPension;
+        const funds = o.pensionFunds;
+        const birthDate = settings.birthDate ?? slips.findLast((x) => x.birthDate)?.birthDate ?? null;
+        const retireMonth = retirementMonth(birthDate, settings.retireAge, p?.from ?? null);
+        const pr = retireMonth ? projectPension(funds, retireMonth, ctx.today) : null;
+        const netToday = slips.at(-1)?.net ?? null;
+        // Come la pagina Pensione: netto INPS più rendita del fondo nello scenario intermedio, tassata a parte
+        const scenario = (label: string, from: string, monthly: number) => {
+          const x = projectPension(funds, from, ctx.today);
+          const tax = x ? fundPayoutTax(x.months / 12) : null;
+          const fund = x && tax !== null ? x.scenarios[1].payout * (1 - tax) : 0;
+          const inps = publicPensionNet(p!, monthly);
+          return {
+            scenario: label,
+            dal: from,
+            inps_netta: r2(inps),
+            rendita_fondo_netta: r2(fund),
+            tassa_fondo: tax,
+            totale_netto: r2(inps + fund),
+            rispetto_al_netto_di_oggi: netToday ? Math.round(((inps + fund) / netToday) * 100) : null,
+          };
+        };
         return {
+          proiezione_fondo: pr
+            ? {
+                pensione_dal: pr.retireMonth,
+                mesi: pr.months,
+                capitale_oggi: r2(pr.capital),
+                versamento_mensile: r2(pr.monthly),
+                ancora_da_versare: r2(pr.paidIn),
+                scenari: pr.scenarios.map((sc) => ({ rendimento_annuo: sc.rate, valore: r2(sc.value), in_euro_di_oggi: r2(sc.real), rendita_mensile_lorda: r2(sc.payout) })),
+                ipotesi: `Rendimenti netti ipotetici, non previsioni; inflazione ${INFLATION * 100}% l'anno; capitale spalmato su ${PAYOUT_YEARS} anni.`,
+              }
+            : null,
+          pensione_totale_netta: p
+            ? [scenario("vecchiaia", p.from, p.monthly), ...(p.early ? [scenario("anticipata", p.early.from, p.early.monthly)] : [])]
+            : [],
+          netto_di_oggi: r2n(netToday),
+          nota_tasse:
+            "Netto INPS stimato con IRPEF 2026, detrazione da pensione e addizionali al 2%, su 13 mensilità. Rendita del fondo nello scenario intermedio (3%), tassata al 15% meno 0,3 punti per ogni anno oltre il 15°, minimo 9%. Euro di oggi.",
           totale_fondi: r2(o.totals.pension),
           versato_noto: r2n(o.totals.pensionContributed),
           guadagno_noto: r2n(o.totals.pensionGain),
@@ -587,9 +715,9 @@ export function buildTools(): Tool[] {
 
 /** Le istruzioni che Claude riceve collegandosi: cosa c'è e come leggere i numeri. */
 export const INSTRUCTIONS = [
-  "Saldi è l'app personale di finanza dell'utente: conti bancari letti via PSD2, conti manuali, ETF e crypto, buoni postali, carte, debiti, beni, pensione e cedolini dello stipendio.",
+  "Saldi è l'app personale di finanza dell'utente: conti bancari letti via PSD2, conti manuali, ETF e crypto, buoni postali, carte, debiti, beni, pensione, cedolini dello stipendio, scadenze e obiettivi di risparmio.",
   "Tutti gli strumenti sono in sola lettura. Gli importi sono in euro, le date in YYYY-MM-DD, l'ora di riferimento è Europe/Rome.",
-  "Parti da `riepilogo`; per le spese usa `spese_per_categoria`, `movimenti` e `report_mese`.",
+  "Parti da `riepilogo`; per le spese usa `spese_per_categoria`, `movimenti` e `report_mese`; per abbonamenti e spese fisse `spese_ricorrenti`; per bollo, assicurazioni e addebiti in arrivo `scadenze`; per i traguardi di risparmio `obiettivi`; per stipendio e pensione `stipendio` e `pensione`.",
   "I saldi sono l'ultima lettura salvata (campo `letto`), non una lettura in tempo reale; i movimenti arrivano fino a 13 mesi indietro, ma la banca ne dà solo 90-120 giorni: quelli più vecchi ci sono solo se Saldi li aveva già letti (vedi il campo `dati_disponibili`).",
   `Categorie di spesa: ${CAT_KEYS.map((k) => `${k} = ${catLabel(k)}`).join(", ")}.`,
   "Rispondi in italiano. Non sei un consulente finanziario autorizzato: dai numeri e ragionamenti, non raccomandazioni di investimento personalizzate.",
