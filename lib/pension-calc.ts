@@ -58,6 +58,7 @@ export type PublicPension = {
   monthly: number; // assegno mensile stimato, EUR
   gross?: boolean; // l'importo è lordo; assente = lordo, come la stima INPS
   from: string; // YYYY-MM, decorrenza stimata
+  early?: { monthly: number; from: string } | null; // pensione anticipata, se la stima la dà (stesso lordo/netto)
   note: string | null;
   updatedAt: string;
 };

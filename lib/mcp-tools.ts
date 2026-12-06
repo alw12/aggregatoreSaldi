@@ -446,7 +446,7 @@ export function buildTools(): Tool[] {
             valore_al: f.asOf ?? f.updatedAt.slice(0, 10),
             nota: f.note,
           })),
-          pensione_pubblica: p ? { assegno_mensile: r2(p.monthly), lordo: p.gross !== false, netto_stimato: r2(publicPensionNet(p)), dal: p.from, mesi_mancanti: monthsUntil(p.from, ctx.today), stimata_il: p.updatedAt.slice(0, 10), nota: p.note } : null,
+          pensione_pubblica: p ? { assegno_mensile: r2(p.monthly), lordo: p.gross !== false, netto_stimato: r2(publicPensionNet(p)), anticipata: p.early ? { assegno_mensile: r2(p.early.monthly), netto_stimato: r2(publicPensionNet(p, p.early.monthly)), dal: p.early.from } : null, dal: p.from, mesi_mancanti: monthsUntil(p.from, ctx.today), stimata_il: p.updatedAt.slice(0, 10), nota: p.note } : null,
         };
       },
     },

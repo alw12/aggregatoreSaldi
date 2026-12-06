@@ -53,7 +53,14 @@ export async function POST(request: NextRequest) {
     if (monthly === null || Number.isNaN(monthly) || monthly < 0) return back(request, { error: "Assegno mensile non valido" });
     if (!MONTH_RE.test(from)) return back(request, { error: "Mese di inizio non valido" });
     const gross = String(form.get("gross") ?? "gross") !== "net";
-    await savePublicPension({ monthly, gross, from, note, updatedAt: new Date().toISOString() });
+    const earlyMonthly = parseNumber(form.get("earlyMonthly"));
+    const earlyFrom = String(form.get("earlyFrom") ?? "").trim();
+    if (Number.isNaN(earlyMonthly) || (earlyMonthly !== null && earlyMonthly <= 0)) return back(request, { error: "Assegno della pensione anticipata non valido" });
+    if ((earlyMonthly === null) !== !earlyFrom) return back(request, { error: "Per la pensione anticipata servono sia l’assegno sia da quando" });
+    if (earlyFrom && !MONTH_RE.test(earlyFrom)) return back(request, { error: "Mese della pensione anticipata non valido" });
+    if (earlyFrom && earlyFrom >= from) return back(request, { error: "La pensione anticipata deve iniziare prima di quella di vecchiaia" });
+    const early = earlyMonthly !== null && earlyFrom ? { monthly: earlyMonthly, from: earlyFrom } : null;
+    await savePublicPension({ monthly, gross, from, early, note, updatedAt: new Date().toISOString() });
     return back(request);
   }
 

@@ -41,9 +41,19 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
   const projection = retireMonth ? projectPension(funds, retireMonth, today) : null;
   const pubGross = pub ? pub.gross !== false : false;
   const pubNet = pub ? publicPensionNet(pub) : null;
-  // La rendita del fondo è tassata a parte: 15%, fino al 9% dopo 35 anni di adesione
-  const fundTax = projection ? fundPayoutTax(projection.months / 12) : null;
-  const fundNet = projection && fundTax !== null ? projection.scenarios[1].payout * (1 - fundTax) : null;
+  // Per vecchiaia e anticipata: netto INPS più rendita del fondo nello scenario intermedio, tassata a parte (15%, fino al 9% dopo 35 anni)
+  const cases = pub
+    ? [
+        { key: "old", label: "Vecchiaia", from: pub.from, monthly: pub.monthly },
+        ...(pub.early ? [{ key: "early", label: "Anticipata", from: pub.early.from, monthly: pub.early.monthly }] : []),
+      ].map((c) => {
+        const pr = projectPension(funds, c.from, today);
+        const tax = pr ? fundPayoutTax(pr.months / 12) : null;
+        const fund = pr && tax !== null ? pr.scenarios[1].payout * (1 - tax) : 0;
+        const inps = publicPensionNet(pub, c.monthly);
+        return { ...c, inps, fund, tax, total: inps + fund };
+      })
+    : [];
   const s = summarizeFunds(funds);
   const editing = editId ? funds.find((f) => f.id === editId) ?? null : null;
 
@@ -155,7 +165,7 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
         <section className="card bank">
           <div className="account">
             <div>
-              <div className="account-label">Assegno mensile stimato</div>
+              <div className="account-label">{pub.early ? "Pensione di vecchiaia" : "Assegno mensile stimato"}</div>
               <div className="account-iban">
                 Da {monthName(pub.from)}, {untilLabel(monthsUntil(pub.from, today))}
               </div>
@@ -173,10 +183,25 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
               </form>
             </div>
           </div>
+          {pub.early && (
+            <div className="account">
+              <div>
+                <div className="account-label">Pensione anticipata</div>
+                <div className="account-iban">
+                  Da {monthName(pub.early.from)}, {untilLabel(monthsUntil(pub.early.from, today))}
+                </div>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <div className="amount">{eur(pub.early.monthly)}</div>
+                <div className="gain gain-pct">{pubGross ? <>lordi · circa {eur(publicPensionNet(pub, pub.early.monthly))} netti</> : "netti"}</div>
+              </div>
+            </div>
+          )}
         </section>
       ) : (
         <p className="chart-note">
-          Su inps.it, servizio “La mia pensione futura”, trovi l’assegno mensile stimato e da quando: inseriscili qui sotto.
+          Su inps.it, servizio “La mia pensione futura”, trovi l’assegno mensile stimato e da quando, per la pensione di vecchiaia e per
+          l’anticipata: inseriscili qui sotto.
         </p>
       )}
 
@@ -184,12 +209,20 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
         <div className="form-title">{pub ? "Aggiorna la stima" : "Aggiungi la stima"}</div>
         <input type="hidden" name="action" value="save-public" />
         <label>
-          Assegno mensile in €
+          Vecchiaia: assegno mensile in €
           <input name="monthly" required inputMode="decimal" placeholder="es. 1.650" defaultValue={it(pub?.monthly ?? null)} />
         </label>
         <label>
-          Da quando
+          Vecchiaia: da quando
           <input name="from" type="month" required defaultValue={pub?.from} />
+        </label>
+        <label>
+          Anticipata: assegno mensile in € (facoltativo)
+          <input name="earlyMonthly" inputMode="decimal" placeholder="es. 1.300" defaultValue={it(pub?.early?.monthly ?? null)} />
+        </label>
+        <label>
+          Anticipata: da quando
+          <input name="earlyFrom" type="month" defaultValue={pub?.early?.from} />
         </label>
         <label>
           L’importo è
@@ -200,7 +233,7 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
         </label>
         <label>
           Nota (facoltativo)
-          <input name="note" maxLength={300} placeholder="es. vecchiaia, scenario base INPS" defaultValue={pub?.note ?? undefined} />
+          <input name="note" maxLength={300} placeholder="es. scenario base INPS" defaultValue={pub?.note ?? undefined} />
         </label>
         <button className="btn btn-primary" type="submit">Salva</button>
       </form>
@@ -223,18 +256,30 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
               </div>
             ))}
           </div>
-          {(pub || lastSlip) && (
+          {cases.length > 0 && (
+            <>
+              <p className="chart-note" style={{ margin: "4px 0 8px" }}>
+                Netto al mese con la pensione INPS{pubGross ? " (stimata lorda, qui al netto delle tasse)" : ""} e la rendita del fondo nello scenario al{" "}
+                {Math.round(projection.scenarios[1].rate * 100)}%{lastSlip ? <>, rispetto al tuo netto di oggi ({eur(lastSlip.net)})</> : null}:
+              </p>
+              <div className="tiles" style={{ marginBottom: 8 }}>
+                {cases.map((c) => (
+                  <div key={c.key} className="tile">
+                    <span className="tile-label">{c.label}, da {monthName(c.from)}</span>
+                    <span className="tile-value">{eur(c.total)}</span>
+                    <span className="tile-sub">
+                      INPS {eur(c.inps)} + fondo {eur(c.fund)}
+                      {c.tax !== null && <> (tassato al {Math.round(c.tax * 100)}%)</>}
+                      {lastSlip && <> · {Math.round((c.total / lastSlip.net) * 100)}% del netto di oggi</>}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+          {!pub && lastSlip && (
             <p className="chart-note" style={{ marginBottom: 0 }}>
-              {pub && pubNet !== null && fundNet !== null && (
-                <>
-                  Con la pensione INPS{pubGross ? <>, circa {eur(pubNet)} netti ({eur(pub.monthly)} lordi),</> : <> di {eur(pubNet)} netti</>} e la rendita del fondo
-                  nello scenario intermedio, circa {eur(fundNet)} netti (tassata al {Math.round(fundTax! * 100)}%), arriveresti a circa{" "}
-                  {eur(pubNet + fundNet)} netti al mese
-                </>
-              )}
-              {pub && pubNet !== null && fundNet !== null && lastSlip && <>, il {Math.round(((pubNet + fundNet) / lastSlip.net) * 100)}% del tuo netto di oggi ({eur(lastSlip.net)})</>}
-              {pub ? "." : null}
-              {!pub && lastSlip && <>Aggiungi la stima INPS per confrontare la pensione con il tuo netto di oggi ({eur(lastSlip.net)}).</>}
+              Aggiungi la stima INPS per confrontare la pensione con il tuo netto di oggi ({eur(lastSlip.net)}).
             </p>
           )}
           <p className="fineprint" style={{ margin: "10px 0 0" }}>

@@ -61,6 +61,9 @@ describe("pensione pubblica netta", () => {
     const base = { from: "2070-01", note: null, updatedAt: "2026-12-06" };
     expect(publicPensionNet({ ...base, monthly: 2_000, gross: false })).toBe(2_000);
     expect(publicPensionNet({ ...base, monthly: 3_449 })).toBe(pensionNet(3_449).net);
+    // L'anticipata usa lo stesso lordo/netto della vecchiaia
+    expect(publicPensionNet({ ...base, monthly: 3_449, early: { monthly: 2_612, from: "2068-06" } }, 2_612)).toBe(pensionNet(2_612).net);
+    expect(publicPensionNet({ ...base, monthly: 2_000, gross: false }, 1_500)).toBe(1_500);
   });
 
   it("tassa sulla rendita del fondo: dal 15% al 9%", () => {

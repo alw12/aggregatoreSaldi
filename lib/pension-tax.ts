@@ -50,9 +50,9 @@ export function pensionNet(grossMonthly: number): PensionNet {
   return { gross: r2(grossMonthly), net: r2((income - tax) / 13), tax: r2(tax / 13), rate: income > 0 ? tax / income : 0 };
 }
 
-/** Il netto al mese della pensione pubblica inserita, che sia lorda o netta. */
-export function publicPensionNet(p: PublicPension): number {
-  return p.gross === false ? p.monthly : pensionNet(p.monthly).net;
+/** Il netto al mese della pensione pubblica inserita, che sia lorda o netta; `monthly` per l'anticipata. */
+export function publicPensionNet(p: PublicPension, monthly = p.monthly): number {
+  return p.gross === false ? monthly : pensionNet(monthly).net;
 }
 
 /** Tassa sulla rendita del fondo pensione: 15%, meno 0,3 punti per ogni anno oltre il 15°, fino al 9%. */
