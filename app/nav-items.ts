@@ -46,6 +46,7 @@ export const NAV: NavGroup[] = [
     label: "Strumenti",
     items: [
       { href: "/bonifici", label: "Bonifici" },
+      { href: "/obiettivi", label: "Obiettivi" },
       { href: "/consigli", label: "Verso il milione" },
       { href: "/avvisi", label: "Avvisi" },
       { href: "/claude", label: "Claude" },
