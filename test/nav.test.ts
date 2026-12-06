@@ -12,6 +12,9 @@ describe("menu", () => {
     expect(locate("/").item?.label).toBe("Panoramica");
     expect(locate("/portfolio")).toMatchObject({ group: { key: "patrimonio" }, item: { label: "Portafoglio" } });
     expect(locate("/bonifici").group.key).toBe("strumenti");
+    expect(locate("/pensione").group.key).toBe("futuro");
+    expect(locate("/obiettivi").group.key).toBe("futuro");
+    expect(locate("/730").group.key).toBe("spese");
   });
 
   it("le pagine senza voce accendono quella da cui ci si arriva", () => {

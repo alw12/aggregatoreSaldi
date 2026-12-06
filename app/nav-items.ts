@@ -1,9 +1,10 @@
-/** Le sezioni dell'app in quattro gruppi: le stesse in testata (web) e nella barra in basso (telefono). */
+/** Le sezioni dell'app in cinque gruppi: le stesse in testata (web) e nella barra in basso (telefono). */
 export type NavItem = { href: string; label: string };
-export type NavGroup = { key: "riepilogo" | "spese" | "patrimonio" | "strumenti"; label: string; items: NavItem[] };
+export type NavGroup = { key: "riepilogo" | "spese" | "patrimonio" | "futuro" | "strumenti"; label: string; items: NavItem[] };
 
 export const NAV: NavGroup[] = [
   {
+    // Come stai oggi, a colpo d'occhio
     key: "riepilogo",
     label: "Riepilogo",
     items: [
@@ -11,9 +12,11 @@ export const NAV: NavGroup[] = [
       { href: "/essenziale", label: "Essenziale" },
       { href: "/live", label: "Live" },
       { href: "/grafici", label: "Grafici" },
+      { href: "/report", label: "Report" },
     ],
   },
   {
+    // Dove vanno i soldi e cosa sta per uscire
     key: "spese",
     label: "Spese",
     items: [
@@ -21,36 +24,44 @@ export const NAV: NavGroup[] = [
       { href: "/budget", label: "Budget" },
       { href: "/abbonamenti", label: "Abbonamenti" },
       { href: "/scadenze", label: "Scadenze" },
-      { href: "/report", label: "Report" },
-      { href: "/730", label: "Spese 730" },
       { href: "/auto", label: "Auto" },
+      { href: "/730", label: "Spese 730" },
     ],
   },
   {
+    // Quello che hai e quello che devi
     key: "patrimonio",
     label: "Patrimonio",
     items: [
+      { href: "/conti", label: "Conti" },
       { href: "/investimenti", label: "Investimenti" },
       { href: "/portfolio", label: "Portafoglio" },
       { href: "/buoni", label: "Buoni" },
-      { href: "/conti", label: "Conti" },
+      { href: "/beni", label: "Beni" },
       { href: "/carte", label: "Carte" },
       { href: "/debiti", label: "Debiti" },
-      { href: "/beni", label: "Beni" },
-      { href: "/stipendio", label: "Stipendio" },
-      { href: "/pensione", label: "Pensione" },
     ],
   },
   {
+    // Il lavoro di oggi e i soldi di domani
+    key: "futuro",
+    label: "Futuro",
+    items: [
+      { href: "/stipendio", label: "Stipendio" },
+      { href: "/pensione", label: "Pensione" },
+      { href: "/obiettivi", label: "Obiettivi" },
+      { href: "/consigli", label: "Verso il milione" },
+    ],
+  },
+  {
+    // Azioni e impostazioni
     key: "strumenti",
     label: "Strumenti",
     items: [
       { href: "/bonifici", label: "Bonifici" },
-      { href: "/obiettivi", label: "Obiettivi" },
-      { href: "/consigli", label: "Verso il milione" },
       { href: "/avvisi", label: "Avvisi" },
-      { href: "/claude", label: "Claude" },
       { href: "/connect", label: "Collega banca" },
+      { href: "/claude", label: "Claude" },
     ],
   },
 ];

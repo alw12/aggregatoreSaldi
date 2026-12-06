@@ -422,7 +422,7 @@ a.tile-link:hover { text-decoration: none; border-color: var(--faint); }
   .container { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   .tabbar {
     position: fixed; z-index: 20; left: 0; right: 0; bottom: 0;
-    display: grid; grid-template-columns: repeat(4, 1fr);
+    display: grid; grid-template-columns: repeat(5, 1fr);
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
     background: color-mix(in srgb, var(--surface) 92%, transparent);
     backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);

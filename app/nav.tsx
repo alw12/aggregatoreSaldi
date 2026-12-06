@@ -5,7 +5,7 @@ import { SubnavScroll } from "./subnav-scroll";
 import { NAV, locate } from "./nav-items";
 
 /**
- * Testata comune. Due livelli: i quattro gruppi (in alto su web, nella barra in basso su telefono) e,
+ * Testata comune. Due livelli: i gruppi (in alto su web, nella barra in basso su telefono) e,
  * sotto, le pagine del gruppo in cui sei. Poi privacy, aggiorna ed esci.
  */
 export function Nav({ current }: { current: string }) {
