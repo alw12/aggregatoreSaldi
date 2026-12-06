@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Nav } from "@/app/nav";
 import { Gain } from "@/app/detail-format";
-import { getPublicPension, listPensionFunds, type PensionFund, type PublicPension } from "@/lib/pension";
+import { DEFAULT_RETIRE_AGE, getPensionSettings, getPublicPension, listPensionFunds, type PensionFund, type PensionSettings, type PublicPension } from "@/lib/pension";
+import { listPayslips, type Payslip } from "@/lib/payslip-store";
+import { INFLATION, PAYOUT_YEARS, projectPension, retirementMonth } from "@/lib/pension-projection";
 import { fundView, monthsUntil, summarizeFunds, untilLabel } from "@/lib/pension-calc";
 import { todayRome } from "@/lib/history";
 
@@ -22,14 +24,20 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
 
   let stored: PensionFund[] = [];
   let pub: PublicPension | null = null;
+  let settings: PensionSettings = { birthDate: null, retireAge: DEFAULT_RETIRE_AGE };
+  let slips: Payslip[] = [];
   let loadError: string | null = null;
   try {
-    [stored, pub] = await Promise.all([listPensionFunds(), getPublicPension()]);
+    [stored, pub, settings, slips] = await Promise.all([listPensionFunds(), getPublicPension(), getPensionSettings(), listPayslips()]);
   } catch (e) {
     loadError = e instanceof Error ? e.message : String(e);
   }
   const today = todayRome();
   const funds = stored.map((f) => fundView(f, today));
+  const lastSlip = slips.at(-1);
+  const birthDate = settings.birthDate ?? slips.findLast((p) => p.birthDate)?.birthDate ?? null;
+  const retireMonth = retirementMonth(birthDate, settings.retireAge, pub?.from ?? null);
+  const projection = retireMonth ? projectPension(funds, retireMonth, today) : null;
   const s = summarizeFunds(funds);
   const editing = editId ? funds.find((f) => f.id === editId) ?? null : null;
 
@@ -180,6 +188,66 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
           Nota (facoltativo)
           <input name="note" maxLength={300} placeholder="es. netto, scenario base INPS" defaultValue={pub?.note ?? undefined} />
         </label>
+        <button className="btn btn-primary" type="submit">Salva</button>
+      </form>
+      <h2 className="section-head">Proiezione alla pensione</h2>
+      {projection ? (
+        <section className="card chart-card">
+          <p className="chart-note">
+            Da oggi a {monthName(projection.retireMonth)} ({untilLabel(projection.months)}) verseresti altri {eur(projection.paidIn)}, con{" "}
+            {eur(projection.monthly)} al mese come oggi, partendo dai {eur(projection.capital)} dei fondi con versamento mensile. Tre rendimenti
+            ipotetici, netti di costi e tasse del fondo: non sono previsioni.
+          </p>
+          <div className="tiles" style={{ marginBottom: 8 }}>
+            {projection.scenarios.map((sc) => (
+              <div key={sc.rate} className="tile">
+                <span className="tile-label">Al {Math.round(sc.rate * 100)}% l’anno</span>
+                <span className="tile-value">{eur(sc.real)}</span>
+                <span className="tile-sub">
+                  in euro di oggi ({eur(sc.value)} nominali) · circa {eur(sc.payout)} al mese per {PAYOUT_YEARS} anni
+                </span>
+              </div>
+            ))}
+          </div>
+          {(pub || lastSlip) && (
+            <p className="chart-note" style={{ marginBottom: 0 }}>
+              {pub && (
+                <>
+                  Con la pensione INPS stimata ({eur(pub.monthly)}) arriveresti a circa {eur(pub.monthly + projection.scenarios[1].payout)} al mese
+                  nello scenario intermedio
+                </>
+              )}
+              {pub && lastSlip && <>, il {Math.round(((pub.monthly + projection.scenarios[1].payout) / lastSlip.net) * 100)}% del tuo netto di oggi ({eur(lastSlip.net)})</>}
+              {pub ? "." : null}
+              {!pub && lastSlip && <>Aggiungi la stima INPS per confrontare la pensione con il tuo netto di oggi ({eur(lastSlip.net)}).</>}
+            </p>
+          )}
+          <p className="fineprint" style={{ margin: "10px 0 0" }}>
+            Versamenti costanti (senza aumenti di stipendio), inflazione al {Math.round(INFLATION * 100)}% per i valori in euro di oggi, capitale
+            diviso in {PAYOUT_YEARS} anni senza interessi: solo un ordine di grandezza. La rendita vera dipende dai coefficienti del fondo e dalle tasse
+            (dal 15% al 9%). Il TFR in azienda e i fondi senza versamento mensile restano fuori.
+          </p>
+        </section>
+      ) : (
+        <p className="chart-note">
+          {funds.some((f) => (f.monthly ?? 0) > 0)
+            ? "Inserisci la data di nascita qui sotto, o la stima INPS con la data di inizio, per vedere quanto potrebbe valere il fondo."
+            : "Serve un fondo con il versamento mensile per la proiezione."}
+        </p>
+      )}
+
+      <form key={`${birthDate}-${settings.retireAge}`} className="card form-grid" method="post" action="/api/pension" style={{ marginTop: 14 }}>
+        <div className="form-title">Dati per la proiezione</div>
+        <input type="hidden" name="action" value="save-settings" />
+        <label>
+          Data di nascita{!settings.birthDate && birthDate ? " (dal cedolino)" : ""}
+          <input name="birthDate" type="date" max={today} defaultValue={birthDate ?? undefined} />
+        </label>
+        <label>
+          Età di pensionamento
+          <input name="retireAge" type="number" min={50} max={75} required defaultValue={settings.retireAge} />
+        </label>
+        {pub && <p className="chart-note" style={{ margin: 0 }}>C’è la stima INPS: la proiezione usa la sua data di inizio ({monthName(pub.from)}).</p>}
         <button className="btn btn-primary" type="submit">Salva</button>
       </form>
     </main>

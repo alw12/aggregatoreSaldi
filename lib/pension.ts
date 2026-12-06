@@ -6,6 +6,11 @@ export type { PensionFund, PublicPension } from "./pension-calc";
 
 const FUNDS_KEY = "saldi:pension-funds";
 const PUBLIC_KEY = "saldi:pension-public";
+const SETTINGS_KEY = "saldi:pension-settings";
+
+/** Per la proiezione: data di nascita (se manca, quella del cedolino) ed età di pensionamento. */
+export type PensionSettings = { birthDate: string | null; retireAge: number };
+export const DEFAULT_RETIRE_AGE = 67;
 
 export async function listPensionFunds(): Promise<PensionFund[]> {
   const r = redis();
@@ -48,4 +53,17 @@ export async function removePublicPension(): Promise<void> {
   const r = redis();
   if (!r) return;
   await r.del(PUBLIC_KEY);
+}
+
+export async function getPensionSettings(): Promise<PensionSettings> {
+  const r = redis();
+  const fallback = { birthDate: null, retireAge: DEFAULT_RETIRE_AGE };
+  if (!r) return fallback;
+  return (await r.get<PensionSettings>(SETTINGS_KEY)) ?? fallback;
+}
+
+export async function savePensionSettings(s: PensionSettings): Promise<void> {
+  const r = redis();
+  if (!r) throw new Error("Storage non configurato");
+  await r.set(SETTINGS_KEY, s);
 }

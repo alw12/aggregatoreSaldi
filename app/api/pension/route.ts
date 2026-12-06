@@ -4,6 +4,7 @@ import {
   removePensionFund,
   removePublicPension,
   savePensionFund,
+  savePensionSettings,
   savePublicPension,
 } from "@/lib/pension";
 import { parseNumber } from "@/lib/parse";
@@ -32,6 +33,17 @@ export async function POST(request: NextRequest) {
 
   if (action === "delete-public") {
     await removePublicPension();
+    return back(request);
+  }
+
+  if (action === "save-settings") {
+    const birthDate = String(form.get("birthDate") ?? "").trim() || null;
+    const retireAge = Number(String(form.get("retireAge") ?? "").trim());
+    if (birthDate && (!DATE_RE.test(birthDate) || Number.isNaN(Date.parse(birthDate)) || birthDate > todayRome())) {
+      return back(request, { error: "Data di nascita non valida" });
+    }
+    if (!Number.isInteger(retireAge) || retireAge < 50 || retireAge > 75) return back(request, { error: "Età di pensionamento tra 50 e 75 anni" });
+    await savePensionSettings({ birthDate, retireAge });
     return back(request);
   }
 
