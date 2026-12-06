@@ -17,6 +17,8 @@ import { getCarSettings } from "./car-store";
 import { EMPTY_CAR, carCost, guessCarLoan } from "./car";
 import { periodCfg, periodEnd, periodOf, periodStart, type PeriodCfg } from "./period";
 import { monthsUntil } from "./pension-calc";
+import { listPayslips } from "./payslip-store";
+import { employerPension, pensionInflow } from "./payslip";
 
 /**
  * Gli strumenti del connettore di Claude: solo lettura, solo dati già salvati (mai una lettura dalle
@@ -448,6 +450,34 @@ export function buildTools(): Tool[] {
       },
     },
     {
+      name: "stipendio",
+      title: "Stipendio",
+      description:
+        "Cedolini caricati dall'utente (PDF letti, solo i numeri): per mese netto, lordo, IRPEF, INPS, addizionali, fondo pensione (tua quota, azienda, TFR), TFR maturato, ferie e permessi residui in ore.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      run: async () => {
+        const slips = await listPayslips();
+        return {
+          cedolini: slips.map((p) => ({
+            mese: p.month,
+            accredito: p.payDate,
+            netto: r2(p.net),
+            lordo: r2(p.gross),
+            trattenute: r2(p.deductions),
+            irpef: r2n(p.irpef),
+            inps: r2(p.inps),
+            addizionali: r2(p.surcharges),
+            fondo_pensione: { tua_quota: r2(p.pensionEmployee), azienda: r2n(employerPension(p)), tfr: p.tfrToFund ? r2n(p.tfrMonth) : 0, totale: r2(pensionInflow(p)) },
+            tfr_mese: r2n(p.tfrMonth),
+            tfr_maturato_totale: r2((p.tfrPriorYears ?? 0) + (p.tfrYear ?? 0)),
+            imponibile_fiscale_anno: r2n(p.taxableYear),
+            ferie_ore: p.leaveHours,
+            rol_ore: p.rolHours,
+          })),
+        };
+      },
+    },
+    {
       name: "storico_patrimonio",
       title: "Andamento del patrimonio",
       description: "Una fotografia al giorno del patrimonio: netto, liquidità, investito, carte e debiti. Utile per vedere come è cambiato nel tempo.",
@@ -556,7 +586,7 @@ export function buildTools(): Tool[] {
 
 /** Le istruzioni che Claude riceve collegandosi: cosa c'è e come leggere i numeri. */
 export const INSTRUCTIONS = [
-  "Saldi è l'app personale di finanza dell'utente: conti bancari letti via PSD2, conti manuali, ETF e crypto, buoni postali, carte, debiti, beni e pensione.",
+  "Saldi è l'app personale di finanza dell'utente: conti bancari letti via PSD2, conti manuali, ETF e crypto, buoni postali, carte, debiti, beni, pensione e cedolini dello stipendio.",
   "Tutti gli strumenti sono in sola lettura. Gli importi sono in euro, le date in YYYY-MM-DD, l'ora di riferimento è Europe/Rome.",
   "Parti da `riepilogo`; per le spese usa `spese_per_categoria`, `movimenti` e `report_mese`.",
   "I saldi sono l'ultima lettura salvata (campo `letto`), non una lettura in tempo reale; i movimenti arrivano fino a 13 mesi indietro, ma la banca ne dà solo 90-120 giorni: quelli più vecchi ci sono solo se Saldi li aveva già letti (vedi il campo `dati_disponibili`).",

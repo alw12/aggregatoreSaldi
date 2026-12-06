@@ -1,0 +1,205 @@
+import Link from "next/link";
+import { Nav } from "@/app/nav";
+import { HoldingBars } from "@/app/charts";
+import { TrendChart } from "@/app/trend-chart";
+import { employerPension, pensionInflow, type Payslip } from "@/lib/payslip";
+import { getPayslipSettings, listPayslips, type PayslipSettings } from "@/lib/payslip-store";
+import { listPensionFunds, type PensionFund } from "@/lib/pension";
+
+export const dynamic = "force-dynamic";
+
+const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(n);
+const num = (n: number) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 }).format(n);
+const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" });
+const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
+
+function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="tile">
+      <span className="tile-label">{label}</span>
+      <span className="tile-value">{value}</span>
+      {sub && <span className="tile-sub">{sub}</span>}
+    </div>
+  );
+}
+
+/** Stipendio: i cedolini caricati in PDF, letti e ridotti ai numeri che contano. */
+export default async function SalaryPage({ searchParams }: PageProps<"/stipendio">) {
+  const sp = await searchParams;
+  const error = typeof sp.error === "string" ? sp.error : null;
+  const ok = typeof sp.ok === "string" ? sp.ok.split(",") : [];
+
+  let slips: Payslip[] = [];
+  let funds: PensionFund[] = [];
+  let settings: PayslipSettings = { pensionFundId: null };
+  let loadError: string | null = null;
+  try {
+    [slips, funds, settings] = await Promise.all([listPayslips(), listPensionFunds(), getPayslipSettings()]);
+  } catch (e) {
+    loadError = e instanceof Error ? e.message : String(e);
+  }
+  const last = slips.at(-1);
+  const recent = slips.slice(-12);
+  const avgNet = recent.length ? recent.reduce((s, p) => s + p.net, 0) / recent.length : 0;
+  const linked = funds.find((f) => f.id === settings.pensionFundId) ?? null;
+
+  return (
+    <main className="container">
+      <Nav current="/stipendio" />
+      <h1 className="page-title">Stipendio</h1>
+      <p className="page-lead">
+        Carica i cedolini in PDF: Saldi legge netto, tasse, contributi, TFR, fondo pensione, ferie e permessi. Il PDF non viene
+        conservato, solo i numeri.
+      </p>
+
+      {error && <div className="notice error">{error}</div>}
+      {loadError && <div className="notice error">{loadError}</div>}
+      {ok.length > 0 && <div className="notice">Letti: {ok.map(monthLabel).join(", ")}.</div>}
+
+      {last ? (
+        <>
+          <div className="tiles">
+            <Tile label={`Netto di ${monthLabel(last.month)}`} value={eur(last.net)} sub={last.payDate ? `accreditato il ${day(last.payDate)}` : undefined} />
+            <Tile label="Lordo" value={eur(last.gross)} sub={`trattenute ${eur(last.deductions)}`} />
+            <Tile label="Netto medio" value={eur(avgNet)} sub={recent.length === 1 ? "1 mese" : `ultimi ${recent.length} mesi`} />
+            {last.mealVouchers ? <Tile label="Buoni pasto" value={eur(last.mealVouchers)} sub="nel mese, esenti" /> : null}
+          </div>
+
+          <section className="card chart-card">
+            <HoldingBars
+              caption={`Dove va il lordo di ${monthLabel(last.month)}: ${eur(last.gross)}`}
+              rows={[
+                { key: "net", label: "Netto in busta", value: last.net },
+                { key: "irpef", label: "IRPEF", value: last.irpef ?? 0 },
+                { key: "inps", label: "Contributi INPS", value: last.inps },
+                { key: "add", label: "Addizionali regionale e comunale", value: last.surcharges },
+                { key: "fund", label: "Fondo pensione (tua quota)", value: last.pensionEmployee },
+                {
+                  key: "other",
+                  label: "Altre trattenute",
+                  value: Math.max(0, Math.round((last.deductions - (last.irpef ?? 0) - last.inps - last.surcharges - last.pensionEmployee) * 100) / 100),
+                },
+              ]}
+            />
+          </section>
+
+          {slips.length >= 2 && (
+            <section className="card chart-card">
+              <div className="chart-title">Netto mese per mese</div>
+              <TrendChart points={slips.map((p) => ({ date: p.payDate ?? `${p.month}-27`, value: p.net }))} label="Netto" />
+            </section>
+          )}
+
+          <div className="duo">
+            {(last.pensionDeductible !== null || last.tfrToFund) && (
+              <section className="card bank">
+                <div className="bank-head">
+                  <div>
+                    <div className="bank-name">Fondo pensione</div>
+                    <div className="bank-meta">{last.pensionFund ?? "dal cedolino"} · {monthLabel(last.month)}</div>
+                  </div>
+                  <div className="bank-sum">{eur(pensionInflow(last))}</div>
+                </div>
+                <div className="account"><div className="account-label">Tua quota</div><div className="amount">{eur(last.pensionEmployee)}</div></div>
+                <div className="account">
+                  <div>
+                    <div className="account-label">Quota dell’azienda</div>
+                    <div className="account-iban">deducibili {eur(last.pensionDeductible ?? 0)} meno la tua quota</div>
+                  </div>
+                  <div className="amount">{eur(employerPension(last) ?? 0)}</div>
+                </div>
+                {last.tfrToFund && <div className="account"><div className="account-label">TFR</div><div className="amount">{eur(last.tfrMonth ?? 0)}</div></div>}
+                <form method="post" action="/api/payslip" style={{ marginTop: 10 }}>
+                  <input type="hidden" name="action" value="link" />
+                  <label className="account-iban">
+                    Aggiorna da solo il versamento mensile di{" "}
+                    <select name="pensionFundId" defaultValue={settings.pensionFundId ?? ""}>
+                      <option value="">nessun fondo</option>
+                      {funds.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                    </select>
+                  </label>{" "}
+                  <button className="btn btn-ghost" type="submit">Salva</button>
+                </form>
+                {linked && <p className="chart-note" style={{ margin: "6px 0 0" }}>A ogni cedolino nuovo, {linked.name} prende come versamento mensile quello del mese.</p>}
+              </section>
+            )}
+
+            <section className="card bank">
+              <div className="bank-head">
+                <div>
+                  <div className="bank-name">TFR</div>
+                  <div className="bank-meta">maturato in tutto, fino a {monthLabel(last.month)}</div>
+                </div>
+                <div className="bank-sum">{eur((last.tfrPriorYears ?? 0) + (last.tfrYear ?? 0))}</div>
+              </div>
+              <div className="account"><div className="account-label">Fino al 31/12 dell’anno scorso</div><div className="amount">{eur(last.tfrPriorYears ?? 0)}</div></div>
+              <div className="account"><div className="account-label">Quest’anno</div><div className="amount">{eur(last.tfrYear ?? 0)}</div></div>
+              {last.tfrFundYear ? <div className="account"><div className="account-label">di cui al fondo pensione</div><div className="amount">{eur(last.tfrFundYear)}</div></div> : null}
+              <div className="account">
+                <div className="account-label">Questo mese</div>
+                <div className="amount">{eur(last.tfrMonth ?? 0)}</div>
+              </div>
+            </section>
+
+            {(last.leaveHours !== null || last.rolHours !== null) && (
+              <section className="card bank">
+                <div className="bank-head">
+                  <div>
+                    <div className="bank-name">Ferie e permessi</div>
+                    <div className="bank-meta">residui a fine {monthLabel(last.month)}, giornate da 8 ore</div>
+                  </div>
+                </div>
+                {last.leaveHours !== null && (
+                  <div className="account"><div className="account-label">Ferie</div><div className="amount">{num(last.leaveHours)} ore · {num(last.leaveHours / 8)} gg</div></div>
+                )}
+                {last.rolHours !== null && (
+                  <div className="account"><div className="account-label">Permessi (ROL)</div><div className="amount">{num(last.rolHours)} ore · {num(last.rolHours / 8)} gg</div></div>
+                )}
+              </section>
+            )}
+          </div>
+
+          <h2 className="section-head">Cedolini</h2>
+          <section className="card bank">
+            {slips.slice().reverse().map((p) => (
+              <div key={p.month} className="account">
+                <div>
+                  <div className="account-label">{monthLabel(p.month)}</div>
+                  <div className="account-iban">lordo {eur(p.gross)} · IRPEF {eur(p.irpef ?? 0)} · INPS {eur(p.inps)}</div>
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  <div className="amount">{eur(p.net)}</div>
+                  <form method="post" action="/api/payslip" className="row-actions">
+                    <input type="hidden" name="action" value="delete" />
+                    <input type="hidden" name="month" value={p.month} />
+                    <button className="btn btn-ghost danger" type="submit">Elimina</button>
+                  </form>
+                </div>
+              </div>
+            ))}
+          </section>
+        </>
+      ) : (
+        !loadError && (
+          <div className="card empty">
+            <p>Nessun cedolino. Caricane uno o più qui sotto: bastano i PDF che ti manda l’azienda.</p>
+          </div>
+        )
+      )}
+
+      <form className="card form-grid" method="post" action="/api/payslip" encType="multipart/form-data" style={{ marginTop: 14 }}>
+        <div className="form-title">Carica cedolini</div>
+        <input type="hidden" name="action" value="import" />
+        <label>
+          PDF dei cedolini (anche più di uno)
+          <input type="file" name="files" accept="application/pdf,.pdf" multiple required />
+        </label>
+        <p className="chart-note" style={{ margin: 0 }}>
+          Lo stesso mese caricato due volte sostituisce il precedente. Funziona con i cedolini “Libro Unico del Lavoro” generati
+          dal software paghe; non con scansioni o foto. Vedi anche la <Link href="/pensione">Pensione</Link>.
+        </p>
+        <button className="btn btn-primary" type="submit">Carica</button>
+      </form>
+    </main>
+  );
+}

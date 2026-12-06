@@ -35,6 +35,7 @@ export const NAV: NavGroup[] = [
       { href: "/carte", label: "Carte" },
       { href: "/debiti", label: "Debiti" },
       { href: "/beni", label: "Beni" },
+      { href: "/stipendio", label: "Stipendio" },
       { href: "/pensione", label: "Pensione" },
     ],
   },

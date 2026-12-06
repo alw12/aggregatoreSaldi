@@ -25,6 +25,7 @@ const TOOL_LABELS: Record<string, string> = {
   debiti_e_carte: "Debiti e carte",
   beni: "Beni",
   pensione: "Pensione",
+  stipendio: "Stipendio",
   storico_patrimonio: "Andamento del patrimonio",
   cose_strane: "Avvisi e spese strane",
   inflazione: "Inflazione",
