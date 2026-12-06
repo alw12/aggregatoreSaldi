@@ -1,0 +1,185 @@
+import Link from "next/link";
+import { headers } from "next/headers";
+import { Nav } from "@/app/nav";
+import { psuHeadersFrom } from "@/lib/data";
+import { hasStore } from "@/lib/store";
+import { loadOverview } from "@/lib/overview";
+import { todayRome } from "@/lib/history";
+import { calendarFor, listDeadlines, type Deadline } from "@/lib/deadline-store";
+import { daysUntil, type DueItem, type Repeat } from "@/lib/deadlines";
+import { telegramChat, telegramConfigured } from "@/lib/telegram";
+
+export const dynamic = "force-dynamic";
+
+const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(n);
+const it = (n: number | null) => (n !== null ? String(n).replace(".", ",") : undefined);
+const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", timeZone: "UTC" });
+const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" });
+const REPEAT_LABEL: Record<Repeat, string> = { none: "una volta", monthly: "ogni mese", yearly: "ogni anno" };
+const SOURCE_LABEL: Record<DueItem["source"], string> = { manuale: "", carta: "carta", debito: "debito", ricorrente: "spesa fissa", buono: "buono postale" };
+
+function left(today: string, date: string) {
+  const n = daysUntil(today, date);
+  return n < 0 ? `scaduta da ${-n} ${n === -1 ? "giorno" : "giorni"}` : n === 0 ? "oggi" : n === 1 ? "domani" : `tra ${n} giorni`;
+}
+
+/** Scadenze: bollo, assicurazione, revisione e tutto quello che Saldi sa già (carte, debiti, spese fisse, buoni). */
+export default async function DeadlinesPage({ searchParams }: PageProps<"/scadenze">) {
+  const sp = await searchParams;
+  const error = typeof sp.error === "string" ? sp.error : null;
+  const editId = typeof sp.edit === "string" ? sp.edit : null;
+  const today = todayRome();
+
+  let items: DueItem[] = [];
+  let manual: Deadline[] = [];
+  let tg = false;
+  let loadError: string | null = null;
+  if (hasStore()) {
+    try {
+      const [o, list] = await Promise.all([loadOverview(psuHeadersFrom(await headers())), listDeadlines()]);
+      manual = list;
+      items = calendarFor(o, manual, today);
+      tg = telegramConfigured() && !!(await telegramChat());
+    } catch (e) {
+      loadError = e instanceof Error ? e.message : String(e);
+    }
+  }
+  const editing = editId ? manual.find((d) => d.id === editId) ?? null : null;
+  const months = [...new Set(items.map((i) => i.date.slice(0, 7)))];
+  const next30 = items.filter((i) => daysUntil(today, i.date) <= 30 && i.amount !== null).reduce((s, i) => s + (i.amount ?? 0), 0);
+
+  return (
+    <main className="container">
+      <Nav current="/scadenze" />
+      <h1 className="page-title">Scadenze</h1>
+      <p className="page-lead">
+        I prossimi 90 giorni: le scadenze che aggiungi tu (bollo, assicurazione, revisione, tasse) e quelle che Saldi conosce già, cioè addebiti delle
+        carte, debiti, spese fisse e buoni in scadenza.
+      </p>
+
+      {error && <div className="notice error">{error}</div>}
+      {loadError && <div className="notice error">{loadError}</div>}
+      {!loadError && (
+        <div className="notice">
+          {tg
+            ? "Per quelle che aggiungi tu arriva un promemoria su Telegram, i giorni prima che scegli."
+            : <>I promemoria arrivano su Telegram: collegalo in <Link href="/avvisi">Avvisi</Link>.</>}
+        </div>
+      )}
+
+      {items.length > 0 && (
+        <div className="tiles">
+          <div className="tile">
+            <span className="tile-label">Nei prossimi 30 giorni</span>
+            <span className="tile-value">{eur(next30)}</span>
+            <span className="tile-sub">{items.filter((i) => daysUntil(today, i.date) <= 30).length} scadenze</span>
+          </div>
+        </div>
+      )}
+
+      {months.map((m) => (
+        <section key={m} className="card bank">
+          <div className="bank-head">
+            <div className="bank-name">{monthLabel(m)}</div>
+            <div className="bank-sum">{eur(items.filter((i) => i.date.startsWith(m)).reduce((s, i) => s + (i.amount ?? 0), 0))}</div>
+          </div>
+          {items.filter((i) => i.date.startsWith(m)).map((i) => (
+            <div key={i.key} className="account">
+              <div>
+                <div className="account-label">
+                  {i.source === "manuale" ? i.name : <Link href={i.href}>{i.name}</Link>}
+                  {daysUntil(today, i.date) <= 7 && <span className="badge">{left(today, i.date)}</span>}
+                </div>
+                <div className="account-iban">
+                  {dayLabel(i.date)}
+                  {i.source === "manuale" ? ` · ${REPEAT_LABEL[i.repeat]}` : ` · ${SOURCE_LABEL[i.source]}`}
+                  {daysUntil(today, i.date) > 7 && ` · ${left(today, i.date)}`}
+                </div>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <div className="amount">{i.amount !== null ? eur(i.amount) : "—"}</div>
+                {i.id && (
+                  <div className="row-actions">
+                    <form method="post" action="/api/deadlines">
+                      <input type="hidden" name="id" value={i.id} />
+                      <button className="btn btn-ghost" type="submit" name="action" value="done">{i.repeat === "none" ? "Fatto, togli" : "Fatto"}</button>
+                    </form>
+                    <Link className="btn btn-ghost" href={`/scadenze?edit=${i.id}`}>Modifica</Link>
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </section>
+      ))}
+
+      {!items.length && !loadError && <div className="card empty"><p>Niente in scadenza nei prossimi 90 giorni.</p></div>}
+
+      {manual.length > 0 && (
+        <>
+          <h2 className="section-head">Le tue scadenze</h2>
+          <section className="card bank">
+            {manual.map((d) => (
+              <div key={d.id} className="account">
+                <div>
+                  <div className="account-label">{d.name}</div>
+                  <div className="account-iban">
+                    {new Date(`${d.date}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })} · {REPEAT_LABEL[d.repeat]} · promemoria{" "}
+                    {d.remindDays === 0 ? "il giorno stesso" : `${d.remindDays} giorni prima`}
+                    {d.note && ` · ${d.note}`}
+                  </div>
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  <div className="amount">{d.amount !== null ? eur(d.amount) : "—"}</div>
+                  <div className="row-actions">
+                    <Link className="btn btn-ghost" href={`/scadenze?edit=${d.id}`}>Modifica</Link>
+                    <form method="post" action="/api/deadlines">
+                      <input type="hidden" name="action" value="delete" />
+                      <input type="hidden" name="id" value={d.id} />
+                      <button className="btn btn-ghost danger" type="submit">Elimina</button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </section>
+        </>
+      )}
+
+      <form key={editing?.id ?? "new"} className="card form-grid" method="post" action="/api/deadlines" style={{ marginTop: 14 }}>
+        <div className="form-title">{editing ? `Modifica ${editing.name}` : "Aggiungi una scadenza"}</div>
+        {editing && <input type="hidden" name="id" value={editing.id} />}
+        <label>
+          Cosa
+          <input name="name" required maxLength={80} placeholder="es. Bollo auto, RC auto, revisione" defaultValue={editing?.name} />
+        </label>
+        <label>
+          Quando
+          <input name="date" type="date" required defaultValue={editing?.date ?? today} />
+        </label>
+        <label>
+          Importo in € (facoltativo)
+          <input name="amount" inputMode="decimal" placeholder="es. 210" defaultValue={it(editing?.amount ?? null)} />
+        </label>
+        <label>
+          Si ripete
+          <select name="repeat" defaultValue={editing?.repeat ?? "yearly"}>
+            <option value="yearly">Ogni anno</option>
+            <option value="monthly">Ogni mese</option>
+            <option value="none">Una volta</option>
+          </select>
+        </label>
+        <label>
+          Promemoria, giorni prima
+          <input name="remindDays" type="number" min={0} max={60} defaultValue={editing?.remindDays ?? 7} />
+        </label>
+        <label>
+          Nota (facoltativo)
+          <input name="note" maxLength={200} placeholder="es. targa, compagnia" defaultValue={editing?.note ?? undefined} />
+        </label>
+        <button className="btn btn-primary" type="submit">Salva</button>
+        {editing && <Link className="btn btn-ghost" href="/scadenze">Annulla</Link>}
+      </form>
+    </main>
+  );
+}

@@ -9,6 +9,7 @@ import { periodCfg, periodDay, periodOf } from "@/lib/period";
 import { saveCronRun, type CronRun } from "@/lib/cron";
 import { bearerMatches } from "@/lib/token";
 import { loadMovements } from "@/lib/transactions";
+import { calendarFor, listDeadlines, sendDeadlineReminders } from "@/lib/deadline-store";
 
 export const maxDuration = 60;
 
@@ -38,6 +39,8 @@ export async function GET(request: NextRequest) {
     const alerts = computeAlerts(o, today);
     run.alerts = alerts.length;
     run.notified = await notifyAlerts(alerts, today);
+    // Promemoria delle scadenze (bollo, assicurazione…) su Telegram, una volta ciascuno
+    run.reminders = await sendDeadlineReminders(calendarFor(o, await listDeadlines(), today), today).catch(() => 0);
     // Nei primi 5 giorni del mese dei conti (dal 1° o dal giorno scelto in Budget): report del mese appena finito, una volta sola
     const per = periodCfg(o.budget);
     const month = addMonths(periodOf(today, per), -1);

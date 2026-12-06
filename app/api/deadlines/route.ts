@@ -1,0 +1,60 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { getDeadline, removeDeadline, saveDeadline } from "@/lib/deadline-store";
+import { afterDone, type Repeat } from "@/lib/deadlines";
+import { parseNumber } from "@/lib/parse";
+import { todayRome } from "@/lib/history";
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const REPEATS: Repeat[] = ["none", "monthly", "yearly"];
+
+function back(request: NextRequest, params: Record<string, string> = {}) {
+  const url = new URL("/scadenze", request.url);
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  return NextResponse.redirect(url, 303);
+}
+
+/** Scadenze manuali: aggiungi, modifica, segna come fatta (passa alla prossima), elimina. */
+export async function POST(request: NextRequest) {
+  const form = await request.formData();
+  const action = String(form.get("action") ?? "save");
+  const id = String(form.get("id") ?? "").trim();
+
+  if (action === "delete") {
+    if (id) await removeDeadline(id);
+    return back(request);
+  }
+  if (action === "done") {
+    const d = id ? await getDeadline(id) : null;
+    if (!d) return back(request, { error: "Scadenza non trovata" });
+    const next = afterDone(d, todayRome());
+    if (next) await saveDeadline({ ...d, date: next, updatedAt: new Date().toISOString() });
+    else await removeDeadline(id);
+    return back(request);
+  }
+
+  const name = String(form.get("name") ?? "").trim().slice(0, 80);
+  const date = String(form.get("date") ?? "").trim();
+  const amount = parseNumber(form.get("amount"));
+  const repeat = String(form.get("repeat") ?? "none") as Repeat;
+  const remindDays = Number(String(form.get("remindDays") ?? "7").trim() || "7");
+  const note = String(form.get("note") ?? "").trim().slice(0, 200) || null;
+
+  if (!name) return back(request, { error: "Scrivi cosa scade" });
+  if (!DATE_RE.test(date) || Number.isNaN(Date.parse(date))) return back(request, { error: "Data non valida" });
+  if (Number.isNaN(amount) || (amount !== null && amount < 0)) return back(request, { error: "Importo non valido" });
+  if (!REPEATS.includes(repeat)) return back(request, { error: "Ripetizione non valida" });
+  if (!Number.isInteger(remindDays) || remindDays < 0 || remindDays > 60) return back(request, { error: "Preavviso tra 0 e 60 giorni" });
+
+  const existing = id ? await getDeadline(id) : null;
+  await saveDeadline({
+    id: existing?.id ?? crypto.randomUUID(),
+    name,
+    date,
+    amount,
+    repeat,
+    remindDays,
+    note,
+    updatedAt: new Date().toISOString(),
+  });
+  return back(request);
+}
