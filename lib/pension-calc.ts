@@ -56,6 +56,7 @@ export function fundView(f: PensionFund, today: string): PensionFundView {
 /** Pensione pubblica stimata (es. simulazione INPS "La mia pensione futura"). */
 export type PublicPension = {
   monthly: number; // assegno mensile stimato, EUR
+  gross?: boolean; // l'importo è lordo; assente = lordo, come la stima INPS
   from: string; // YYYY-MM, decorrenza stimata
   note: string | null;
   updatedAt: string;

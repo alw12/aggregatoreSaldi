@@ -11,6 +11,7 @@ import { loadOverview, type Overview } from "@/lib/overview";
 import { CATEGORIES } from "@/lib/beni";
 import { recordSnapshot, todayRome } from "@/lib/history";
 import { monthsUntil, untilLabel } from "@/lib/pension-calc";
+import { publicPensionNet } from "@/lib/pension-tax";
 import { Gain, longDate, qty, share, years } from "@/app/detail-format";
 
 export const dynamic = "force-dynamic";
@@ -324,7 +325,7 @@ export default async function ChartsPage() {
             )}
             {o.publicPension && (
               <>
-                La pensione pubblica stimata è di {eur(o.publicPension.monthly)} al mese,{" "}
+                La pensione pubblica stimata è di {eur(o.publicPension.monthly)} {o.publicPension.gross === false ? "netti" : `lordi (circa ${eur(publicPensionNet(o.publicPension))} netti)`} al mese,{" "}
                 {untilLabel(monthsUntil(o.publicPension.from, todayRome()))}.
               </>
             )}

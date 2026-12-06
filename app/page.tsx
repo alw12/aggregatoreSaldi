@@ -479,7 +479,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               title="Pensione"
               meta={[
                 pensionFunds.length > 0 && `${pensionFunds.length} ${pensionFunds.length === 1 ? "fondo" : "fondi"}`,
-                pub && `INPS ${fmt(pub.monthly, "EUR")} al mese ${untilLabel(monthsUntil(pub.from, today))}`,
+                pub && `INPS ${fmt(pub.monthly, "EUR")} ${pub.gross === false ? "netti" : "lordi"} al mese ${untilLabel(monthsUntil(pub.from, today))}`,
                 pensionFunds.length > 0 && "fuori dal patrimonio netto",
               ].filter(Boolean).join(" · ")}
               sum={
@@ -532,7 +532,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                       {untilLabel(monthsUntil(pub.from, today))}
                     </div>
                   </div>
-                  <div className="amount">{fmt(pub.monthly, "EUR")}<span className="muted-sum"> /mese</span></div>
+                  <div className="amount">{fmt(pub.monthly, "EUR")}<span className="muted-sum"> /mese {pub.gross === false ? "netti" : "lordi"}</span></div>
                 </div>
               )}
             </Group>

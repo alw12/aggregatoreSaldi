@@ -1,6 +1,7 @@
 /** Deduzione dei contributi al fondo pensione (art. 10 TUIR), dai cedolini. Logica pura. */
 
 import type { Payslip } from "./payslip";
+import type { PublicPension } from "./pension-calc";
 
 /** Tetto annuo dei contributi deducibili (tuoi + datore di lavoro; il TFR non conta). */
 export const PENSION_CAP = 5164.57;
@@ -15,6 +16,48 @@ const BRACKETS: [number, number][] = [
 /** Aliquota IRPEF marginale per un reddito imponibile annuo. */
 export function marginalRate(taxable: number): number {
   return BRACKETS.find(([limit]) => taxable <= limit)![1];
+}
+
+/** IRPEF lorda (prima delle detrazioni) su un reddito imponibile annuo. */
+export function irpef(taxable: number): number {
+  let tax = 0;
+  let floor = 0;
+  for (const [limit, rate] of BRACKETS) {
+    if (taxable > floor) tax += (Math.min(taxable, limit) - floor) * rate;
+    floor = limit;
+  }
+  return tax;
+}
+
+/** Detrazione per redditi da pensione (art. 13, comma 3, TUIR). */
+export function pensionerCredit(income: number): number {
+  if (income <= 8_500) return 1_955;
+  if (income <= 28_000) return 700 + (1_255 * (28_000 - income)) / 19_500;
+  if (income <= 50_000) return (700 * (50_000 - income)) / 22_000;
+  return 0;
+}
+
+/** Addizionali regionale e comunale insieme, in media: dipendono da dove abiti. */
+export const SURCHARGES = 0.02;
+
+export type PensionNet = { gross: number; net: number; tax: number; rate: number };
+
+/** Netto al mese di una pensione pubblica lorda: 13 mensilità, IRPEF meno detrazione da pensione, addizionali medie. */
+export function pensionNet(grossMonthly: number): PensionNet {
+  const income = grossMonthly * 13;
+  const tax = Math.max(0, irpef(income) - pensionerCredit(income)) + income * SURCHARGES;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return { gross: r2(grossMonthly), net: r2((income - tax) / 13), tax: r2(tax / 13), rate: income > 0 ? tax / income : 0 };
+}
+
+/** Il netto al mese della pensione pubblica inserita, che sia lorda o netta. */
+export function publicPensionNet(p: PublicPension): number {
+  return p.gross === false ? p.monthly : pensionNet(p.monthly).net;
+}
+
+/** Tassa sulla rendita del fondo pensione: 15%, meno 0,3 punti per ogni anno oltre il 15°, fino al 9%. */
+export function fundPayoutTax(years: number): number {
+  return Math.max(0.09, 0.15 - 0.003 * Math.max(0, Math.floor(years) - 15));
 }
 
 export type PensionDeduction = {

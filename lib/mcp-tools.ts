@@ -17,6 +17,7 @@ import { getCarSettings } from "./car-store";
 import { EMPTY_CAR, carCost, guessCarLoan } from "./car";
 import { periodCfg, periodEnd, periodOf, periodStart, type PeriodCfg } from "./period";
 import { monthsUntil } from "./pension-calc";
+import { publicPensionNet } from "./pension-tax";
 import { listPayslips } from "./payslip-store";
 import { employerPension, pensionInflow } from "./payslip";
 
@@ -445,7 +446,7 @@ export function buildTools(): Tool[] {
             valore_al: f.asOf ?? f.updatedAt.slice(0, 10),
             nota: f.note,
           })),
-          pensione_pubblica: p ? { assegno_mensile: r2(p.monthly), dal: p.from, mesi_mancanti: monthsUntil(p.from, ctx.today), stimata_il: p.updatedAt.slice(0, 10), nota: p.note } : null,
+          pensione_pubblica: p ? { assegno_mensile: r2(p.monthly), lordo: p.gross !== false, netto_stimato: r2(publicPensionNet(p)), dal: p.from, mesi_mancanti: monthsUntil(p.from, ctx.today), stimata_il: p.updatedAt.slice(0, 10), nota: p.note } : null,
         };
       },
     },

@@ -5,6 +5,7 @@ import { DEFAULT_RETIRE_AGE, getPensionSettings, getPublicPension, listPensionFu
 import { listPayslips, type Payslip } from "@/lib/payslip-store";
 import { INFLATION, PAYOUT_YEARS, projectPension, retirementMonth } from "@/lib/pension-projection";
 import { fundView, monthsUntil, summarizeFunds, untilLabel } from "@/lib/pension-calc";
+import { fundPayoutTax, publicPensionNet, SURCHARGES } from "@/lib/pension-tax";
 import { todayRome } from "@/lib/history";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +39,11 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
   const birthDate = settings.birthDate ?? slips.findLast((p) => p.birthDate)?.birthDate ?? null;
   const retireMonth = retirementMonth(birthDate, settings.retireAge, pub?.from ?? null);
   const projection = retireMonth ? projectPension(funds, retireMonth, today) : null;
+  const pubGross = pub ? pub.gross !== false : false;
+  const pubNet = pub ? publicPensionNet(pub) : null;
+  // La rendita del fondo è tassata a parte: 15%, fino al 9% dopo 35 anni di adesione
+  const fundTax = projection ? fundPayoutTax(projection.months / 12) : null;
+  const fundNet = projection && fundTax !== null ? projection.scenarios[1].payout * (1 - fundTax) : null;
   const s = summarizeFunds(funds);
   const editing = editId ? funds.find((f) => f.id === editId) ?? null : null;
 
@@ -160,6 +166,7 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
             </div>
             <div style={{ textAlign: "right" }}>
               <div className="amount">{eur(pub.monthly)}</div>
+              <div className="gain gain-pct">{pubGross ? <>lordi · circa {eur(pubNet!)} netti</> : "netti"}</div>
               <form method="post" action="/api/pension" className="row-actions">
                 <input type="hidden" name="action" value="delete-public" />
                 <button className="btn btn-ghost danger" type="submit">Elimina</button>
@@ -185,8 +192,15 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
           <input name="from" type="month" required defaultValue={pub?.from} />
         </label>
         <label>
+          L’importo è
+          <select name="gross" defaultValue={pub?.gross === false ? "net" : "gross"}>
+            <option value="gross">Lordo (come lo dà INPS)</option>
+            <option value="net">Netto</option>
+          </select>
+        </label>
+        <label>
           Nota (facoltativo)
-          <input name="note" maxLength={300} placeholder="es. netto, scenario base INPS" defaultValue={pub?.note ?? undefined} />
+          <input name="note" maxLength={300} placeholder="es. vecchiaia, scenario base INPS" defaultValue={pub?.note ?? undefined} />
         </label>
         <button className="btn btn-primary" type="submit">Salva</button>
       </form>
@@ -211,13 +225,14 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
           </div>
           {(pub || lastSlip) && (
             <p className="chart-note" style={{ marginBottom: 0 }}>
-              {pub && (
+              {pub && pubNet !== null && fundNet !== null && (
                 <>
-                  Con la pensione INPS stimata ({eur(pub.monthly)}) arriveresti a circa {eur(pub.monthly + projection.scenarios[1].payout)} al mese
-                  nello scenario intermedio
+                  Con la pensione INPS{pubGross ? <>, circa {eur(pubNet)} netti ({eur(pub.monthly)} lordi),</> : <> di {eur(pubNet)} netti</>} e la rendita del fondo
+                  nello scenario intermedio, circa {eur(fundNet)} netti (tassata al {Math.round(fundTax! * 100)}%), arriveresti a circa{" "}
+                  {eur(pubNet + fundNet)} netti al mese
                 </>
               )}
-              {pub && lastSlip && <>, il {Math.round(((pub.monthly + projection.scenarios[1].payout) / lastSlip.net) * 100)}% del tuo netto di oggi ({eur(lastSlip.net)})</>}
+              {pub && pubNet !== null && fundNet !== null && lastSlip && <>, il {Math.round(((pubNet + fundNet) / lastSlip.net) * 100)}% del tuo netto di oggi ({eur(lastSlip.net)})</>}
               {pub ? "." : null}
               {!pub && lastSlip && <>Aggiungi la stima INPS per confrontare la pensione con il tuo netto di oggi ({eur(lastSlip.net)}).</>}
             </p>
@@ -226,6 +241,7 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
             Versamenti costanti (senza aumenti di stipendio), inflazione al {Math.round(INFLATION * 100)}% per i valori in euro di oggi, capitale
             diviso in {PAYOUT_YEARS} anni senza interessi: solo un ordine di grandezza. La rendita vera dipende dai coefficienti del fondo e dalle tasse
             (dal 15% al 9%). Il TFR in azienda e i fondi senza versamento mensile restano fuori.
+            {pubGross && <> Il netto INPS è stimato con l’IRPEF di oggi su 13 mensilità, la detrazione per i pensionati e addizionali medie del {Math.round(SURCHARGES * 100)}%.</>}
           </p>
         </section>
       ) : (

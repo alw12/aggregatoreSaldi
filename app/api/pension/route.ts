@@ -52,7 +52,8 @@ export async function POST(request: NextRequest) {
     const from = String(form.get("from") ?? "").trim();
     if (monthly === null || Number.isNaN(monthly) || monthly < 0) return back(request, { error: "Assegno mensile non valido" });
     if (!MONTH_RE.test(from)) return back(request, { error: "Mese di inizio non valido" });
-    await savePublicPension({ monthly, from, note, updatedAt: new Date().toISOString() });
+    const gross = String(form.get("gross") ?? "gross") !== "net";
+    await savePublicPension({ monthly, gross, from, note, updatedAt: new Date().toISOString() });
     return back(request);
   }
 
