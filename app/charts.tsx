@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(n);
 const pct = (n: number) => new Intl.NumberFormat("it-IT", { style: "percent", maximumFractionDigits: 1 }).format(n);
 
-export type Slot = 1 | 2 | 3 | 4;
+export type Slot = 1 | 2 | 3 | 4 | 5;
 export type Part = { key: string; label: string; value: number; slot: Slot };
 
 /** Composizione del patrimonio: una barra impilata + legenda con importi e percentuali. */

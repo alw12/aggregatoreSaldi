@@ -7,6 +7,8 @@ import { loadCards, type CreditCardView } from "./cards";
 import { listManualAccounts, type ManualAccount } from "./manual";
 import { listDebts, type Debt } from "./debts";
 import { listPossessions, type Possession } from "./beni";
+import { getPublicPension, listPensionFunds, type PensionFund, type PublicPension } from "./pension";
+import { fundView, summarizeFunds, type PensionFundView } from "./pension-calc";
 import { loadHistory, todayRome, type Snapshot } from "./history";
 import { loadMovements } from "./transactions";
 import type { Movement } from "./flows";
@@ -25,6 +27,10 @@ export type Overview = {
   cards: CreditCardView[];
   debts: Debt[];
   beni: Possession[];
+  /** Previdenza: fondi pensione (fuori dal patrimonio netto) e stima della pensione pubblica. */
+  /** Con i versamenti mensili arrivati dopo l'ultimo aggiornamento già sommati. */
+  pensionFunds: PensionFundView[];
+  publicPension: PublicPension | null;
   /** Movimenti dalla cache (vuoto se scaduta) e impostazioni del budget, per gli avvisi sul budget. */
   moves: Movement[];
   budget: BudgetSettings;
@@ -52,11 +58,14 @@ export type Overview = {
     debts: number;
     net: number; // come in Panoramica: liquidità + investito − carte − debiti
     netWithBeni: number;
+    pension: number; // valore dei fondi pensione, fuori dal netto
+    pensionContributed: number | null; // solo fondi con il versato noto
+    pensionGain: number | null;
   };
 };
 
 export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Promise<Overview> {
-  const [banks, portfolio, bonds, cards, manual, history, { moves, debts }, beni, budget, catRules] = await Promise.all([
+  const [banks, portfolio, bonds, cards, manual, history, { moves, debts }, beni, budget, catRules, pensionFunds, publicPension] = await Promise.all([
     loadDashboard(psu, opts),
     loadPortfolio().then(
       (holdings) => ({ holdings, error: null }),
@@ -73,6 +82,8 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
     listPossessions(),
     getBudget().catch(() => EMPTY_BUDGET),
     listCatRules().catch(() => ({}) as CatRules),
+    listPensionFunds().catch(() => [] as PensionFund[]),
+    getPublicPension().catch(() => null),
   ]);
 
   const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
@@ -82,6 +93,9 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
   const withCost = portfolio.holdings.filter((h) => h.gain !== null);
   const bondsValue = sum(bonds, (b) => b.value);
   const beniValue = sum(beni, (p) => p.value);
+  const date = todayRome();
+  const funds = pensionFunds.map((f) => fundView(f, date));
+  const pension = summarizeFunds(funds);
   const cardsDebt = sum(cards, (c) => c.balance);
   const debtsTotal = sum(debts, (d) => d.amount);
   const invested = holdings + bondsValue;
@@ -99,7 +113,6 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
     ...manual.filter((a) => a.currency === "EUR").map((a) => ({ id: `m:${a.id}`, name: a.name, amount: a.amount })),
   ];
   const today = complete ? { total: net, cash, invested, cards: cardsDebt, debts: debtsTotal, accounts: accountPoints } : null;
-  const date = todayRome();
   const days = [
     ...history.filter((s) => s.date !== date),
     ...(today ? [{ date, ...today }] : history.filter((s) => s.date === date)),
@@ -114,6 +127,8 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
     cards,
     debts,
     beni,
+    pensionFunds: funds,
+    publicPension,
     moves,
     budget,
     catRules,
@@ -138,6 +153,9 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
       debts: debtsTotal,
       net,
       netWithBeni: net + beniValue,
+      pension: pension.value,
+      pensionContributed: pension.contributed,
+      pensionGain: pension.gain,
     },
   };
 }

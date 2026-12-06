@@ -13,7 +13,7 @@ const READS = [
   "Patrimonio, saldi dei conti e carte",
   "Movimenti e spese per categoria",
   "Budget, report mensili e spese ricorrenti",
-  "Portafoglio, buoni, debiti e beni",
+  "Portafoglio, buoni, debiti, beni e pensione",
   "Storico, avvisi e spese per il 730",
 ];
 

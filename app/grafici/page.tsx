@@ -9,7 +9,8 @@ import { hasStore } from "@/lib/store";
 import { byAssetClass, byInstrument } from "@/lib/portfolio";
 import { loadOverview, type Overview } from "@/lib/overview";
 import { CATEGORIES } from "@/lib/beni";
-import { recordSnapshot } from "@/lib/history";
+import { recordSnapshot, todayRome } from "@/lib/history";
+import { monthsUntil, untilLabel } from "@/lib/pension-calc";
 import { Gain, longDate, qty, share, years } from "@/app/detail-format";
 
 export const dynamic = "force-dynamic";
@@ -67,7 +68,7 @@ export default async function ChartsPage() {
     );
   }
   const t = o.totals;
-  const assets = Math.max(0, t.cash) + t.holdings + t.bonds + t.beni;
+  const assets = Math.max(0, t.cash) + t.holdings + t.bonds + t.beni + t.pension;
   const liabilities = t.cards + t.debts;
 
   const accounts = [
@@ -109,7 +110,7 @@ export default async function ChartsPage() {
       <div className="tiles">
         <Tile label="Patrimonio netto" value={t.net} neg={t.net < 0} sub="come in Panoramica" />
         <Tile label="Con i beni" value={t.netWithBeni} neg={t.netWithBeni < 0} sub={`+ ${eur(t.beni)} di beni`} />
-        <Tile label="Cosa possiedi" value={assets} sub="liquidità, investimenti, beni" />
+        <Tile label="Cosa possiedi" value={assets} sub={t.pension > 0 ? "liquidità, investimenti, beni, pensione" : "liquidità, investimenti, beni"} />
         <Tile label="Cosa devi" value={-liabilities} neg={liabilities > 0} sub="debiti e carte" />
       </div>
 
@@ -122,6 +123,7 @@ export default async function ChartsPage() {
             { key: "etf", label: "ETF e crypto", value: t.holdings, slot: 2 },
             { key: "bfp", label: "Buoni postali", value: t.bonds, slot: 3 },
             { key: "beni", label: "Beni", value: t.beni, slot: 4 },
+            { key: "pensione", label: "Fondo pensione", value: t.pension, slot: 5 },
           ]}
         />
       </section>
@@ -308,6 +310,33 @@ export default async function ChartsPage() {
         </>
       ) : (
         <p className="chart-note">Nessun bene. <Link href="/beni">Aggiungine uno</Link>.</p>
+      )}
+
+      <h2 className="section-head">Pensione</h2>
+      {o.pensionFunds.length > 0 || o.publicPension ? (
+        <>
+          <p className="chart-note">
+            {o.pensionFunds.length > 0 && (
+              <>
+                Nel fondo pensione hai <strong>{eur(t.pension)}</strong>, bloccati fino alla pensione: non entrano nel patrimonio netto.
+                {t.pensionGain !== null && t.pensionContributed ? <> {o.pensionFunds.some((f) => f.paid === null) ? "Nei fondi di cui sai il versato hai messo" : "Hai versato"} {eur(t.pensionContributed)}: <Gain gain={t.pensionGain} cost={t.pensionContributed} />.</> : null}{" "}
+              </>
+            )}
+            {o.publicPension && (
+              <>
+                La pensione pubblica stimata è di {eur(o.publicPension.monthly)} al mese,{" "}
+                {untilLabel(monthsUntil(o.publicPension.from, todayRome()))}.
+              </>
+            )}
+          </p>
+          {o.pensionFunds.length > 1 && (
+            <section className="card chart-card">
+              <HoldingBars caption={`Fondi pensione: ${eur(t.pension)}`} rows={o.pensionFunds.map((f) => ({ key: f.id, label: f.name, value: f.current }))} slot={5} />
+            </section>
+          )}
+        </>
+      ) : (
+        <p className="chart-note">Nessun fondo pensione. <Link href="/pensione">Aggiungilo</Link>.</p>
       )}
 
       <h2 className="section-head">Carte di credito</h2>

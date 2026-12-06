@@ -4,9 +4,9 @@ import type { Overview } from "@/lib/overview";
 
 const base = (p: Partial<Overview>): Overview =>
   ({
-    banks: [], manual: [], holdings: [], portfolioError: null, bonds: [], cards: [], debts: [], beni: [], history: [], failed: 0,
+    banks: [], manual: [], holdings: [], portfolioError: null, bonds: [], cards: [], debts: [], beni: [], pensionFunds: [], publicPension: null, history: [], failed: 0,
     accountsCount: 0, oldestFetch: null, otherCurrencies: [], isEmpty: false, today: null, days: [],
-    totals: { cash: 500, holdings: 0, holdingsCost: null, holdingsGain: null, bonds: 0, invested: 0, beni: 0, cards: 0, debts: 0, net: 500, netWithBeni: 500 },
+    totals: { cash: 500, holdings: 0, holdingsCost: null, holdingsGain: null, bonds: 0, invested: 0, beni: 0, cards: 0, debts: 0, net: 500, netWithBeni: 500, pension: 0, pensionContributed: null, pensionGain: null },
     ...p,
   }) as Overview;
 

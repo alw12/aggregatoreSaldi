@@ -10,7 +10,7 @@ export function QuickEdit({
   extra,
   summary = "Modifica saldo",
 }: {
-  kind: "account" | "manual" | "card" | "bond";
+  kind: "account" | "manual" | "card" | "bond" | "pension";
   id: string;
   value: number | null;
   placeholder?: string;

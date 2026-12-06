@@ -2,6 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getCard, saveCard } from "@/lib/cards";
 import { getBond, saveBond } from "@/lib/bonds";
 import { clearOverride, getManualAccount, saveManualAccount, setOverride } from "@/lib/manual";
+import { getPensionFund, savePensionFund } from "@/lib/pension";
+import { fundView } from "@/lib/pension-calc";
+import { todayRome } from "@/lib/history";
 import { listSessions } from "@/lib/store";
 import { parseNumber } from "@/lib/parse";
 
@@ -74,6 +77,16 @@ export async function POST(request: NextRequest) {
       if (!bond) return home(request, "Buono non trovato");
       if (amount < 0) return home(request, "Il valore del buono non può essere negativo");
       await saveBond({ ...bond, manualValue: amount, updatedAt: new Date().toISOString() });
+      break;
+    }
+    case "pension": {
+      const fund = await getPensionFund(id);
+      if (!fund) return home(request, "Fondo pensione non trovato");
+      if (amount < 0) return home(request, "Il valore del fondo non può essere negativo");
+      // Il valore nuovo comprende i versamenti già arrivati: il versato va avanti con loro e la data resta
+      // quella dell'ultimo versamento, così il giorno del mese dei prossimi non cambia
+      const v = fundView(fund, todayRome());
+      await savePensionFund({ ...fund, value: amount, contributed: v.paid, asOf: v.lastPayment, updatedAt: new Date().toISOString() });
       break;
     }
     default:

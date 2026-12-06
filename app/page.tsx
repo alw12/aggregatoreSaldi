@@ -12,6 +12,7 @@ import { reportMonths } from "@/lib/report";
 import { periodCfg, periodDay, periodOf } from "@/lib/period";
 import { loadMovements } from "@/lib/transactions";
 import { loadInflation, wealthImpact } from "@/lib/inflation";
+import { monthsUntil, untilLabel } from "@/lib/pension-calc";
 import { RunwayCard } from "./runway";
 import { InflationCard } from "./inflation";
 import { QuickEdit } from "./quick-edit";
@@ -111,7 +112,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   }
 
   const inflation = await inflationP;
-  const { banks, manual: manualAccounts, holdings, portfolioError, bonds, cards, debts, totals: t } = o;
+  const { banks, manual: manualAccounts, holdings, portfolioError, bonds, cards, debts, pensionFunds, publicPension: pub, totals: t } = o;
   const classes = byAssetClass(holdings);
   const withCost = holdings.filter((h) => h.gain !== null);
   const multiBroker = new Set(holdings.map((h) => h.broker)).size > 1;
@@ -179,6 +180,12 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               <div className="hero-alt">
                 <span className="hero-alt-label">Senza debiti</span>
                 <span className="hero-alt-value">{fmt(t.net + t.debts, "EUR")}</span>
+              </div>
+            )}
+            {t.pension > 0 && (
+              <div className="hero-alt">
+                <span className="hero-alt-label">Con il fondo pensione</span>
+                <span className="hero-alt-value">{fmt(t.net + t.pension, "EUR")}</span>
               </div>
             )}
             {o.otherCurrencies.map(([cur, amt]) => (
@@ -464,6 +471,70 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                   </div>
                 </div>
               ))}
+            </Group>
+          )}
+
+          {(pensionFunds.length > 0 || pub) && (
+            <Group
+              title="Pensione"
+              meta={[
+                pensionFunds.length > 0 && `${pensionFunds.length} ${pensionFunds.length === 1 ? "fondo" : "fondi"}`,
+                pub && `INPS ${fmt(pub.monthly, "EUR")} al mese ${untilLabel(monthsUntil(pub.from, today))}`,
+                pensionFunds.length > 0 && "fuori dal patrimonio netto",
+              ].filter(Boolean).join(" · ")}
+              sum={
+                pensionFunds.length > 0 ? (
+                  <>
+                    {fmt(t.pension, "EUR")}
+                    {t.pensionGain !== null && t.pensionContributed ? (
+                      <div className="gain gain-pct">
+                        <Gain gain={t.pensionGain} cost={t.pensionContributed} />
+                      </div>
+                    ) : null}
+                  </>
+                ) : (
+                  <span className="muted-sum">—</span>
+                )
+              }
+              foot={<Link className="btn btn-ghost" href="/pensione">Gestisci pensione</Link>}
+            >
+              {pensionFunds.length > 0 && (
+                <p className="group-note">
+                  Soldi bloccati fino alla pensione: non sono nel patrimonio netto. Con il fondo arriveresti a {fmt(t.net + t.pension, "EUR")}.
+                </p>
+              )}
+              {pensionFunds.map((f) => (
+                <div key={f.id} className="account">
+                  <div>
+                    <div className="account-label">{f.name}</div>
+                    <div className="account-iban">
+                      {f.paid !== null && f.paid > 0 ? <>Versati {fmt(f.paid, "EUR")}, <Gain gain={f.current - f.paid} cost={f.paid} /></> : <>Aggiornato {when(f.updatedAt)}</>}
+                      {f.monthly ? <> · {fmt(f.monthly, "EUR")} al mese</> : null}
+                    </div>
+                    {f.payments > 0 && (
+                      <div className="account-iban estimate">
+                        Stima con {f.payments === 1 ? "1 versamento mensile" : `${f.payments} versamenti mensili`} dopo l’ultimo aggiornamento: inserisci il valore dell’estratto conto.
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <div className="amount" style={{ textAlign: "right" }}>{f.payments > 0 && "≈ "}{fmt(f.current, "EUR")}</div>
+                    <QuickEdit kind="pension" id={f.id} value={f.current} summary="Aggiorna valore" placeholder="es. 12.480,35" />
+                  </div>
+                </div>
+              ))}
+              {pub && (
+                <div className="account">
+                  <div>
+                    <div className="account-label">Pensione pubblica stimata</div>
+                    <div className="account-iban">
+                      Da {new Date(`${pub.from}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" })},{" "}
+                      {untilLabel(monthsUntil(pub.from, today))}
+                    </div>
+                  </div>
+                  <div className="amount">{fmt(pub.monthly, "EUR")}<span className="muted-sum"> /mese</span></div>
+                </div>
+              )}
             </Group>
           )}
 

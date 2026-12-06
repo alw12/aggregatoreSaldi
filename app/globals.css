@@ -22,6 +22,7 @@
   --s2: #3b6fd8;
   --s3: #d18a00;
   --s4: #c74f86;
+  --s5: #8a5cc9;
   /* categorie di spesa: 8 tinte fisse per voce (validate: CVD e normale; sotto 3:1 → importi sempre scritti) */
   --c1: #2a78d6;
   --c2: #eb6834;
@@ -57,6 +58,7 @@
     --s2: #5b8ae8;
     --s3: #c08410;
     --s4: #d55181;
+    --s5: #a283e6;
     --c1: #3987e5;
     --c2: #d95926;
     --c3: #199e70;
@@ -143,6 +145,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .s2 { background: var(--s2); }
 .s3 { background: var(--s3); }
 .s4 { background: var(--s4); }
+.s5 { background: var(--s5); }
 .alloc-legend { display: grid; gap: 6px; margin-top: 14px; }
 .alloc-item { display: grid; grid-template-columns: 12px 1fr auto auto; align-items: center; gap: 10px; font-size: 14px; }
 .swatch { width: 10px; height: 10px; border-radius: 3px; }
@@ -312,11 +315,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .trend.slot3 .trend-area, .trend.slot3 .trend-dot { fill: var(--s3); }
 .trend.slot4 .trend-line { stroke: var(--s4); }
 .trend.slot4 .trend-area, .trend.slot4 .trend-dot { fill: var(--s4); }
+.trend.slot5 .trend-line { stroke: var(--s5); }
+.trend.slot5 .trend-area, .trend.slot5 .trend-dot { fill: var(--s5); }
 .trend.slotdebt .trend-line { stroke: var(--negative); }
 .trend.slotdebt .trend-area, .trend.slotdebt .trend-dot { fill: var(--negative); }
 .hbars.slot2 .hbar-fill { background: var(--s2); }
 .hbars.slot3 .hbar-fill { background: var(--s3); }
 .hbars.slot4 .hbar-fill { background: var(--s4); }
+.hbars.slot5 .hbar-fill { background: var(--s5); }
 .hbars.debt .hbar-fill { background: var(--negative); }
 
 /* ── Grafici e consigli ──────────────────────────────── */

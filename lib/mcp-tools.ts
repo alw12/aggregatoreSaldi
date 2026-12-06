@@ -16,6 +16,7 @@ import { summarizeDeductions } from "./deductions";
 import { getCarSettings } from "./car-store";
 import { EMPTY_CAR, carCost, guessCarLoan } from "./car";
 import { periodCfg, periodEnd, periodOf, periodStart, type PeriodCfg } from "./period";
+import { monthsUntil } from "./pension-calc";
 
 /**
  * Gli strumenti del connettore di Claude: solo lettura, solo dati già salvati (mai una lettura dalle
@@ -71,7 +72,7 @@ export function buildTools(): Tool[] {
       name: "riepilogo",
       title: "Riepilogo del patrimonio",
       description:
-        "Patrimonio netto e sue parti (liquidità, investimenti, buoni, carte, debiti, beni), variazione a 7 e 30 giorni, mesi di autonomia, avvisi attivi e quando sono stati letti i conti. Il punto di partenza per qualsiasi domanda sui soldi.",
+        "Patrimonio netto e sue parti (liquidità, investimenti, buoni, carte, debiti, beni, fondo pensione), variazione a 7 e 30 giorni, mesi di autonomia, avvisi attivi e quando sono stati letti i conti. Il punto di partenza per qualsiasi domanda sui soldi.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();
@@ -88,6 +89,7 @@ export function buildTools(): Tool[] {
           carte_da_addebitare: r2(t.cards),
           debiti: r2(t.debts),
           beni: r2(t.beni),
+          fondo_pensione: r2(t.pension),
           altre_valute: o.otherCurrencies.map(([valuta, importo]) => ({ valuta, importo: r2(importo) })),
           variazione_7_giorni: w ? { importo: r2(w.delta), dal: w.from } : null,
           variazione_30_giorni: m ? { importo: r2(m.delta), dal: m.from } : null,
@@ -96,7 +98,7 @@ export function buildTools(): Tool[] {
           conti_letti: o.accountsCount,
           conti_non_letti: o.failed,
           lettura_piu_vecchia: o.oldestFetch,
-          nota: "Il patrimonio netto è liquidità + investimenti − carte − debiti; i beni (auto, casa…) sono a parte.",
+          nota: "Il patrimonio netto è liquidità + investimenti − carte − debiti; i beni (auto, casa…) e il fondo pensione sono a parte.",
         };
       },
     },
@@ -417,6 +419,35 @@ export function buildTools(): Tool[] {
       },
     },
     {
+      name: "pensione",
+      title: "Pensione",
+      description:
+        "Fondi pensione con valore della posizione (dall'estratto conto, aggiornato a mano, più i versamenti mensili arrivati dopo) e totale versato, più la pensione pubblica stimata (assegno mensile e da quando). Il fondo pensione non entra nel patrimonio netto.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      run: async () => {
+        const o = await ctx.overview();
+        const p = o.publicPension;
+        return {
+          totale_fondi: r2(o.totals.pension),
+          versato_noto: r2n(o.totals.pensionContributed),
+          guadagno_noto: r2n(o.totals.pensionGain),
+          patrimonio_con_fondo_pensione: r2(o.totals.net + o.totals.pension),
+          fondi: o.pensionFunds.map((f) => ({
+            nome: f.name,
+            valore: r2(f.current),
+            versato: r2n(f.paid),
+            versamento_mensile: r2n(f.monthly),
+            // Versamenti mensili sommati da soli dopo l'ultimo valore inserito: valore e versato sono una stima finché non lo si aggiorna
+            versamenti_stimati: f.payments,
+            valore_da_estratto_conto: r2(f.value),
+            valore_al: f.asOf ?? f.updatedAt.slice(0, 10),
+            nota: f.note,
+          })),
+          pensione_pubblica: p ? { assegno_mensile: r2(p.monthly), dal: p.from, mesi_mancanti: monthsUntil(p.from, ctx.today), stimata_il: p.updatedAt.slice(0, 10), nota: p.note } : null,
+        };
+      },
+    },
+    {
       name: "storico_patrimonio",
       title: "Andamento del patrimonio",
       description: "Una fotografia al giorno del patrimonio: netto, liquidità, investito, carte e debiti. Utile per vedere come è cambiato nel tempo.",
@@ -525,7 +556,7 @@ export function buildTools(): Tool[] {
 
 /** Le istruzioni che Claude riceve collegandosi: cosa c'è e come leggere i numeri. */
 export const INSTRUCTIONS = [
-  "Saldi è l'app personale di finanza dell'utente: conti bancari letti via PSD2, conti manuali, ETF e crypto, buoni postali, carte, debiti e beni.",
+  "Saldi è l'app personale di finanza dell'utente: conti bancari letti via PSD2, conti manuali, ETF e crypto, buoni postali, carte, debiti, beni e pensione.",
   "Tutti gli strumenti sono in sola lettura. Gli importi sono in euro, le date in YYYY-MM-DD, l'ora di riferimento è Europe/Rome.",
   "Parti da `riepilogo`; per le spese usa `spese_per_categoria`, `movimenti` e `report_mese`.",
   "I saldi sono l'ultima lettura salvata (campo `letto`), non una lettura in tempo reale; i movimenti arrivano fino a 13 mesi indietro, ma la banca ne dà solo 90-120 giorni: quelli più vecchi ci sono solo se Saldi li aveva già letti (vedi il campo `dati_disponibili`).",
