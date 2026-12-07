@@ -432,17 +432,6 @@ a.tile-link:hover { text-decoration: none; background: var(--sunken); }
 .group > .group-foot { padding: 0 12px 12px; }
 @media (min-width: 640px) { .group > summary { padding: 18px 24px; } .group > .account, .group > .err, .group > .group-note { margin: 0 24px; } }
 
-/* ── Caricamento ─────────────────────────────────────── */
-
-.skeleton { display: grid; gap: 14px; }
-.sk { background: var(--sunken); border-radius: var(--radius); animation: pulse 1.4s ease-in-out infinite; }
-.sk-title { height: 14px; width: 120px; }
-.sk-hero { height: 64px; width: min(340px, 80%); border-radius: var(--radius-lg); }
-.sk-bar { height: 12px; }
-.sk-card { height: 120px; border-radius: var(--radius-lg); }
-@keyframes pulse { 50% { opacity: .5; } }
-@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
-
 /* ── Movimenti ───────────────────────────────────────── */
 
 .flows { margin: 0; display: grid; gap: 14px; }
@@ -917,11 +906,6 @@ a.tile-link:hover, .bank.clickable:hover { border-color: var(--faint); }
 .tx-item > summary, .rep-item > summary, .groups .group > summary { transition: background .15s; }
 .page-title { text-wrap: balance; }
 .page-lead { text-wrap: pretty; }
-.sk {
-  background: linear-gradient(90deg, var(--sunken) 0%, var(--raised) 40%, var(--sunken) 80%) 0 0 / 300% 100%;
-  animation: shimmer 1.4s linear infinite;
-}
-@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 
 /* ── Movimento ───────────────────────────────────────────
    Solo se il dispositivo non chiede di ridurlo. Le pagine entrano a cascata, i grafici si disegnano,
@@ -987,7 +971,6 @@ a.tile-link:hover, .bank.clickable:hover { border-color: var(--faint); }
 @keyframes live-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .sk { animation: none; background: var(--sunken); }
   :is(.btn, .quick-action, a.tile-link, .tab, .hubtab, .subnav-link, .bank-item):active { transform: none; }
 }
 
@@ -1014,3 +997,101 @@ a.tile-link:hover, .bank.clickable:hover { border-color: var(--faint); }
 .add-body > .form-grid > .form-hint:first-child { margin-top: 0; }
 @media (min-width: 640px) { .add-fold > summary { padding: 20px 24px; } .add-body { padding: 0 24px 24px; } }
 .add-fold { scroll-margin-top: 16px; }
+
+/* ── Caricamento: ogni sezione ha lo scheletro della sua pagina (app/skeleton.tsx) ── */
+/* Indici per la cascata: non ereditati, così ogni riga conta solo la sua posizione tra le sorelle */
+@property --r { syntax: "<integer>"; inherits: false; initial-value: 0; }
+@property --i { syntax: "<integer>"; inherits: false; initial-value: 0; }
+.skeleton { display: grid; gap: 14px; }
+.sk { display: block; background: var(--sunken); border-radius: 8px; }
+.sk-head { display: grid; gap: 10px; margin-bottom: 6px; }
+.sk-title { height: 30px; width: 180px; border-radius: 10px; }
+.sk-line { height: 12px; border-radius: 6px; }
+.sk-line.sm { height: 9px; }
+.sk-line.lg { height: 16px; }
+.w20 { width: 20%; } .w30 { width: 30%; } .w40 { width: 40%; } .w50 { width: 50%; } .w60 { width: 60%; } .w70 { width: 70%; }
+.sk-row .sk-line.w20 { width: 64px; flex: none; }
+.sk-hero-wrap { display: grid; gap: 12px; margin: 8px 0 10px; }
+.sk-hero { height: clamp(48px, 14vw, 84px); width: min(420px, 85%); border-radius: 18px; }
+.sk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sk-chip { height: 30px; width: 130px; border-radius: 999px; }
+.sk-chip.sm { height: 28px; width: 76px; }
+.sk-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 640px) { .sk-quick { grid-template-columns: repeat(4, 96px); gap: 12px; } }
+.sk-quick-item { display: grid; justify-items: center; gap: 8px; }
+.sk-circle { width: 54px; height: 54px; border-radius: 999px; }
+.sk-circle.sm { width: 30px; height: 30px; flex: none; }
+.sk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.sk-tile, .sk-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.sk-tile { display: grid; gap: 10px; padding: 16px 18px; }
+.sk-num { height: 26px; width: 70%; border-radius: 8px; }
+.sk-card { display: grid; gap: 12px; padding: 20px; }
+.sk-card.flush { gap: 0; padding: 0; }
+.sk-card.flush > .sk-row { padding: 16px 20px; }
+.sk-card.flush > .sk-row + .sk-row { border-top: 1px solid var(--border); }
+.sk-chart { height: 150px; border-radius: 14px; }
+.sk-chart.short { height: 110px; }
+.sk-duo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.sk-duo.tight { gap: 8px; grid-template-columns: 1fr 1fr; }
+@media (min-width: 640px) { .sk-duo { grid-template-columns: 1fr 1fr; } }
+.sk-bar-row { display: grid; gap: 7px; }
+.sk-track { height: 10px; border-radius: 999px; }
+.sk-row { display: flex; align-items: center; gap: 12px; }
+.sk-row.big { gap: 14px; }
+.sk-col { flex: 1; min-width: 0; display: grid; gap: 7px; }
+.sk-dot { width: 10px; height: 10px; border-radius: 999px; flex: none; }
+.sk-bubble { width: 42px; height: 42px; border-radius: 14px; flex: none; }
+.sk-search { display: grid; gap: 8px; }
+.sk-input { height: 48px; border-radius: var(--radius); }
+.sk-day { display: grid; gap: 8px; }
+.sk-day-head { display: flex; justify-content: space-between; padding: 0 4px; }
+.sk-day-head .sk-line { width: 30%; }
+.sk-day-head .sk-line.w20 { width: 64px; }
+.sk-form { display: flex; align-items: center; gap: 12px; }
+.sk-form .sk-line { flex: 0 0 40%; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Un riflesso che scorre su ogni blocco, tutti allo stesso tempo */
+  .sk {
+    background: linear-gradient(100deg, var(--sunken) 35%, color-mix(in srgb, var(--raised) 85%, var(--text) 5%) 50%, var(--sunken) 65%) 0 0 / 300% 100%;
+    animation: shimmer 1.6s linear infinite;
+  }
+  /* Lo scheletro compare dopo un attimo (se la pagina arriva subito non lampeggia) e a cascata */
+  .skeleton > * { animation: rise .45s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .skeleton > :nth-child(1) { animation-delay: 120ms; }
+  .skeleton > :nth-child(2) { animation-delay: 170ms; }
+  .skeleton > :nth-child(3) { animation-delay: 220ms; }
+  .skeleton > :nth-child(4) { animation-delay: 270ms; }
+  .skeleton > :nth-child(n + 5) { animation-delay: 320ms; }
+
+  /* Quando arriva la pagina: oltre ai blocchi entrano a cascata anche riquadri, righe e barre */
+  :is(.tiles, .sk-tiles) > :nth-child(1) { --i: 0; }
+  :is(.tiles, .sk-tiles) > :nth-child(2) { --i: 1; }
+  :is(.tiles, .sk-tiles) > :nth-child(3) { --i: 2; }
+  :is(.tiles, .sk-tiles) > :nth-child(4) { --i: 3; }
+  .tiles > .tile, .duo > *, .principles > * { animation: rise .55s calc(80ms + var(--i, 0) * 60ms) cubic-bezier(.2, .8, .2, 1) backwards; }
+  .duo > :nth-child(2), .principles > :nth-child(2) { --i: 1; }
+  .principles > :nth-child(3) { --i: 2; }
+  .principles > :nth-child(n + 4) { --i: 3; }
+
+  :is(.account, .tx-item, .tx-link, .rep-item, .rep-row, .inv-row, .inv-dep, .hbar, .bline, .rec, .due, .ded, .rule, .car-line, .goal-row,
+    .alloc-item, .flow-month, .step, .infl-row, .bank-list > form, .tx-day) {
+    animation: rise-sm .45s calc(120ms + var(--r, 0) * 35ms) cubic-bezier(.2, .8, .2, 1) backwards;
+  }
+  :nth-child(2) { --r: 1; }
+  :nth-child(3) { --r: 2; }
+  :nth-child(4) { --r: 3; }
+  :nth-child(5) { --r: 4; }
+  :nth-child(6) { --r: 5; }
+  :nth-child(7) { --r: 6; }
+  :nth-child(8) { --r: 7; }
+  :nth-child(9) { --r: 8; }
+  :nth-child(n + 10) { --r: 9; }
+  /* Le stesse righe, quando si apre la loro riga madre, scorrono già con il contenuto: niente ritardo */
+  details:not(.card) :is(.account, .tx), .group > .account { animation-delay: 0ms; }
+
+  /* Totali e cifre dei riquadri: si accendono dopo il riquadro */
+  .tile-value, .bank-sum, .inv-total, .planner-result, .runway-value, .split-pct, .infl-value { animation: fade .6s .25s ease-out backwards; }
+}
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+@keyframes rise-sm { from { opacity: 0; transform: translateY(6px); } }
