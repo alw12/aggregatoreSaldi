@@ -1,8 +1,13 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { HoldingBars } from "@/app/charts";
 import { TrendChart } from "@/app/trend-chart";
-import { employerPension, pensionInflow, type Payslip } from "@/lib/payslip";
+import { byEmployer, employerPension, findCredit, pensionInflow, prettyName, type Payslip } from "@/lib/payslip";
+import { psuHeadersFrom } from "@/lib/data";
+import { hasStore, listSessions } from "@/lib/store";
+import { loadMovements } from "@/lib/transactions";
+import type { Movement } from "@/lib/flows";
 import { getPayslipSettings, listPayslips, type PayslipSettings } from "@/lib/payslip-store";
 import { listPensionFunds, type PensionFund } from "@/lib/pension";
 
@@ -11,6 +16,8 @@ export const dynamic = "force-dynamic";
 const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(n);
 const num = (n: number) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 }).format(n);
 const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" });
+const fullDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const maskIban = (iban: string) => `${iban.slice(0, 4)}…${iban.slice(-4)}`;
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
 
 function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
@@ -38,6 +45,16 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
   } catch (e) {
     loadError = e instanceof Error ? e.message : String(e);
   }
+  // I movimenti salvati, per trovare quando e su che conto è arrivato ogni netto
+  let moves: Movement[] = [];
+  if (slips.length && hasStore()) {
+    try {
+      if ((await listSessions()).length) moves = (await loadMovements(psuHeadersFrom(await headers()))).moves;
+    } catch {
+      // senza movimenti si mostra solo quello che dice il cedolino
+    }
+  }
+  const groups = byEmployer(slips);
   const last = slips.at(-1);
   const recent = slips.slice(-12);
   const avgNet = recent.length ? recent.reduce((s, p) => s + p.net, 0) / recent.length : 0;
@@ -160,24 +177,52 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
           </div>
 
           <h2 className="section-head">Cedolini</h2>
-          <section className="card bank">
-            {slips.slice().reverse().map((p) => (
-              <div key={p.month} className="account">
+          {groups.map((g) => (
+            <section key={g.last} className="card bank">
+              <div className="bank-head">
                 <div>
-                  <div className="account-label">{monthLabel(p.month)}</div>
-                  <div className="account-iban">lordo {eur(p.gross)} · IRPEF {eur(p.irpef ?? 0)} · INPS {eur(p.inps)}</div>
+                  <div className="bank-name">{g.employer ? prettyName(g.employer) : "Azienda non indicata"}</div>
+                  <div className="bank-meta">
+                    {g.city && `${prettyName(g.city)} · `}
+                    {g.first === g.last ? monthLabel(g.first) : `da ${monthLabel(g.first)} a ${monthLabel(g.last)}`}
+                    {g.hiredAt && ` · assunto il ${fullDay(g.hiredAt)}`}
+                  </div>
                 </div>
-                <div style={{ textAlign: "right" }}>
-                  <div className="amount">{eur(p.net)}</div>
-                  <form method="post" action="/api/payslip" className="row-actions">
-                    <input type="hidden" name="action" value="delete" />
-                    <input type="hidden" name="month" value={p.month} />
-                    <button className="btn btn-ghost danger" type="submit">Elimina</button>
-                  </form>
+                <div className="bank-sum">
+                  {eur(g.net)}
+                  <div className="gain gain-pct">{g.slips.length === 1 ? "1 cedolino" : `${g.slips.length} cedolini`}</div>
                 </div>
               </div>
-            ))}
-          </section>
+              {g.slips.map((p) => {
+                const credit = findCredit(p, moves);
+                const when = credit?.date ?? p.payDate;
+                const where = credit?.account ?? (p.bank ? `${prettyName(p.bank)}${p.iban ? `, IBAN ${maskIban(p.iban)}` : ""}` : p.iban ? `IBAN ${maskIban(p.iban)}` : null);
+                return (
+                  <div key={p.month} className="account">
+                    <div>
+                      <div className="account-label">{monthLabel(p.month)}</div>
+                      <div className="account-iban">lordo {eur(p.gross)} · IRPEF {eur(p.irpef ?? 0)} · INPS {eur(p.inps)}</div>
+                      {(when || where) && (
+                        <div className="account-iban">
+                          {when ? `Arrivato il ${fullDay(when)}` : "Arrivato"}
+                          {where && ` su ${where}`}
+                          {!credit && moves.length > 0 && " (movimento non trovato nei conti)"}
+                        </div>
+                      )}
+                    </div>
+                    <div style={{ textAlign: "right" }}>
+                      <div className="amount">{eur(p.net)}</div>
+                      <form method="post" action="/api/payslip" className="row-actions">
+                        <input type="hidden" name="action" value="delete" />
+                        <input type="hidden" name="month" value={p.month} />
+                        <button className="btn btn-ghost danger" type="submit">Elimina</button>
+                      </form>
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          ))}
         </>
       ) : (
         !loadError && (
@@ -195,8 +240,8 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
           <input type="file" name="files" accept="application/pdf,.pdf" multiple required />
         </label>
         <p className="chart-note" style={{ margin: 0 }}>
-          Lo stesso mese caricato due volte sostituisce il precedente. Funziona con i cedolini “Libro Unico del Lavoro” generati
-          dal software paghe; non con scansioni o foto. Vedi anche la <Link href="/pensione">Pensione</Link>.
+          Lo stesso mese caricato due volte sostituisce il precedente. Funziona con i cedolini “Libro Unico del Lavoro” e Zucchetti
+          generati dal software paghe; non con scansioni o foto. Vedi anche la <Link href="/pensione">Pensione</Link>.
         </p>
         <button className="btn btn-primary" type="submit">Carica</button>
       </form>

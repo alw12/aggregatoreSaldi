@@ -582,14 +582,18 @@ export function buildTools(): Tool[] {
       name: "stipendio",
       title: "Stipendio",
       description:
-        "Cedolini caricati dall'utente (PDF letti, solo i numeri): per mese netto, lordo, IRPEF, INPS, addizionali, fondo pensione (tua quota, azienda, TFR), TFR maturato, ferie e permessi residui in ore.",
+        "Cedolini caricati dall'utente (PDF letti, solo i numeri): per mese azienda e sede, data di assunzione, banca dell'accredito, netto, lordo, IRPEF, INPS, addizionali, fondo pensione (tua quota, azienda, TFR), TFR maturato, ferie e permessi residui in ore.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const slips = await listPayslips();
         return {
           cedolini: slips.map((p) => ({
             mese: p.month,
+            azienda: p.employer,
+            sede: p.employerCity ?? null,
+            assunto_il: p.hiredAt ?? null,
             accredito: p.payDate,
+            accredito_su: p.bank || p.iban ? { banca: p.bank ?? null, iban: maskIban(p.iban ?? undefined) } : null,
             netto: r2(p.net),
             lordo: r2(p.gross),
             trattenute: r2(p.deductions),
