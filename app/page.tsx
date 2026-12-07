@@ -5,7 +5,7 @@ import { psuHeadersFrom } from "@/lib/data";
 import { hasStore } from "@/lib/store";
 import { byAssetClass } from "@/lib/portfolio";
 import { recordSnapshot, todayRome } from "@/lib/history";
-import { loadOverview, type Overview } from "@/lib/overview";
+import { changeSince, loadOverview, type Overview } from "@/lib/overview";
 import { computeAlerts } from "@/lib/alerts";
 import { addMonths, runway } from "@/lib/budget";
 import { reportMonths } from "@/lib/report";
@@ -13,8 +13,9 @@ import { periodCfg, periodDay, periodOf } from "@/lib/period";
 import { loadMovements } from "@/lib/transactions";
 import { loadInflation, wealthImpact } from "@/lib/inflation";
 import { monthsUntil, untilLabel } from "@/lib/pension-calc";
-import { RunwayCard } from "./runway";
-import { InflationCard } from "./inflation";
+import { RunwayCard, runwayState } from "./runway";
+import { InflationCard, inflationState } from "./inflation";
+import { Delta } from "./delta";
 import { QuickEdit } from "./quick-edit";
 import { Nav } from "./nav";
 import { AutoRefresh } from "./auto-refresh";
@@ -59,11 +60,12 @@ function HeroAmount({ value }: { value: number }) {
   );
 }
 
-/** Un gruppo della panoramica: chiuso mostra solo nome e totale, aperto le singole voci. */
-function Group({ title, meta, sum, neg, children, foot }: { title: React.ReactNode; meta: string; sum: React.ReactNode; neg?: boolean; children: React.ReactNode; foot?: React.ReactNode }) {
+/** Una riga apribile della Panoramica: chiusa mostra nome e totale, aperta le singole voci. Sta dentro un riquadro `.groups`. */
+function Group({ title, meta, sum, neg, swatch, children, foot }: { title: React.ReactNode; meta: React.ReactNode; sum: React.ReactNode; neg?: boolean; swatch?: string; children: React.ReactNode; foot?: React.ReactNode }) {
   return (
-    <details className="card bank group">
+    <details className="group">
       <summary>
+        {swatch && <span className={`swatch group-swatch ${swatch}`} aria-hidden />}
         <div>
           <div className="bank-name">{title}</div>
           <div className="bank-meta">{meta}</div>
@@ -154,6 +156,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const bondsCapital = bondsKnown.reduce((s, b) => s + b.capital, 0);
   const bondsGain = bondsKnown.reduce((s, b) => s + b.value - b.capital, 0);
   const pct = (n: number) => new Intl.NumberFormat("it-IT", { style: "percent", maximumFractionDigits: 0 }).format(n);
+  const months1 = (n: number) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 }).format(n);
+  const rate1 = (n: number) => `${new Intl.NumberFormat("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(n)}%`;
+  // Variazione del patrimonio netto nell'ultimo mese, dalle fotografie giornaliere
+  const month = changeSince(o.days, 30);
 
   return (
     <main className="container">
@@ -170,27 +176,39 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       ) : (
         <>
           <section className="hero" aria-labelledby="hero-label">
-            <div id="hero-label" className="hero-label">Patrimonio netto</div>
-            <div className="hero-value"><HeroAmount value={t.net} /></div>
-            <div className="hero-alt">
-              <span className="hero-alt-label">Sui conti</span>
-              <span className="hero-alt-value">{fmt(t.cash, "EUR")}</span>
+            <div className="hero-top">
+              <span id="hero-label" className="hero-label">Patrimonio netto</span>
+              <span className="hero-stamp">
+                {o.accountsCount} {o.accountsCount === 1 ? "conto" : "conti"} · letti {when(o.oldestFetch)}
+              </span>
             </div>
-            {t.debts > 0 && (
-              <div className="hero-alt">
-                <span className="hero-alt-label">Senza debiti</span>
-                <span className="hero-alt-value">{fmt(t.net + t.debts, "EUR")}</span>
-              </div>
-            )}
-            {t.pension > 0 && (
-              <div className="hero-alt">
-                <span className="hero-alt-label">Con il fondo pensione</span>
-                <span className="hero-alt-value">{fmt(t.net + t.pension, "EUR")}</span>
-              </div>
-            )}
-            {o.otherCurrencies.map(([cur, amt]) => (
-              <div key={cur} className="hero-other">+ {fmt(amt, cur)}</div>
-            ))}
+            <div className="hero-value"><HeroAmount value={t.net} /></div>
+            <div className="hero-chips">
+              {month && (
+                <span className="chip">
+                  <Delta now={t.net} before={t.net - month.delta} good="up" suffix={`dal ${shortDate(month.from)}`} />
+                </span>
+              )}
+              {t.debts > 0 && (
+                <span className="chip">
+                  Senza debiti <span className="hero-alt-value">{fmt(t.net + t.debts, "EUR")}</span>
+                </span>
+              )}
+              {t.pension > 0 && (
+                <span className="chip">
+                  Con il fondo pensione <span className="hero-alt-value">{fmt(t.net + t.pension, "EUR")}</span>
+                </span>
+              )}
+              {o.otherCurrencies.map(([cur, amt]) => (
+                <span key={cur} className="chip">
+                  Fuori dal totale <span className="hero-alt-value">{fmt(amt, cur)}</span>
+                </span>
+              ))}
+            </div>
+          </section>
+
+          {/* Il conto del patrimonio netto, come in un libretto: quello che hai, meno quello che devi */}
+          <section className="card ledger" aria-label="Come si arriva al patrimonio netto">
             <AllocationBar
               parts={[
                 { key: "cash", label: "Liquidità", value: t.cash, slot: 1 },
@@ -199,29 +217,43 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               ]}
             />
             {(cards.length > 0 || debts.length > 0) && (
-              <div className="liabilities" aria-label="Già sottratti dal patrimonio netto">
+              <div className="alloc-legend ledger-minus" aria-label="Già sottratti dal patrimonio netto">
                 {cards.length > 0 && (
-                  <Link href="/carte" className="liability">
-                    <span className="liability-label">Carte da addebitare</span>
-                    <span className={`liability-value${t.cards > 0 ? " neg" : ""}`}>{fmt(t.cards > 0 ? -t.cards : 0, "EUR")}</span>
+                  <Link href="/carte" className="alloc-item ledger-link">
+                    <span className="ledger-sign" aria-hidden>−</span>
+                    <span className="alloc-label">Carte da addebitare</span>
+                    <span className="alloc-pct" />
+                    <span className={`alloc-value${t.cards > 0 ? " neg" : ""}`}>{fmt(t.cards > 0 ? -t.cards : 0, "EUR")}</span>
                   </Link>
                 )}
                 {debts.length > 0 && (
-                  <Link href="/debiti" className="liability">
-                    <span className="liability-label">Debiti</span>
-                    <span className={`liability-value${t.debts > 0 ? " neg" : ""}`}>{fmt(-t.debts, "EUR")}</span>
+                  <Link href="/debiti" className="alloc-item ledger-link">
+                    <span className="ledger-sign" aria-hidden>−</span>
+                    <span className="alloc-label">Debiti</span>
+                    <span className="alloc-pct" />
+                    <span className={`alloc-value${t.debts > 0 ? " neg" : ""}`}>{fmt(-t.debts, "EUR")}</span>
                   </Link>
                 )}
               </div>
             )}
-            <div className="hero-sub">
-              {(t.cards > 0 || t.debts > 0) && <>Il patrimonio netto è già al netto di {t.cards > 0 && t.debts > 0 ? "carte e debiti" : t.cards > 0 ? "carte" : "debiti"}. </>}
-              {o.accountsCount} {o.accountsCount === 1 ? "conto" : "conti"}, letti {when(o.oldestFetch)}.
+            <div className="alloc-item ledger-total">
+              <span className="ledger-sign" aria-hidden>=</span>
+              <span className="alloc-label">Patrimonio netto</span>
+              <span className="alloc-pct" />
+              <span className={`alloc-value${t.net < 0 ? " neg" : ""}`}>{fmt(t.net, "EUR")}</span>
             </div>
           </section>
 
-          {alerts.length > 0 && (
+          {(alerts.length > 0 || reportReady) && (
             <ul className="alerts" aria-label="Da sistemare">
+              {reportReady && (
+                <li className="alert report">
+                  <Link href={`/report?mese=${lastMonth}`}>
+                    Il report di{" "}
+                    <strong>{new Date(`${lastMonth}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", timeZone: "UTC" })}</strong> è pronto
+                  </Link>
+                </li>
+              )}
               {alerts.map((a) => (
                 <li key={a.key} className={`alert ${a.level}`}>
                   <Link href={a.href}>{a.text}</Link>
@@ -230,340 +262,391 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             </ul>
           )}
 
-          {reportReady && (
-            <Link href={`/report?mese=${lastMonth}`} className="report-ready">
-              <span>
-                Il report di{" "}
-                <strong>{new Date(`${lastMonth}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", timeZone: "UTC" })}</strong> è pronto
-              </span>
-              <span aria-hidden>→</span>
-            </Link>
+          {/* Andamento: patrimonio netto e soldi sui conti, uno alla volta (schede senza JavaScript) */}
+          <section className="card chart-card tabs" aria-label="Andamento">
+            <input type="radio" name="trend-tab" id="tab-net" className="tab-input sr-only" defaultChecked />
+            <input type="radio" name="trend-tab" id="tab-cash" className="tab-input sr-only" />
+            <div className="tab-head">
+              <div className="chart-title">Andamento</div>
+              <div className="tab-bar">
+                <label htmlFor="tab-net">Patrimonio netto</label>
+                <label htmlFor="tab-cash">Sui conti</label>
+              </div>
+            </div>
+            <div className="tab-panel panel-net">
+              {trend.length >= 2 ? (
+                <>
+                  <p className="chart-note">
+                    Patrimonio netto dal {shortDate(trend[0].date)}. Altri grafici in <Link href="/grafici">Grafici</Link>.
+                  </p>
+                  <TrendChart points={trend} label="Patrimonio netto" />
+                </>
+              ) : (
+                <p className="chart-note" style={{ marginBottom: 0 }}>
+                  Ogni giorno viene salvato il totale: da domani qui compare la linea dell’andamento.
+                </p>
+              )}
+            </div>
+            <div className="tab-panel panel-cash">
+              {accountsTrend.length >= 2 ? (
+                <>
+                  <p className="chart-note">
+                    <strong>{fmt(t.cash, "EUR")}</strong>: somma dei saldi di tutti i conti, senza investimenti, buoni, carte e debiti, dal{" "}
+                    {shortDate(accountsTrend[0].date)}.
+                  </p>
+                  <TrendChart points={accountsTrend} label="Sui conti" />
+                </>
+              ) : (
+                <p className="chart-note">
+                  <strong>{fmt(t.cash, "EUR")}</strong>: somma dei saldi di tutti i conti. Ogni giorno viene salvata: da domani qui compare la linea dell’andamento.
+                </p>
+              )}
+              {accountRows.length > 1 && (
+                <div className="split-sub">
+                  <HoldingBars caption="Conto per conto" rows={accountRows} slot={1} />
+                </div>
+              )}
+            </div>
+          </section>
+
+          {(autonomy || inflation) && (
+            <div className="card groups">
+              {autonomy && (
+                <Group
+                  title="Mesi di autonomia"
+                  meta="Quanto dura la liquidità senza entrate"
+                  sum={
+                    <span className="fold-sum">
+                      <span className="amount">{months1(autonomy.months)}</span> mesi
+                      <span className={`runway-state ${runwayState(autonomy.months).replace(" ", "-")}`}>{runwayState(autonomy.months)}</span>
+                    </span>
+                  }
+                >
+                  <RunwayCard bare r={autonomy} link={<> Dettagli in <Link href="/budget">Budget</Link>.</>} />
+                </Group>
+              )}
+              {inflation && (() => {
+                const last = inflation.series.at(-1)!;
+                const impact = wealthImpact(inflation, t, o.days);
+                const { state, tone } = inflationState(last.rate);
+                return (
+                  <Group
+                    title="Inflazione in Italia"
+                    meta={
+                      impact && last.rate > 0 && impact.net.amount > 0
+                        ? <>In un anno costa al patrimonio <span className="infl-amt">{fmt(-Math.round(impact.net.loss), "EUR")}</span></>
+                        : "Prezzi rispetto a un anno prima"
+                    }
+                    sum={
+                      <span className="fold-sum">
+                        {rate1(last.rate)}
+                        <span className={`runway-state ${tone}`}>{state}</span>
+                      </span>
+                    }
+                  >
+                    <InflationCard bare inf={inflation} impact={impact} />
+                  </Group>
+                );
+              })()}
+            </div>
           )}
 
-          {autonomy && <RunwayCard r={autonomy} link={<> Dettagli in <Link href="/budget">Budget</Link>.</>} />}
-
-          {inflation && <InflationCard inf={inflation} impact={wealthImpact(inflation, t, o.days)} />}
-
-          <section className="card chart-card">
-            <div className="chart-title">Sui conti: {fmt(t.cash, "EUR")}</div>
-            {accountsTrend.length >= 2 ? (
-              <>
-                <p className="chart-note">Somma dei saldi di tutti i conti, senza investimenti, buoni, carte e debiti, dal {shortDate(accountsTrend[0].date)}.</p>
-                <TrendChart points={accountsTrend} label="Sui conti" />
-              </>
-            ) : (
-              <p className="chart-note">Somma dei saldi di tutti i conti. Ogni giorno viene salvata: da domani qui compare la linea dell’andamento.</p>
-            )}
-            {accountRows.length > 1 && (
-              <div className="split-sub">
-                <HoldingBars caption="Conto per conto" rows={accountRows} slot={1} />
-              </div>
-            )}
-          </section>
-
-          <section className="card chart-card">
-            <div className="chart-title">Andamento</div>
-            {trend.length >= 2 ? (
-              <>
-                <p className="chart-note">
-                  Patrimonio netto dal {shortDate(trend[0].date)}. Altri grafici in <Link href="/grafici">Grafici</Link>.
-                </p>
-                <TrendChart points={trend} label="Patrimonio netto" />
-              </>
-            ) : (
-              <p className="chart-note" style={{ marginBottom: 0 }}>
-                Ogni giorno viene salvato il totale: da domani qui compare la linea dell’andamento.
-              </p>
-            )}
-          </section>
-
-          <h2 className="section-head">Dettaglio</h2>
+          <h2 className="section-head">Dove sono i soldi</h2>
           <p className="chart-note">
-            Dove sono i tuoi {fmt(owned, "EUR")}: liquidità {share(Math.max(0, t.cash) / (owned || 1))}, investimenti{" "}
+            I tuoi {fmt(owned, "EUR")}: liquidità {share(Math.max(0, t.cash) / (owned || 1))}, investimenti{" "}
             {share(t.invested / (owned || 1))}. La percentuale di ogni riga è la sua parte del totale; tocca una riga per i singoli conti.
           </p>
 
-          {sortedBanks.map((b) => {
-            const sums = new Map<string, number>();
-            for (const a of b.accounts) if (a.amount !== null) sums.set(a.currency, (sums.get(a.currency) ?? 0) + a.amount);
-            const eurSum = sums.get("EUR") ?? 0;
-            const read = b.accounts.length === 0
-              ? "nessun conto letto: premi Aggiorna o ricollega la banca"
-              : [
-                  `${b.accounts.length} ${b.accounts.length === 1 ? "conto" : "conti"}`,
-                  ...(eurSum > 0 && owned > 0 ? [`${share(eurSum / owned)} del totale`] : []),
-                  `letto ${when(b.fetchedAt)}`,
-                ].join(" · ");
-            return (
-              <Group
-                key={b.sessionId}
-                title={
-                  <>
-                    {b.bank}
-                    {b.expired ? <span className="badge">consenso scaduto</span> : b.daysLeft <= 14 ? <span className="badge">scade tra {b.daysLeft} gg</span> : null}
-                  </>
-                }
-                meta={read}
-                sum={sums.size ? [...sums.entries()].map(([c, v]) => <div key={c}>{fmt(v, c)}</div>) : <span className="muted-sum">—</span>}
-                foot={
-                  <>
-                    <Link className="btn btn-ghost" href={`/banca/${b.sessionId}`}>Correggi un saldo</Link>
-                    <form method="post" action="/api/eb/disconnect">
-                      <input type="hidden" name="sessionId" value={b.sessionId} />
-                      <button className="btn btn-ghost danger" type="submit">Scollega {b.bank}</button>
-                    </form>
-                  </>
-                }
-              >
-                {b.accounts.map((a) => (
-                  <div key={a.uid} className="account">
-                    <div>
-                      <div className="account-label">{a.label}</div>
-                      {(a.iban || a.manualAt || a.staleAt) && (
-                        <div className="account-iban">
-                          {maskIban(a.iban)}
-                          {a.manualAt && <>{a.iban ? ", " : ""}saldo manuale del {when(a.manualAt)}</>}
-                          {!a.manualAt && a.staleAt && <>{a.iban ? ", " : ""}banca non raggiungibile, saldo del {when(a.staleAt)}</>}
-                        </div>
+          <div className="card groups">
+
+            {sortedBanks.map((b) => {
+              const sums = new Map<string, number>();
+              for (const a of b.accounts) if (a.amount !== null) sums.set(a.currency, (sums.get(a.currency) ?? 0) + a.amount);
+              const eurSum = sums.get("EUR") ?? 0;
+              const read = b.accounts.length === 0
+                ? "nessun conto letto: premi Aggiorna o ricollega la banca"
+                : [
+                    `${b.accounts.length} ${b.accounts.length === 1 ? "conto" : "conti"}`,
+                    ...(eurSum > 0 && owned > 0 ? [`${share(eurSum / owned)} del totale`] : []),
+                    `letto ${when(b.fetchedAt)}`,
+                  ].join(" · ");
+              return (
+                <Group
+                  swatch="s1"
+                  key={b.sessionId}
+                  title={
+                    <>
+                      {b.bank}
+                      {b.expired ? <span className="badge">consenso scaduto</span> : b.daysLeft <= 14 ? <span className="badge">scade tra {b.daysLeft} gg</span> : null}
+                    </>
+                  }
+                  meta={read}
+                  sum={sums.size ? [...sums.entries()].map(([c, v]) => <div key={c}>{fmt(v, c)}</div>) : <span className="muted-sum">—</span>}
+                  foot={
+                    <>
+                      <Link className="btn btn-ghost" href={`/banca/${b.sessionId}`}>Correggi un saldo</Link>
+                      <form method="post" action="/api/eb/disconnect">
+                        <input type="hidden" name="sessionId" value={b.sessionId} />
+                        <button className="btn btn-ghost danger" type="submit">Scollega {b.bank}</button>
+                      </form>
+                    </>
+                  }
+                >
+                  {b.accounts.map((a) => (
+                    <div key={a.uid} className="account">
+                      <div>
+                        <div className="account-label">{a.label}</div>
+                        {(a.iban || a.manualAt || a.staleAt) && (
+                          <div className="account-iban">
+                            {maskIban(a.iban)}
+                            {a.manualAt && <>{a.iban ? ", " : ""}saldo manuale del {when(a.manualAt)}</>}
+                            {!a.manualAt && a.staleAt && <>{a.iban ? ", " : ""}banca non raggiungibile, saldo del {when(a.staleAt)}</>}
+                          </div>
+                        )}
+                      </div>
+                      {a.amount !== null ? (
+                        <div className={`amount${a.amount < 0 ? " neg" : ""}`}>{fmt(a.amount, a.currency)}</div>
+                      ) : (
+                        <div className="err">{a.error}</div>
                       )}
                     </div>
-                    {a.amount !== null ? (
-                      <div className={`amount${a.amount < 0 ? " neg" : ""}`}>{fmt(a.amount, a.currency)}</div>
-                    ) : (
-                      <div className="err">{a.error}</div>
-                    )}
+                  ))}
+                </Group>
+              );
+            })}
+
+            {manualAccounts.length > 0 && (
+              <Group
+                swatch="s1"
+                title="Conti manuali"
+                meta={(() => {
+                  const sum = manualAccounts.filter((a) => a.currency === "EUR").reduce((s, a) => s + a.amount, 0);
+                  return [
+                    `${manualAccounts.length} ${manualAccounts.length === 1 ? "conto" : "conti"} che aggiorni tu`,
+                    sum > 0 && owned > 0 ? `${share(sum / owned)} del totale` : sum === 0 ? (manualAccounts.length === 1 ? "a zero" : "tutti a zero") : null,
+                  ].filter(Boolean).join(" · ");
+                })()}
+                sum={fmt(manualAccounts.filter((a) => a.currency === "EUR").reduce((s, a) => s + a.amount, 0), "EUR")}
+                foot={<Link className="btn btn-ghost" href="/conti">Gestisci conti</Link>}
+              >
+                {manualAccounts.map((a) => (
+                  <div key={a.id} className="account">
+                    <div>
+                      <div className="account-label">{a.name}</div>
+                      <div className="account-iban">Aggiornato {when(a.updatedAt)}</div>
+                    </div>
+                    <div>
+                      <div className={`amount${a.amount < 0 ? " neg" : ""}`} style={{ textAlign: "right" }}>{fmt(a.amount, a.currency)}</div>
+                      <QuickEdit kind="manual" id={a.id} value={a.amount} />
+                    </div>
                   </div>
                 ))}
               </Group>
-            );
-          })}
+            )}
 
-          {manualAccounts.length > 0 && (
-            <Group
-              title="Conti manuali"
-              meta={(() => {
-                const sum = manualAccounts.filter((a) => a.currency === "EUR").reduce((s, a) => s + a.amount, 0);
-                return [
-                  `${manualAccounts.length} ${manualAccounts.length === 1 ? "conto" : "conti"} che aggiorni tu`,
-                  sum > 0 && owned > 0 ? `${share(sum / owned)} del totale` : sum === 0 ? (manualAccounts.length === 1 ? "a zero" : "tutti a zero") : null,
-                ].filter(Boolean).join(" · ");
-              })()}
-              sum={fmt(manualAccounts.filter((a) => a.currency === "EUR").reduce((s, a) => s + a.amount, 0), "EUR")}
-              foot={<Link className="btn btn-ghost" href="/conti">Gestisci conti</Link>}
-            >
-              {manualAccounts.map((a) => (
-                <div key={a.id} className="account">
-                  <div>
-                    <div className="account-label">{a.name}</div>
-                    <div className="account-iban">Aggiornato {when(a.updatedAt)}</div>
-                  </div>
-                  <div>
-                    <div className={`amount${a.amount < 0 ? " neg" : ""}`} style={{ textAlign: "right" }}>{fmt(a.amount, a.currency)}</div>
-                    <QuickEdit kind="manual" id={a.id} value={a.amount} />
-                  </div>
-                </div>
-              ))}
-            </Group>
-          )}
-
-          {(holdings.length > 0 || portfolioError) && (
-            <Group
-              title="Portafoglio"
-              meta={[
-                `${holdings.length} ${holdings.length === 1 ? "posizione" : "posizioni"}`,
-                ...(owned > 0 && t.holdings > 0 ? [`${share(t.holdings / owned)} del totale`] : []),
-                classes.length > 1 && t.holdings > 0
-                  ? classes.map((c) => `${c.label} ${pct(c.value / t.holdings)}`).join(", ")
-                  : "a prezzi di mercato",
-              ].join(" · ")}
-              sum={
-                <>
-                  {fmt(t.holdings, "EUR")}
-                  {t.holdingsGain !== null && (
-                    <div className="gain gain-pct">
-                      <Gain gain={t.holdingsGain} cost={t.holdingsCost} />
-                    </div>
-                  )}
-                </>
-              }
-              foot={<Link className="btn btn-ghost" href="/portfolio">Apri portafoglio</Link>}
-            >
-              {portfolioError && <div className="err" style={{ textAlign: "left" }}>{portfolioError}</div>}
-              {t.holdingsGain !== null && t.holdingsCost ? (
-                <p className="group-note">
-                  Guadagno o perdita da quando hai comprato: {fmt(t.holdingsCost, "EUR")} pagati, oggi{" "}
-                  {fmt(t.holdingsCost + t.holdingsGain, "EUR")}.
-                  {withCost.length < holdings.length && <> Esclude {holdings.length - withCost.length === 1 ? "1 posizione" : `${holdings.length - withCost.length} posizioni`} senza prezzo di carico.</>}
-                </p>
-              ) : null}
-              {holdings.map((h) => (
-                <div key={`${h.broker}|${h.id}`} className="account">
-                  <div>
-                    <div className="account-label">{h.name}</div>
-                    <div className="account-iban">
-                      {qty(h.qty)} quote
-                      {h.price !== null && <> a {fmt(h.price, "EUR")}{h.priceSource === "manuale" ? " (manuale)" : ""}</>}
-                      {multiBroker && <>, {h.broker}</>}
-                    </div>
-                    {h.value !== null && (
-                      <div className="account-iban">
-                        {t.holdings > 0 && <>{share(h.value / t.holdings)} del portafoglio</>}
-                        {h.gain !== null && h.cost ? <> · <Gain gain={h.gain} cost={h.cost} /></> : <> · senza prezzo di carico</>}
-                      </div>
-                    )}
-                  </div>
-                  {h.value !== null ? <div className="amount">{tiny(h.value) ? "< 0,01 €" : fmt(h.value, "EUR")}</div> : <div className="err">{h.error}</div>}
-                </div>
-              ))}
-            </Group>
-          )}
-
-          {bonds.length > 0 && (
-            <Group
-              title="Buoni fruttiferi postali"
-              meta={[
-                `${bonds.length} ${bonds.length === 1 ? "buono" : "buoni"}`,
-                ...(owned > 0 ? [`${share(t.bonds / owned)} del totale`] : []),
-                "quanto incasseresti oggi, al netto",
-              ].join(" · ")}
-              sum={
-                <>
-                  {fmt(t.bonds, "EUR")}
-                  {bondsCapital > 0 && (
-                    <div className="gain gain-pct">
-                      <Gain gain={bondsGain} cost={bondsCapital} />
-                    </div>
-                  )}
-                </>
-              }
-              foot={<Link className="btn btn-ghost" href="/buoni">Gestisci buoni</Link>}
-            >
-              {bonds.map((b) => (
-                <div key={b.id} className="account">
-                  <div>
-                    <div className="account-label">
-                      {b.name}
-                      {b.matured && <span className="badge">scaduto</span>}
-                    </div>
-                    <div className="account-iban">
-                      {fmt(b.capital, "EUR")} sottoscritti il {longDate(b.subscribedAt)}
-                      {b.valueSource === "manuale" && <>, valore del {when(b.updatedAt)}</>}
-                    </div>
-                    {b.valueSource !== "nominale" && (
-                      <div className="account-iban">
-                        Maturati <Gain gain={b.value - b.capital} cost={b.capital} /> in {years(b.yearsHeld)}
-                        {b.matured ? ", scaduto: non matura più" : b.maturityYears !== null ? `, matura fino a ${b.maturityYears} anni` : ""}
-                      </div>
-                    )}
-                    {b.valueSource !== "manuale" && (
-                      <div className="account-iban estimate">
-                        {b.valueSource === "stima" ? "Stima dal tasso, può essere molto diversa" : "Valore nominale, senza interessi"}: inserisci il valore di rimborso netto dall’app BancoPosta.
-                      </div>
-                    )}
-                  </div>
-                  <div>
-                    <div className="amount" style={{ textAlign: "right" }}>
-                      {b.valueSource === "stima" && "≈ "}{fmt(b.value, "EUR")}
-                    </div>
-                    <QuickEdit kind="bond" id={b.id} value={b.valueSource === "manuale" ? b.value : null}
-                      summary="Inserisci valore" placeholder="es. 2.064,00"
-                      extra={b.valueSource === "manuale" && b.grossRate !== null ? { action: "estimate", label: "Usa stima" } : undefined} />
-                  </div>
-                </div>
-              ))}
-            </Group>
-          )}
-
-          {(pensionFunds.length > 0 || pub) && (
-            <Group
-              title="Pensione"
-              meta={[
-                pensionFunds.length > 0 && `${pensionFunds.length} ${pensionFunds.length === 1 ? "fondo" : "fondi"}`,
-                pub && `INPS ${fmt(pub.monthly, "EUR")} ${pub.gross === false ? "netti" : "lordi"} al mese ${untilLabel(monthsUntil(pub.from, today))}`,
-                pensionFunds.length > 0 && "fuori dal patrimonio netto",
-              ].filter(Boolean).join(" · ")}
-              sum={
-                pensionFunds.length > 0 ? (
+            {(holdings.length > 0 || portfolioError) && (
+              <Group
+                swatch="s2"
+                title="Portafoglio"
+                meta={[
+                  `${holdings.length} ${holdings.length === 1 ? "posizione" : "posizioni"}`,
+                  ...(owned > 0 && t.holdings > 0 ? [`${share(t.holdings / owned)} del totale`] : []),
+                  classes.length > 1 && t.holdings > 0
+                    ? classes.map((c) => `${c.label} ${pct(c.value / t.holdings)}`).join(", ")
+                    : "a prezzi di mercato",
+                ].join(" · ")}
+                sum={
                   <>
-                    {fmt(t.pension, "EUR")}
-                    {t.pensionGain !== null && t.pensionContributed ? (
+                    {fmt(t.holdings, "EUR")}
+                    {t.holdingsGain !== null && (
                       <div className="gain gain-pct">
-                        <Gain gain={t.pensionGain} cost={t.pensionContributed} />
-                      </div>
-                    ) : null}
-                  </>
-                ) : (
-                  <span className="muted-sum">—</span>
-                )
-              }
-              foot={<Link className="btn btn-ghost" href="/pensione">Gestisci pensione</Link>}
-            >
-              {pensionFunds.length > 0 && (
-                <p className="group-note">
-                  Soldi bloccati fino alla pensione: non sono nel patrimonio netto. Con il fondo arriveresti a {fmt(t.net + t.pension, "EUR")}.
-                </p>
-              )}
-              {pensionFunds.map((f) => (
-                <div key={f.id} className="account">
-                  <div>
-                    <div className="account-label">{f.name}</div>
-                    <div className="account-iban">
-                      {f.paid !== null && f.paid > 0 ? <>Versati {fmt(f.paid, "EUR")}, <Gain gain={f.current - f.paid} cost={f.paid} /></> : <>Aggiornato {when(f.updatedAt)}</>}
-                      {f.monthly ? <> · {fmt(f.monthly, "EUR")} al mese</> : null}
-                    </div>
-                    {f.payments > 0 && (
-                      <div className="account-iban estimate">
-                        Stima con {f.payments === 1 ? "1 versamento mensile" : `${f.payments} versamenti mensili`} dopo l’ultimo aggiornamento: inserisci il valore dell’estratto conto.
+                        <Gain gain={t.holdingsGain} cost={t.holdingsCost} />
                       </div>
                     )}
-                  </div>
-                  <div>
-                    <div className="amount" style={{ textAlign: "right" }}>{f.payments > 0 && "≈ "}{fmt(f.current, "EUR")}</div>
-                    <QuickEdit kind="pension" id={f.id} value={f.current} summary="Aggiorna valore" placeholder="es. 12.480,35" />
-                  </div>
-                </div>
-              ))}
-              {pub && (
-                <div className="account">
-                  <div>
-                    <div className="account-label">Pensione pubblica stimata</div>
-                    <div className="account-iban">
-                      Da {new Date(`${pub.from}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" })},{" "}
-                      {untilLabel(monthsUntil(pub.from, today))}
+                  </>
+                }
+                foot={<Link className="btn btn-ghost" href="/portfolio">Apri portafoglio</Link>}
+              >
+                {portfolioError && <div className="err" style={{ textAlign: "left" }}>{portfolioError}</div>}
+                {t.holdingsGain !== null && t.holdingsCost ? (
+                  <p className="group-note">
+                    Guadagno o perdita da quando hai comprato: {fmt(t.holdingsCost, "EUR")} pagati, oggi{" "}
+                    {fmt(t.holdingsCost + t.holdingsGain, "EUR")}.
+                    {withCost.length < holdings.length && <> Esclude {holdings.length - withCost.length === 1 ? "1 posizione" : `${holdings.length - withCost.length} posizioni`} senza prezzo di carico.</>}
+                  </p>
+                ) : null}
+                {holdings.map((h) => (
+                  <div key={`${h.broker}|${h.id}`} className="account">
+                    <div>
+                      <div className="account-label">{h.name}</div>
+                      <div className="account-iban">
+                        {qty(h.qty)} quote
+                        {h.price !== null && <> a {fmt(h.price, "EUR")}{h.priceSource === "manuale" ? " (manuale)" : ""}</>}
+                        {multiBroker && <>, {h.broker}</>}
+                      </div>
+                      {h.value !== null && (
+                        <div className="account-iban">
+                          {t.holdings > 0 && <>{share(h.value / t.holdings)} del portafoglio</>}
+                          {h.gain !== null && h.cost ? <> · <Gain gain={h.gain} cost={h.cost} /></> : <> · senza prezzo di carico</>}
+                        </div>
+                      )}
                     </div>
+                    {h.value !== null ? <div className="amount">{tiny(h.value) ? "< 0,01 €" : fmt(h.value, "EUR")}</div> : <div className="err">{h.error}</div>}
                   </div>
-                  <div className="amount">{fmt(pub.monthly, "EUR")}<span className="muted-sum"> /mese {pub.gross === false ? "netti" : "lordi"}</span></div>
-                </div>
-              )}
-            </Group>
-          )}
+                ))}
+              </Group>
+            )}
 
-          {cards.length > 0 && (
-            <Group
-              title="Carte di credito"
-              meta={t.cards > 0 ? "Speso da addebitare, già tolto dal patrimonio" : "Nulla da addebitare"}
-              sum={t.cards > 0 ? fmt(-t.cards, "EUR") : fmt(0, "EUR")}
-              neg={t.cards > 0}
-              foot={<Link className="btn btn-ghost" href="/carte">Gestisci carte</Link>}
-            >
-              {cards.map((c) => (
-                <div key={c.id} className="account">
-                  <div>
-                    <div className="account-label">{c.name}</div>
-                    <div className="account-iban">
-                      {c.last4 && <>•••• {c.last4}</>}
-                      {c.nextCharge && <>{c.last4 ? ", " : ""}addebito il {shortDate(c.nextCharge)}</>}
+            {bonds.length > 0 && (
+              <Group
+                swatch="s3"
+                title="Buoni fruttiferi postali"
+                meta={[
+                  `${bonds.length} ${bonds.length === 1 ? "buono" : "buoni"}`,
+                  ...(owned > 0 ? [`${share(t.bonds / owned)} del totale`] : []),
+                  "quanto incasseresti oggi, al netto",
+                ].join(" · ")}
+                sum={
+                  <>
+                    {fmt(t.bonds, "EUR")}
+                    {bondsCapital > 0 && (
+                      <div className="gain gain-pct">
+                        <Gain gain={bondsGain} cost={bondsCapital} />
+                      </div>
+                    )}
+                  </>
+                }
+                foot={<Link className="btn btn-ghost" href="/buoni">Gestisci buoni</Link>}
+              >
+                {bonds.map((b) => (
+                  <div key={b.id} className="account">
+                    <div>
+                      <div className="account-label">
+                        {b.name}
+                        {b.matured && <span className="badge">scaduto</span>}
+                      </div>
+                      <div className="account-iban">
+                        {fmt(b.capital, "EUR")} sottoscritti il {longDate(b.subscribedAt)}
+                        {b.valueSource === "manuale" && <>, valore del {when(b.updatedAt)}</>}
+                      </div>
+                      {b.valueSource !== "nominale" && (
+                        <div className="account-iban">
+                          Maturati <Gain gain={b.value - b.capital} cost={b.capital} /> in {years(b.yearsHeld)}
+                          {b.matured ? ", scaduto: non matura più" : b.maturityYears !== null ? `, matura fino a ${b.maturityYears} anni` : ""}
+                        </div>
+                      )}
+                      {b.valueSource !== "manuale" && (
+                        <div className="account-iban estimate">
+                          {b.valueSource === "stima" ? "Stima dal tasso, può essere molto diversa" : "Valore nominale, senza interessi"}: inserisci il valore di rimborso netto dall’app BancoPosta.
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <div className="amount" style={{ textAlign: "right" }}>
+                        {b.valueSource === "stima" && "≈ "}{fmt(b.value, "EUR")}
+                      </div>
+                      <QuickEdit kind="bond" id={b.id} value={b.valueSource === "manuale" ? b.value : null}
+                        summary="Inserisci valore" placeholder="es. 2.064,00"
+                        extra={b.valueSource === "manuale" && b.grossRate !== null ? { action: "estimate", label: "Usa stima" } : undefined} />
                     </div>
                   </div>
-                  <div>
-                    <div className={`amount${c.balance > 0 ? " neg" : ""}`} style={{ textAlign: "right" }}>{fmt(c.balance > 0 ? -c.balance : 0, "EUR")}</div>
-                    <QuickEdit kind="card" id={c.id} value={c.balance} placeholder="speso, es. 432,10"
-                      extra={c.balance > 0 ? { action: "zero", label: "Azzera" } : undefined} />
+                ))}
+              </Group>
+            )}
+
+            {(pensionFunds.length > 0 || pub) && (
+              <Group
+                swatch="s5"
+                title="Pensione"
+                meta={[
+                  pensionFunds.length > 0 && `${pensionFunds.length} ${pensionFunds.length === 1 ? "fondo" : "fondi"}`,
+                  pub && `INPS ${fmt(pub.monthly, "EUR")} ${pub.gross === false ? "netti" : "lordi"} al mese ${untilLabel(monthsUntil(pub.from, today))}`,
+                  pensionFunds.length > 0 && "fuori dal patrimonio netto",
+                ].filter(Boolean).join(" · ")}
+                sum={
+                  pensionFunds.length > 0 ? (
+                    <>
+                      {fmt(t.pension, "EUR")}
+                      {t.pensionGain !== null && t.pensionContributed ? (
+                        <div className="gain gain-pct">
+                          <Gain gain={t.pensionGain} cost={t.pensionContributed} />
+                        </div>
+                      ) : null}
+                    </>
+                  ) : (
+                    <span className="muted-sum">—</span>
+                  )
+                }
+                foot={<Link className="btn btn-ghost" href="/pensione">Gestisci pensione</Link>}
+              >
+                {pensionFunds.length > 0 && (
+                  <p className="group-note">
+                    Soldi bloccati fino alla pensione: non sono nel patrimonio netto. Con il fondo arriveresti a {fmt(t.net + t.pension, "EUR")}.
+                  </p>
+                )}
+                {pensionFunds.map((f) => (
+                  <div key={f.id} className="account">
+                    <div>
+                      <div className="account-label">{f.name}</div>
+                      <div className="account-iban">
+                        {f.paid !== null && f.paid > 0 ? <>Versati {fmt(f.paid, "EUR")}, <Gain gain={f.current - f.paid} cost={f.paid} /></> : <>Aggiornato {when(f.updatedAt)}</>}
+                        {f.monthly ? <> · {fmt(f.monthly, "EUR")} al mese</> : null}
+                      </div>
+                      {f.payments > 0 && (
+                        <div className="account-iban estimate">
+                          Stima con {f.payments === 1 ? "1 versamento mensile" : `${f.payments} versamenti mensili`} dopo l’ultimo aggiornamento: inserisci il valore dell’estratto conto.
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <div className="amount" style={{ textAlign: "right" }}>{f.payments > 0 && "≈ "}{fmt(f.current, "EUR")}</div>
+                      <QuickEdit kind="pension" id={f.id} value={f.current} summary="Aggiorna valore" placeholder="es. 12.480,35" />
+                    </div>
                   </div>
-                </div>
-              ))}
-            </Group>
-          )}
+                ))}
+                {pub && (
+                  <div className="account">
+                    <div>
+                      <div className="account-label">Pensione pubblica stimata</div>
+                      <div className="account-iban">
+                        Da {new Date(`${pub.from}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" })},{" "}
+                        {untilLabel(monthsUntil(pub.from, today))}
+                      </div>
+                    </div>
+                    <div className="amount">{fmt(pub.monthly, "EUR")}<span className="muted-sum"> /mese {pub.gross === false ? "netti" : "lordi"}</span></div>
+                  </div>
+                )}
+              </Group>
+            )}
+
+            {cards.length > 0 && (
+              <Group
+                swatch="neg"
+                title="Carte di credito"
+                meta={t.cards > 0 ? "Speso da addebitare, già tolto dal patrimonio" : "Nulla da addebitare"}
+                sum={t.cards > 0 ? fmt(-t.cards, "EUR") : fmt(0, "EUR")}
+                neg={t.cards > 0}
+                foot={<Link className="btn btn-ghost" href="/carte">Gestisci carte</Link>}
+              >
+                {cards.map((c) => (
+                  <div key={c.id} className="account">
+                    <div>
+                      <div className="account-label">{c.name}</div>
+                      <div className="account-iban">
+                        {c.last4 && <>•••• {c.last4}</>}
+                        {c.nextCharge && <>{c.last4 ? ", " : ""}addebito il {shortDate(c.nextCharge)}</>}
+                      </div>
+                    </div>
+                    <div>
+                      <div className={`amount${c.balance > 0 ? " neg" : ""}`} style={{ textAlign: "right" }}>{fmt(c.balance > 0 ? -c.balance : 0, "EUR")}</div>
+                      <QuickEdit kind="card" id={c.id} value={c.balance} placeholder="speso, es. 432,10"
+                        extra={c.balance > 0 ? { action: "zero", label: "Azzera" } : undefined} />
+                    </div>
+                  </div>
+                ))}
+              </Group>
+            )}
+          </div>
         </>
       )}
     </main>

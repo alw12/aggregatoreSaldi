@@ -7,13 +7,20 @@ const months1 = (n: number) => new Intl.NumberFormat("it-IT", { maximumFractionD
 const MIN = 3;
 const TARGET = 6;
 
-/** Mesi di autonomia: cifra grande, barra fino a 6 mesi con le tacche a 3 e 6, quanto manca. */
-export function RunwayCard({ r, link }: { r: Runway; link?: ReactNode }) {
-  const state = r.months >= TARGET ? "ottimo" : r.months >= MIN ? "buono" : r.months >= 1 ? "da costruire" : "basso";
+/** Giudizio sui mesi di autonomia: sotto 1, sotto 3, sotto 6 o oltre. */
+export const runwayState = (months: number) => (months >= TARGET ? "ottimo" : months >= MIN ? "buono" : months >= 1 ? "da costruire" : "basso");
+
+/**
+ * Mesi di autonomia: cifra grande, barra fino a 6 mesi con le tacche a 3 e 6, quanto manca.
+ * `bare`: senza riquadro e titolo, dentro una riga apribile della Panoramica.
+ */
+export function RunwayCard({ r, link, bare = false }: { r: Runway; link?: ReactNode; bare?: boolean }) {
+  const state = runwayState(r.months);
   const to = (m: number) => Math.max(0, m * r.monthly - r.available);
+  const Tag = bare ? "div" : "section";
   return (
-    <section className="card chart-card runway">
-      <div className="chart-title">Mesi di autonomia</div>
+    <Tag className={bare ? "fold-body runway" : "card chart-card runway"}>
+      {!bare && <div className="chart-title">Mesi di autonomia</div>}
       <div className="runway-figure">
         <span className="runway-value amount">{months1(r.months)}</span>
         <span className="runway-unit">{r.months >= 0.95 && r.months < 1.05 ? "mese" : "mesi"}</span>
@@ -39,6 +46,6 @@ export function RunwayCard({ r, link }: { r: Runway; link?: ReactNode }) {
             : <>Oltre i 6 mesi consigliati: il di più può lavorare negli investimenti.</>}
         {link}
       </p>
-    </section>
+    </Tag>
   );
 }

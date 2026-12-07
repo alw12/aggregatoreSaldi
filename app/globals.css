@@ -131,7 +131,6 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   line-height: 1; margin: 6px 0 14px;
 }
 .hero-value .cents { color: var(--faint); }
-.hero-other { font-size: 20px; font-weight: 400; color: var(--muted); margin: -6px 0 12px; }
 .hero-sub { color: var(--muted); font-size: 13px; margin-top: 12px; }
 .hero-sub .warn { color: var(--negative); }
 
@@ -389,16 +388,6 @@ a.tile-link:hover { text-decoration: none; border-color: var(--faint); }
 .account-iban.estimate { color: var(--warn-text); }
 .shared-note { color: var(--accent); }
 
-.liabilities { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 16px; }
-.liability {
-  display: grid; gap: 2px; padding: 10px 14px; border-radius: var(--radius);
-  background: var(--surface); border: 1px solid var(--border); color: var(--text);
-}
-.liability:hover { text-decoration: none; border-color: var(--faint); }
-.liability-label { color: var(--muted); font-size: 13px; }
-.liability-value { font-size: 18px; font-weight: 500; }
-.liability-value.neg { color: var(--negative); }
-
 .hero-alt { display: flex; align-items: baseline; gap: 10px; margin: -4px 0 16px; }
 .hero-alt-label { color: var(--muted); font-size: 14px; }
 .hero-alt-value { font-size: 24px; font-weight: 400; letter-spacing: -0.02em; }
@@ -439,7 +428,7 @@ a.tile-link:hover { text-decoration: none; border-color: var(--faint); }
 
 /* ── Nascondi importi ────────────────────────────────── */
 
-[data-private] :is(.hero-value, .hero-alt-value, .hero-other, .amount, .bank-sum, .gain, .liability-value,
+[data-private] :is(.hero-value, .hero-alt-value, .amount, .bank-sum, .gain,
   .alloc-value, .tile-value, .tile-sub, .hbar-value, .money, .tooltip-value, .split-amt, .trend .tick, .meter-text,
   .chart-note strong, .step-body strong, .tx-amount, .flow-value, .loan-figure) {
   filter: blur(7px); user-select: none;
@@ -728,12 +717,6 @@ div.pie-item { padding: 6px 4px; }
 .rep-prev { display: block; height: 2px; border-radius: 1px; background: var(--faint); }
 .rep-figs { display: grid; justify-items: end; text-align: right; }
 @media (max-width: 479px) { .rep-row { grid-template-columns: 12px minmax(0, 1fr) 8em; } .rep-bars { display: none; } }
-.report-ready {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: -12px 0 14px; padding: 12px 16px;
-  border-radius: var(--radius); background: var(--accent-soft); color: var(--accent); font-size: 14px;
-}
-.report-ready:hover { text-decoration: none; filter: brightness(1.03); }
-
 /* ── Confronto con il periodo prima ──────────────────── */
 
 .pie-sub-line { display: block; margin-top: 1px; }
@@ -804,3 +787,69 @@ div.pie-item { padding: 6px 4px; }
 .spark { display: block; width: 72px; height: 22px; }
 .spark path { fill: none; stroke: var(--s1); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 @media (max-width: 380px) { .spark { display: none; } .live-account { grid-template-columns: minmax(0, 1fr) auto; } }
+
+/* ── Panoramica ──────────────────────────────────────── */
+
+/* Totale: etichetta e ora della lettura sulla stessa riga, sotto la cifra le varianti in pastiglie */
+.hero-top { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
+.hero-stamp { color: var(--faint); font-size: 13px; }
+.hero:has(.hero-chips) { margin-bottom: 22px; }
+.hero-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.hero-chips:empty { display: none; }
+.chip {
+  display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 12px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--border); color: var(--muted); font-size: 13px;
+}
+.chip .hero-alt-value { font-size: 14px; font-weight: 550; letter-spacing: 0; color: var(--text); }
+.chip .delta { font-size: 13px; }
+
+/* Il conto del patrimonio: voci, meno carte e debiti, uguale il netto */
+.ledger { margin-bottom: 14px; }
+.ledger .alloc-legend { gap: 0; margin-top: 12px; }
+.ledger .alloc-item { padding: 9px 0; border-top: 1px solid var(--border); }
+.ledger figcaption .alloc-item:first-child { border-top: 0; }
+.ledger .ledger-minus { margin-top: 0; }
+.ledger-link { color: var(--text); }
+.ledger-link:hover { text-decoration: none; }
+.ledger-link:hover .alloc-label { color: var(--accent); }
+.ledger-link .alloc-label::after { content: " ›"; color: var(--faint); }
+.ledger-sign { width: 12px; text-align: center; color: var(--muted); font-weight: 600; line-height: 1; }
+.alloc-value.neg { color: var(--negative); }
+.ledger .ledger-total { border-top: 1.5px solid var(--text); margin-top: 2px; padding-bottom: 0; }
+.ledger-total .alloc-label { font-weight: 650; }
+.ledger-total .alloc-value { font-size: 16px; font-weight: 650; }
+
+/* Avvisi e report pronto: un solo blocco */
+.container > .alerts { margin: 0 0 14px; }
+.alert.report { background: var(--accent-soft); }
+.alert.report a { color: var(--accent); }
+
+/* Schede senza JavaScript: due radio nascosti scelgono il pannello */
+.tabs { position: relative; }
+.tab-head { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.tab-head .chart-title { margin: 0; }
+.tab-bar { display: flex; gap: 2px; padding: 3px; background: var(--sunken); border-radius: 999px; }
+.tab-bar label { padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.tab-bar label:hover { color: var(--text); }
+#tab-net:checked ~ .tab-head label[for="tab-net"],
+#tab-cash:checked ~ .tab-head label[for="tab-cash"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+.tab-input:focus-visible ~ .tab-head .tab-bar { outline: 2px solid var(--accent); outline-offset: 2px; }
+#tab-net:checked ~ .panel-cash,
+#tab-cash:checked ~ .panel-net { display: none; }
+
+/* Righe apribili raccolte in un solo riquadro */
+.groups { padding: 0; margin-bottom: 14px; overflow: hidden; }
+.groups > .group + .group { border-top: 1px solid var(--border); }
+.groups .group > summary { border-radius: 0; }
+.groups .group > summary:hover { background: color-mix(in srgb, var(--sunken) 55%, transparent); }
+.groups .group[open] > summary { padding-bottom: 12px; }
+.group > summary > .group-swatch { flex: none; align-self: flex-start; margin-top: 7px; }
+.group > summary > .group-swatch + div { flex: 1; min-width: 0; }
+.swatch.neg { background: var(--negative); }
+.group > .fold-body { margin: 0 20px 18px; }
+.fold-body .runway-figure { display: none; }
+.fold-body > .chart-note:first-child, .fold-body > .runway-track:first-child { margin-top: 0; }
+.fold-sum { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
+.fold-sum .runway-state { margin-left: 0; font-size: 12px; padding: 1px 8px; }
+@media (min-width: 640px) { .group > .fold-body { margin: 0 24px 20px; } }
+
