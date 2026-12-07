@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddFold } from "@/app/add-fold";
 import { Nav } from "@/app/nav";
 import { HoldingBars } from "@/app/charts";
 import { CATEGORIES, listPossessions, type Possession } from "@/lib/beni";
@@ -89,7 +90,7 @@ export default async function PossessionsPage({ searchParams }: PageProps<"/beni
               <div style={{ textAlign: "right" }}>
                 <div className="amount">{eur(p.value)}</div>
                 <div className="row-actions">
-                  <Link className="btn btn-ghost" href={`/beni?edit=${p.id}`}>Modifica</Link>
+                  <Link className="btn btn-ghost" href={`/beni?edit=${p.id}#modulo`}>Modifica</Link>
                   <form method="post" action="/api/beni" style={{ display: "inline" }}>
                     <input type="hidden" name="action" value="delete" />
                     <input type="hidden" name="id" value={p.id} />
@@ -108,38 +109,39 @@ export default async function PossessionsPage({ searchParams }: PageProps<"/beni
         </div>
       )}
 
-      <form key={editing?.id ?? "new"} className="card form-grid" method="post" action="/api/beni" style={{ marginTop: 14 }}>
-        <div className="form-title">{editing ? `Modifica ${editing.name}` : "Aggiungi un bene"}</div>
-        {editing && <input type="hidden" name="id" value={editing.id} />}
-        <label>
-          Nome
-          <input name="name" required maxLength={120} placeholder="es. iPhone 15 Pro" defaultValue={editing?.name} />
-        </label>
-        <label>
-          Categoria
-          <select name="category" defaultValue={editing?.category ?? "Elettronica"}>
-            {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </label>
-        <label>
-          Valore attuale stimato in €
-          <input name="value" required inputMode="decimal" placeholder="es. 650" defaultValue={it(editing?.value ?? null)} />
-        </label>
-        <label>
-          Prezzo d’acquisto in € (facoltativo)
-          <input name="purchasePrice" inputMode="decimal" placeholder="es. 1.239" defaultValue={it(editing?.purchasePrice ?? null)} />
-        </label>
-        <label>
-          Data d’acquisto (facoltativo)
-          <input name="purchaseDate" type="date" defaultValue={editing?.purchaseDate ?? undefined} />
-        </label>
-        <label>
-          Nota (facoltativo)
-          <input name="note" maxLength={300} placeholder="es. garanzia fino a marzo 2027" defaultValue={editing?.note ?? undefined} />
-        </label>
-        <button className="btn btn-primary" type="submit">Salva</button>
-        {editing && <Link className="btn btn-ghost" href="/beni">Annulla</Link>}
-      </form>
+      <AddFold title={editing ? `Modifica ${editing.name}` : "Aggiungi un bene"} open={!!editing || items.length === 0}>
+        <form key={editing?.id ?? "new"} className="form-grid" method="post" action="/api/beni">
+          {editing && <input type="hidden" name="id" value={editing.id} />}
+          <label>
+            Nome
+            <input name="name" required maxLength={120} placeholder="es. iPhone 15 Pro" defaultValue={editing?.name} />
+          </label>
+          <label>
+            Categoria
+            <select name="category" defaultValue={editing?.category ?? "Elettronica"}>
+              {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+          <label>
+            Valore attuale stimato in €
+            <input name="value" required inputMode="decimal" placeholder="es. 650" defaultValue={it(editing?.value ?? null)} />
+          </label>
+          <label>
+            Prezzo d’acquisto in € (facoltativo)
+            <input name="purchasePrice" inputMode="decimal" placeholder="es. 1.239" defaultValue={it(editing?.purchasePrice ?? null)} />
+          </label>
+          <label>
+            Data d’acquisto (facoltativo)
+            <input name="purchaseDate" type="date" defaultValue={editing?.purchaseDate ?? undefined} />
+          </label>
+          <label>
+            Nota (facoltativo)
+            <input name="note" maxLength={300} placeholder="es. garanzia fino a marzo 2027" defaultValue={editing?.note ?? undefined} />
+          </label>
+          <button className="btn btn-primary" type="submit">Salva</button>
+          {editing && <Link className="btn btn-ghost" href="/beni">Annulla</Link>}
+        </form>
+      </AddFold>
     </main>
   );
 }

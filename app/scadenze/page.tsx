@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddFold } from "@/app/add-fold";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { psuHeadersFrom } from "@/lib/data";
@@ -104,7 +105,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
                       <input type="hidden" name="id" value={i.id} />
                       <button className="btn btn-ghost" type="submit" name="action" value="done">{i.repeat === "none" ? "Fatto, togli" : "Fatto"}</button>
                     </form>
-                    <Link className="btn btn-ghost" href={`/scadenze?edit=${i.id}`}>Modifica</Link>
+                    <Link className="btn btn-ghost" href={`/scadenze?edit=${i.id}#modulo`}>Modifica</Link>
                   </div>
                 )}
               </div>
@@ -132,7 +133,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
                 <div style={{ textAlign: "right" }}>
                   <div className="amount">{d.amount !== null ? eur(d.amount) : "—"}</div>
                   <div className="row-actions">
-                    <Link className="btn btn-ghost" href={`/scadenze?edit=${d.id}`}>Modifica</Link>
+                    <Link className="btn btn-ghost" href={`/scadenze?edit=${d.id}#modulo`}>Modifica</Link>
                     <form method="post" action="/api/deadlines">
                       <input type="hidden" name="action" value="delete" />
                       <input type="hidden" name="id" value={d.id} />
@@ -146,40 +147,41 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
         </>
       )}
 
-      <form key={editing?.id ?? "new"} className="card form-grid" method="post" action="/api/deadlines" style={{ marginTop: 14 }}>
-        <div className="form-title">{editing ? `Modifica ${editing.name}` : "Aggiungi una scadenza"}</div>
-        {editing && <input type="hidden" name="id" value={editing.id} />}
-        <label>
-          Cosa
-          <input name="name" required maxLength={80} placeholder="es. Bollo auto, RC auto, revisione" defaultValue={editing?.name} />
-        </label>
-        <label>
-          Quando
-          <input name="date" type="date" required defaultValue={editing?.date ?? today} />
-        </label>
-        <label>
-          Importo in € (facoltativo)
-          <input name="amount" inputMode="decimal" placeholder="es. 210" defaultValue={it(editing?.amount ?? null)} />
-        </label>
-        <label>
-          Si ripete
-          <select name="repeat" defaultValue={editing?.repeat ?? "yearly"}>
-            <option value="yearly">Ogni anno</option>
-            <option value="monthly">Ogni mese</option>
-            <option value="none">Una volta</option>
-          </select>
-        </label>
-        <label>
-          Promemoria, giorni prima
-          <input name="remindDays" type="number" min={0} max={60} defaultValue={editing?.remindDays ?? 7} />
-        </label>
-        <label>
-          Nota (facoltativo)
-          <input name="note" maxLength={200} placeholder="es. targa, compagnia" defaultValue={editing?.note ?? undefined} />
-        </label>
-        <button className="btn btn-primary" type="submit">Salva</button>
-        {editing && <Link className="btn btn-ghost" href="/scadenze">Annulla</Link>}
-      </form>
+      <AddFold title={editing ? `Modifica ${editing.name}` : "Aggiungi una scadenza"} open={!!editing || manual.length === 0}>
+        <form key={editing?.id ?? "new"} className="form-grid" method="post" action="/api/deadlines">
+          {editing && <input type="hidden" name="id" value={editing.id} />}
+          <label>
+            Cosa
+            <input name="name" required maxLength={80} placeholder="es. Bollo auto, RC auto, revisione" defaultValue={editing?.name} />
+          </label>
+          <label>
+            Quando
+            <input name="date" type="date" required defaultValue={editing?.date ?? today} />
+          </label>
+          <label>
+            Importo in € (facoltativo)
+            <input name="amount" inputMode="decimal" placeholder="es. 210" defaultValue={it(editing?.amount ?? null)} />
+          </label>
+          <label>
+            Si ripete
+            <select name="repeat" defaultValue={editing?.repeat ?? "yearly"}>
+              <option value="yearly">Ogni anno</option>
+              <option value="monthly">Ogni mese</option>
+              <option value="none">Una volta</option>
+            </select>
+          </label>
+          <label>
+            Promemoria, giorni prima
+            <input name="remindDays" type="number" min={0} max={60} defaultValue={editing?.remindDays ?? 7} />
+          </label>
+          <label>
+            Nota (facoltativo)
+            <input name="note" maxLength={200} placeholder="es. targa, compagnia" defaultValue={editing?.note ?? undefined} />
+          </label>
+          <button className="btn btn-primary" type="submit">Salva</button>
+          {editing && <Link className="btn btn-ghost" href="/scadenze">Annulla</Link>}
+        </form>
+      </AddFold>
     </main>
   );
 }

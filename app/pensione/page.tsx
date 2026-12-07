@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddFold } from "@/app/add-fold";
 import { Nav } from "@/app/nav";
 import { Gain } from "@/app/detail-format";
 import { DEFAULT_RETIRE_AGE, getPensionSettings, getPublicPension, listPensionFunds, type PensionFund, type PensionSettings, type PublicPension } from "@/lib/pension";
@@ -106,7 +107,7 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
               <div style={{ textAlign: "right" }}>
                 <div className="amount">{f.payments > 0 && "≈ "}{eur(f.current)}</div>
                 <div className="row-actions">
-                  <Link className="btn btn-ghost" href={`/pensione?edit=${f.id}`}>Modifica</Link>
+                  <Link className="btn btn-ghost" href={`/pensione?edit=${f.id}#modulo`}>Modifica</Link>
                   <form method="post" action="/api/pension" style={{ display: "inline" }}>
                     <input type="hidden" name="action" value="delete" />
                     <input type="hidden" name="id" value={f.id} />
@@ -125,40 +126,41 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
         </div>
       )}
 
-      <form key={editing?.id ?? "new"} className="card form-grid" method="post" action="/api/pension" style={{ marginTop: 14 }}>
-        <div className="form-title">{editing ? `Modifica ${editing.name}` : "Aggiungi un fondo pensione"}</div>
-        {editing && <input type="hidden" name="id" value={editing.id} />}
-        <label>
-          Nome
-          <input name="name" required maxLength={120} placeholder="es. Cometa, comparto Crescita" defaultValue={editing?.name} />
-        </label>
-        <label>
-          Valore della posizione in €
-          <input name="value" required inputMode="decimal" placeholder="es. 12.480,35" defaultValue={it(editing ? round(editing.current) : null)} />
-        </label>
-        <label>
-          Totale versato in € (facoltativo)
-          <input name="contributed" inputMode="decimal" placeholder="tuoi, del datore e TFR" defaultValue={it(editing?.paid != null ? round(editing.paid) : null)} />
-        </label>
-        <label>
-          Versamento mensile in € (facoltativo)
-          <input name="monthly" inputMode="decimal" placeholder="tuo + datore + TFR, es. 260,69" defaultValue={it(editing?.monthly ?? null)} />
-        </label>
-        <label>
-          Data dell’ultimo versamento
-          <input name="asOf" type="date" max={today} defaultValue={editing?.lastPayment ?? today} />
-        </label>
-        <p className="chart-note" style={{ margin: 0 }}>
-          Valore e versato si riferiscono a questa data. Con il versamento mensile, ogni mese in questo giorno si sommano da soli
-          a valore e versato, finché non aggiorni il valore con l’estratto conto.
-        </p>
-        <label>
-          Nota (facoltativo)
-          <input name="note" maxLength={300} placeholder="es. comparto, contributo del datore" defaultValue={editing?.note ?? undefined} />
-        </label>
-        <button className="btn btn-primary" type="submit">Salva</button>
-        {editing && <Link className="btn btn-ghost" href="/pensione">Annulla</Link>}
-      </form>
+      <AddFold title={editing ? `Modifica ${editing.name}` : "Aggiungi un fondo pensione"} open={!!editing || funds.length === 0}>
+        <form key={editing?.id ?? "new"} className="form-grid" method="post" action="/api/pension">
+          {editing && <input type="hidden" name="id" value={editing.id} />}
+          <label>
+            Nome
+            <input name="name" required maxLength={120} placeholder="es. Cometa, comparto Crescita" defaultValue={editing?.name} />
+          </label>
+          <label>
+            Valore della posizione in €
+            <input name="value" required inputMode="decimal" placeholder="es. 12.480,35" defaultValue={it(editing ? round(editing.current) : null)} />
+          </label>
+          <label>
+            Totale versato in € (facoltativo)
+            <input name="contributed" inputMode="decimal" placeholder="tuoi, del datore e TFR" defaultValue={it(editing?.paid != null ? round(editing.paid) : null)} />
+          </label>
+          <label>
+            Versamento mensile in € (facoltativo)
+            <input name="monthly" inputMode="decimal" placeholder="tuo + datore + TFR, es. 260,69" defaultValue={it(editing?.monthly ?? null)} />
+          </label>
+          <label>
+            Data dell’ultimo versamento
+            <input name="asOf" type="date" max={today} defaultValue={editing?.lastPayment ?? today} />
+          </label>
+          <p className="chart-note" style={{ margin: 0 }}>
+            Valore e versato si riferiscono a questa data. Con il versamento mensile, ogni mese in questo giorno si sommano da soli
+            a valore e versato, finché non aggiorni il valore con l’estratto conto.
+          </p>
+          <label>
+            Nota (facoltativo)
+            <input name="note" maxLength={300} placeholder="es. comparto, contributo del datore" defaultValue={editing?.note ?? undefined} />
+          </label>
+          <button className="btn btn-primary" type="submit">Salva</button>
+          {editing && <Link className="btn btn-ghost" href="/pensione">Annulla</Link>}
+        </form>
+      </AddFold>
 
       <h2 className="section-head">Pensione pubblica</h2>
       {pub ? (

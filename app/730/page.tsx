@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddFold } from "@/app/add-fold";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { psuHeadersFrom } from "@/lib/data";
@@ -152,32 +153,33 @@ export default async function DeductionsPage({ searchParams }: PageProps<"/730">
         )}
       </section>
 
-      <form className="card form-grid" method="post" action="/api/730">
-        <div className="form-title">Aggiungi una spesa</div>
-        <p className="form-hint">Per quelle pagate in contanti o da un conto non collegato.</p>
-        <input type="hidden" name="action" value="add" />
-        <input type="hidden" name="year" value={year} />
-        <label>
-          Data
-          <input name="date" type="date" required defaultValue={today} />
-        </label>
-        <label>
-          A chi (farmacia, medico…)
-          <input name="party" required maxLength={80} placeholder="es. Dentista Rossi" />
-        </label>
-        <label>
-          Importo in €
-          <input name="amount" required inputMode="decimal" placeholder="es. 80" />
-        </label>
-        <label>
-          Tipo
-          <select name="type" defaultValue="sanitaria">
-            <option value="sanitaria">Sanitaria</option>
-            <option value="veterinaria">Veterinaria</option>
-          </select>
-        </label>
-        <button className="btn btn-primary" type="submit">Aggiungi</button>
-      </form>
+      <AddFold title={"Aggiungi una spesa"} open={items.length === 0}>
+        <form className="form-grid" method="post" action="/api/730">
+          <p className="form-hint">Per quelle pagate in contanti o da un conto non collegato.</p>
+          <input type="hidden" name="action" value="add" />
+          <input type="hidden" name="year" value={year} />
+          <label>
+            Data
+            <input name="date" type="date" required defaultValue={today} />
+          </label>
+          <label>
+            A chi (farmacia, medico…)
+            <input name="party" required maxLength={80} placeholder="es. Dentista Rossi" />
+          </label>
+          <label>
+            Importo in €
+            <input name="amount" required inputMode="decimal" placeholder="es. 80" />
+          </label>
+          <label>
+            Tipo
+            <select name="type" defaultValue="sanitaria">
+              <option value="sanitaria">Sanitaria</option>
+              <option value="veterinaria">Veterinaria</option>
+            </select>
+          </label>
+          <button className="btn btn-primary" type="submit">Aggiungi</button>
+        </form>
+      </AddFold>
 
       <p className="fineprint">
         Stima indicativa, non è una consulenza fiscale. Molte di queste spese sono già nel 730 precompilato (Sistema Tessera Sanitaria): usa l’elenco per

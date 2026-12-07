@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddFold } from "@/app/add-fold";
 import { Nav } from "@/app/nav";
 import { listManualAccounts, type ManualAccount } from "@/lib/manual";
 
@@ -44,7 +45,7 @@ export default async function ManualAccountsPage({ searchParams }: PageProps<"/c
             <div style={{ textAlign: "right" }}>
               <div className={`amount${a.amount < 0 ? " neg" : ""}`}>{fmt(a.amount, a.currency)}</div>
               <div className="row-actions">
-                <Link className="btn btn-ghost" href={`/conti?edit=${a.id}`}>Modifica</Link>
+                <Link className="btn btn-ghost" href={`/conti?edit=${a.id}#modulo`}>Modifica</Link>
                 <form method="post" action="/api/accounts" style={{ display: "inline" }}>
                   <input type="hidden" name="action" value="delete" />
                   <input type="hidden" name="id" value={a.id} />
@@ -56,28 +57,29 @@ export default async function ManualAccountsPage({ searchParams }: PageProps<"/c
         ))}
       </section>
 
-      <form key={editing?.id ?? "new"} className="card form-grid" method="post" action="/api/accounts">
-        <div className="form-title">{editing ? `Modifica ${editing.name}` : "Aggiungi conto"}</div>
-        <p className="form-hint">
-          Per conti che non si collegano via open banking (contanti, banche non supportate). Il saldo entra nella
-          liquidità; poi puoi aggiornarlo al volo dalla dashboard.
-        </p>
-        {editing && <input type="hidden" name="id" value={editing.id} />}
-        <label>
-          Nome
-          <input name="name" required placeholder="es. Contanti" defaultValue={editing?.name} />
-        </label>
-        <label>
-          Saldo
-          <input name="amount" required inputMode="decimal" placeholder="es. 1.250,00" defaultValue={editing ? String(editing.amount).replace(".", ",") : undefined} />
-        </label>
-        <label>
-          Valuta
-          <input name="currency" maxLength={3} placeholder="EUR" autoCapitalize="characters" defaultValue={editing?.currency ?? "EUR"} />
-        </label>
-        <button className="btn btn-primary" type="submit">Salva</button>
-        {editing && <Link className="btn btn-ghost" href="/conti">Annulla</Link>}
-      </form>
+      <AddFold title={editing ? `Modifica ${editing.name}` : "Aggiungi conto"} open={!!editing || accounts.length === 0}>
+        <form key={editing?.id ?? "new"} className="form-grid" method="post" action="/api/accounts">
+          <p className="form-hint">
+            Per conti che non si collegano via open banking (contanti, banche non supportate). Il saldo entra nella
+            liquidità; poi puoi aggiornarlo al volo dalla dashboard.
+          </p>
+          {editing && <input type="hidden" name="id" value={editing.id} />}
+          <label>
+            Nome
+            <input name="name" required placeholder="es. Contanti" defaultValue={editing?.name} />
+          </label>
+          <label>
+            Saldo
+            <input name="amount" required inputMode="decimal" placeholder="es. 1.250,00" defaultValue={editing ? String(editing.amount).replace(".", ",") : undefined} />
+          </label>
+          <label>
+            Valuta
+            <input name="currency" maxLength={3} placeholder="EUR" autoCapitalize="characters" defaultValue={editing?.currency ?? "EUR"} />
+          </label>
+          <button className="btn btn-primary" type="submit">Salva</button>
+          {editing && <Link className="btn btn-ghost" href="/conti">Annulla</Link>}
+        </form>
+      </AddFold>
     </main>
   );
 }

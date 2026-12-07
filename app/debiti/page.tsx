@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddFold } from "@/app/add-fold";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { listDebts, type Debt } from "@/lib/debts";
@@ -65,7 +66,7 @@ export default async function DebtsPage({ searchParams }: PageProps<"/debiti">) 
             <div style={{ textAlign: "right" }}>
               <div className="amount">{eur(d.amount)}</div>
               <div className="row-actions">
-                <Link className="btn btn-ghost" href={`/debiti?edit=${d.id}`}>Modifica</Link>
+                <Link className="btn btn-ghost" href={`/debiti?edit=${d.id}#modulo`}>Modifica</Link>
                 <form method="post" action="/api/debts" style={{ display: "inline" }}>
                   <input type="hidden" name="action" value="delete" />
                   <input type="hidden" name="id" value={d.id} />
@@ -83,42 +84,43 @@ export default async function DebtsPage({ searchParams }: PageProps<"/debiti">) 
           <LoanPlan key={d.id} name={d.name} balance={d.amount} installment={d.installment!} rate={d.rate ?? null} />
         ))}
 
-      <form key={editing?.id ?? "new"} className="card form-grid" method="post" action="/api/debts">
-        <div className="form-title">{editing ? `Modifica ${editing.name}` : "Registra un debito"}</div>
-        {editing && <input type="hidden" name="id" value={editing.id} />}
-        <label>
-          A chi o per cosa
-          <input name="name" required placeholder="es. Prestito da Marco" defaultValue={editing?.name} />
-        </label>
-        <label>
-          Importo da restituire in €
-          <input name="amount" required inputMode="decimal" placeholder="es. 500" defaultValue={editing ? it(editing.amount) : undefined} />
-        </label>
-        <label>
-          Da restituire entro (facoltativo)
-          <input name="dueDate" type="date" defaultValue={editing?.dueDate ?? undefined} />
-        </label>
-        <label>
-          Rata mensile in € (facoltativa, per i prestiti)
-          <input name="installment" inputMode="decimal" placeholder="es. 185,40" defaultValue={editing?.installment ? it(editing.installment) : undefined} />
-        </label>
-        <label>
-          TAEG in % (facoltativo, è scritto sul contratto)
-          <input name="rate" inputMode="decimal" placeholder="es. 9,9" defaultValue={editing?.rate != null ? it(editing.rate) : undefined} />
-        </label>
-        <p className="form-hint">Con rata e TAEG vedi quando finisci di pagare e quanto risparmi restituendo prima.</p>
-        <label className="check">
-          <input type="checkbox" name="autoPay" defaultChecked={!!editing?.autoPay} />
-          Scala la rata dal debito quando passa sul conto
-        </label>
-        <p className="form-hint">Riconosco l’addebito dall’importo esatto della rata, una volta al mese. Contano le rate da oggi: scrivi l’importo che resta adesso.</p>
-        <label>
-          Nota (facoltativo)
-          <input name="note" maxLength={300} placeholder="es. 50 € al mese" defaultValue={editing?.note ?? undefined} />
-        </label>
-        <button className="btn btn-primary" type="submit">Salva</button>
-        {editing && <Link className="btn btn-ghost" href="/debiti">Annulla</Link>}
-      </form>
+      <AddFold title={editing ? `Modifica ${editing.name}` : "Registra un debito"} open={!!editing || debts.length === 0}>
+        <form key={editing?.id ?? "new"} className="form-grid" method="post" action="/api/debts">
+          {editing && <input type="hidden" name="id" value={editing.id} />}
+          <label>
+            A chi o per cosa
+            <input name="name" required placeholder="es. Prestito da Marco" defaultValue={editing?.name} />
+          </label>
+          <label>
+            Importo da restituire in €
+            <input name="amount" required inputMode="decimal" placeholder="es. 500" defaultValue={editing ? it(editing.amount) : undefined} />
+          </label>
+          <label>
+            Da restituire entro (facoltativo)
+            <input name="dueDate" type="date" defaultValue={editing?.dueDate ?? undefined} />
+          </label>
+          <label>
+            Rata mensile in € (facoltativa, per i prestiti)
+            <input name="installment" inputMode="decimal" placeholder="es. 185,40" defaultValue={editing?.installment ? it(editing.installment) : undefined} />
+          </label>
+          <label>
+            TAEG in % (facoltativo, è scritto sul contratto)
+            <input name="rate" inputMode="decimal" placeholder="es. 9,9" defaultValue={editing?.rate != null ? it(editing.rate) : undefined} />
+          </label>
+          <p className="form-hint">Con rata e TAEG vedi quando finisci di pagare e quanto risparmi restituendo prima.</p>
+          <label className="check">
+            <input type="checkbox" name="autoPay" defaultChecked={!!editing?.autoPay} />
+            Scala la rata dal debito quando passa sul conto
+          </label>
+          <p className="form-hint">Riconosco l’addebito dall’importo esatto della rata, una volta al mese. Contano le rate da oggi: scrivi l’importo che resta adesso.</p>
+          <label>
+            Nota (facoltativo)
+            <input name="note" maxLength={300} placeholder="es. 50 € al mese" defaultValue={editing?.note ?? undefined} />
+          </label>
+          <button className="btn btn-primary" type="submit">Salva</button>
+          {editing && <Link className="btn btn-ghost" href="/debiti">Annulla</Link>}
+        </form>
+      </AddFold>
     </main>
   );
 }
