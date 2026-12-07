@@ -4,6 +4,7 @@ import type { Movement } from "./flows";
 import { CATEGORIES, categorize, type CatOpts, type CategoryKey } from "./categories";
 import { completeMonths } from "./budget";
 import { CALENDAR, addMonths, periodName, periodOf, type PeriodCfg } from "./period";
+import { previousPeriod } from "./compare";
 import { displayParty } from "./party";
 
 export type MonthTotals = { income: number; spending: number; invested: number; saved: number; rate: number | null };
@@ -12,8 +13,11 @@ export type CategoryRow = { key: CategoryKey; label: string; color: number; tota
 
 export type MonthReport = {
   month: string;
+  /** Il mese in corso: i numeri sono fino a oggi e il confronto è con lo stesso tratto del mese prima. */
+  partial: boolean;
   totals: MonthTotals;
-  prev: MonthTotals | null; // null se il mese prima non è intero
+  prev: MonthTotals | null; // null se il mese prima non è intero (o, per il mese in corso, non è stato letto tutto)
+  prevLabel: string | null; // es. "rispetto a novembre", "rispetto a novembre fino al 7"
   categories: CategoryRow[]; // dalla più grande, Altro in fondo
   biggest: { party: string; date: string; amount: number; category: CategoryKey }[];
   goal: { amount: number; reached: boolean } | null;
@@ -21,10 +25,11 @@ export type MonthReport = {
 
 const counts = (m: Movement) => m.currency === "EUR" && m.kind !== "internal";
 
-function totalsOf(moves: Movement[], month: string, p: PeriodCfg): MonthTotals {
+/** Le somme dei movimenti che `keep` accetta (un mese dei conti, o un tratto di date). */
+function totalsOf(moves: Movement[], keep: (m: Movement) => boolean): MonthTotals {
   let income = 0, spending = 0, invested = 0;
   for (const m of moves) {
-    if (!counts(m) || periodOf(m.date, p) !== month) continue;
+    if (!counts(m) || !keep(m)) continue;
     if (m.kind === "in") income += m.amount;
     else if (m.kind === "invest") invested -= m.amount;
     else spending -= m.amount;
@@ -33,10 +38,10 @@ function totalsOf(moves: Movement[], month: string, p: PeriodCfg): MonthTotals {
   return { income, spending, invested, saved, rate: income > 0 ? saved / income : null };
 }
 
-function byCategory(moves: Movement[], month: string, cat: CatOpts, p: PeriodCfg) {
+function byCategory(moves: Movement[], keep: (m: Movement) => boolean, cat: CatOpts) {
   const map = new Map<CategoryKey, { total: number; count: number }>();
   for (const m of moves) {
-    if (m.kind !== "out" || m.currency !== "EUR" || periodOf(m.date, p) !== month) continue;
+    if (m.kind !== "out" || m.currency !== "EUR" || !keep(m)) continue;
     const k = categorize(m, cat);
     const cur = map.get(k) ?? { total: 0, count: 0 };
     cur.total -= m.amount;
@@ -51,24 +56,44 @@ export function reportMonths(moves: Movement[], today: string, p: PeriodCfg = CA
   return completeMonths(moves, periodOf(today, p), p).reverse();
 }
 
+/**
+ * Report di un mese dei conti. Per un mese passato il confronto è con il mese prima intero; per il
+ * mese in corso i numeri arrivano a oggi e il confronto è con lo stesso tratto del mese prima.
+ */
 export function monthReport(moves: Movement[], month: string, today: string, cat: CatOpts = {}, goal: number | null = null, p: PeriodCfg = CALENDAR): MonthReport {
+  const inMonth = (m: Movement) => periodOf(m.date, p) === month;
+  const partial = month === periodOf(today, p);
   const prevMonth = addMonths(month, -1);
-  const prevComplete = completeMonths(moves, periodOf(today, p), p).includes(prevMonth);
-  const now = byCategory(moves, month, cat, p);
-  const before = prevComplete ? byCategory(moves, prevMonth, cat, p) : null;
+  // Con che cosa confrontare: il mese prima intero, o per il mese in corso lo stesso tratto
+  let prevKeep: ((m: Movement) => boolean) | null = null;
+  let prevLabel: string | null = null;
+  if (partial) {
+    const range = previousPeriod(month, today, moves, p);
+    if (range) {
+      prevKeep = (m) => m.date >= range.from && m.date <= range.to;
+      prevLabel = range.label;
+    }
+  } else if (completeMonths(moves, periodOf(today, p), p).includes(prevMonth)) {
+    prevKeep = (m) => periodOf(m.date, p) === prevMonth;
+    prevLabel = `rispetto a ${periodName(prevMonth)}`;
+  }
+  const now = byCategory(moves, inMonth, cat);
+  const before = prevKeep ? byCategory(moves, prevKeep, cat) : null;
   const categories = [...now.entries()]
     .map(([key, v]) => ({ key, ...CATEGORIES[key], total: v.total, count: v.count, prev: before ? (before.get(key)?.total ?? 0) : null }))
     .sort((a, b) => (a.key === "altro" ? 1 : b.key === "altro" ? -1 : b.total - a.total));
   const biggest = moves
-    .filter((m) => m.kind === "out" && m.currency === "EUR" && periodOf(m.date, p) === month)
+    .filter((m) => m.kind === "out" && m.currency === "EUR" && inMonth(m))
     .sort((a, b) => a.amount - b.amount)
     .slice(0, 5)
     .map((m) => ({ party: displayParty(m.party), date: m.date, amount: -m.amount, category: categorize(m, cat) }));
-  const totals = totalsOf(moves, month, p);
+  const totals = totalsOf(moves, inMonth);
   return {
     month,
+    partial,
     totals,
-    prev: prevComplete ? totalsOf(moves, prevMonth, p) : null,
+    prev: prevKeep ? totalsOf(moves, prevKeep) : null,
+    prevLabel,
     categories,
     biggest,
     goal: goal ? { amount: goal, reached: totals.saved >= goal } : null,

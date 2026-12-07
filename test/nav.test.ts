@@ -15,6 +15,8 @@ describe("menu", () => {
     expect(locate("/pensione").group.key).toBe("futuro");
     expect(locate("/obiettivi").group.key).toBe("futuro");
     expect(locate("/730").group.key).toBe("spese");
+    expect(locate("/report")).toMatchObject({ group: { key: "spese" }, item: { label: "Report" } });
+    expect(locate("/andamento")).toMatchObject({ group: { key: "riepilogo" }, item: { label: "Andamento" } });
   });
 
   it("le pagine senza voce accendono quella da cui ci si arriva", () => {
