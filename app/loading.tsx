@@ -1,17 +1,6 @@
-import { Nav } from "./nav";
+import { PageSkeleton } from "./skeleton";
 
-/** Mostrato subito mentre il server legge banche, prezzi e database. */
+/** Mostrato subito mentre il server legge i dati: la forma della pagina, con il menu già acceso. */
 export default function Loading() {
-  return (
-    <main className="container" aria-busy="true">
-      <Nav current="" />
-      <div className="skeleton" role="status" aria-label="Caricamento">
-        <div className="sk sk-title" />
-        <div className="sk sk-hero" />
-        <div className="sk sk-bar" />
-        <div className="sk sk-card" />
-        <div className="sk sk-card" />
-      </div>
-    </main>
-  );
+  return <PageSkeleton current="/" title={false} blocks={["hero", "quick", "tiles2", "bars", "chart", "groups"]} />;
 }
