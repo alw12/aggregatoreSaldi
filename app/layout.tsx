@@ -20,10 +20,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover", // la barra in basso usa env(safe-area-inset-bottom)
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f2f4f1" },
-    { media: "(prefers-color-scheme: dark)", color: "#0e1412" },
-  ],
+  themeColor: "#000000", // l'app è sempre nera
+  colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

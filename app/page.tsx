@@ -16,6 +16,7 @@ import { monthsUntil, untilLabel } from "@/lib/pension-calc";
 import { RunwayCard, runwayState } from "./runway";
 import { InflationCard, inflationState } from "./inflation";
 import { Delta } from "./delta";
+import { IconBubble, type IconName, type Tone } from "./icons";
 import { QuickEdit } from "./quick-edit";
 import { Nav } from "./nav";
 import { AutoRefresh } from "./auto-refresh";
@@ -61,11 +62,11 @@ function HeroAmount({ value }: { value: number }) {
 }
 
 /** Una riga apribile della Panoramica: chiusa mostra nome e totale, aperta le singole voci. Sta dentro un riquadro `.groups`. */
-function Group({ title, meta, sum, neg, swatch, children, foot }: { title: React.ReactNode; meta: React.ReactNode; sum: React.ReactNode; neg?: boolean; swatch?: string; children: React.ReactNode; foot?: React.ReactNode }) {
+function Group({ title, meta, sum, neg, icon, children, foot }: { title: React.ReactNode; meta: React.ReactNode; sum: React.ReactNode; neg?: boolean; icon?: [IconName, Tone]; children: React.ReactNode; foot?: React.ReactNode }) {
   return (
     <details className="group">
       <summary>
-        {swatch && <span className={`swatch group-swatch ${swatch}`} aria-hidden />}
+        {icon && <IconBubble name={icon[0]} tone={icon[1]} />}
         <div>
           <div className="bank-name">{title}</div>
           <div className="bank-meta">{meta}</div>
@@ -313,6 +314,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             <div className="card groups">
               {autonomy && (
                 <Group
+                  icon={["shield", "s1"]}
                   title="Mesi di autonomia"
                   meta="Quanto dura la liquidità senza entrate"
                   sum={
@@ -331,6 +333,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                 const { state, tone } = inflationState(last.rate);
                 return (
                   <Group
+                    icon={["flame", "warn"]}
                     title="Inflazione in Italia"
                     meta={
                       impact && last.rate > 0 && impact.net.amount > 0
@@ -372,7 +375,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                   ].join(" · ");
               return (
                 <Group
-                  swatch="s1"
+                  icon={["bank", "s1"]}
                   key={b.sessionId}
                   title={
                     <>
@@ -417,7 +420,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
             {manualAccounts.length > 0 && (
               <Group
-                swatch="s1"
+                icon={["wallet", "s1"]}
                 title="Conti manuali"
                 meta={(() => {
                   const sum = manualAccounts.filter((a) => a.currency === "EUR").reduce((s, a) => s + a.amount, 0);
@@ -446,7 +449,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
             {(holdings.length > 0 || portfolioError) && (
               <Group
-                swatch="s2"
+                icon={["chart", "s2"]}
                 title="Portafoglio"
                 meta={[
                   `${holdings.length} ${holdings.length === 1 ? "posizione" : "posizioni"}`,
@@ -499,7 +502,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
             {bonds.length > 0 && (
               <Group
-                swatch="s3"
+                icon={["ticket", "s3"]}
                 title="Buoni fruttiferi postali"
                 meta={[
                   `${bonds.length} ${bonds.length === 1 ? "buono" : "buoni"}`,
@@ -556,7 +559,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
             {(pensionFunds.length > 0 || pub) && (
               <Group
-                swatch="s5"
+                icon={["umbrella", "s5"]}
                 title="Pensione"
                 meta={[
                   pensionFunds.length > 0 && `${pensionFunds.length} ${pensionFunds.length === 1 ? "fondo" : "fondi"}`,
@@ -621,7 +624,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
             {cards.length > 0 && (
               <Group
-                swatch="neg"
+                icon={["card", "neg"]}
                 title="Carte di credito"
                 meta={t.cards > 0 ? "Speso da addebitare, già tolto dal patrimonio" : "Nulla da addebitare"}
                 sum={t.cards > 0 ? fmt(-t.cards, "EUR") : fmt(0, "EUR")}
