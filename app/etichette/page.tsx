@@ -12,6 +12,9 @@ import { loadTagStore } from "@/lib/tag-store";
 import { resolveTags, sameTag, tagSummaries, type TagSummary } from "@/lib/tags";
 import { displayParty } from "@/lib/party";
 import type { Movement } from "@/lib/flows";
+import { getTrip } from "@/lib/trip-store";
+import { tripSummary, type Trip, type TripSummary } from "@/lib/trip";
+import { todayRome } from "@/lib/history";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +34,9 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
   const sp = await searchParams;
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).trim() : "");
   let list: TagSummary[] = [];
+  let trip: Trip | null = null;
+  let tripSum: TripSummary | null = null;
+  const today = todayRome();
   let hasBanks = false;
   let error: string | null = str("error") || null;
   if (hasStore()) {
@@ -43,6 +49,8 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
           listDebts().catch(() => []).then(loadCatOpts),
         ]);
         list = tagSummaries(data.moves, resolveTags(data.moves, store), cat);
+        trip = await getTrip();
+        if (trip) tripSum = tripSummary(data.moves, trip, today);
       }
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -62,6 +70,41 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
       {error && <div className="notice error">{error}</div>}
       {str("ok") === "deleted" && <div className="notice">Etichetta tolta da tutti i movimenti.</div>}
       {str("t") && !sel && !error && <div className="notice">Nessun movimento con l’etichetta “{str("t")}”.</div>}
+
+      {hasBanks && (
+        <section className={`card trip${trip && !trip.until ? " trip-on" : ""}`}>
+          {trip && !trip.until ? (
+            <>
+              <div className="trip-head">
+                <span className="trip-title">🧳 In viaggio: {trip.name}</span>
+                <form method="post" action="/api/trip">
+                  <input type="hidden" name="action" value="end" />
+                  <button className="btn" type="submit">Fine viaggio</button>
+                </form>
+              </div>
+              {tripSum && (
+                <p className="chart-note" style={{ margin: 0 }}>
+                  Giorno {tripSum.days}: {eur0(tripSum.total)} in tutto, {eur0(tripSum.perDay)} al giorno. Ogni spesa da {day(trip.since, true)} prende l’etichetta, e la
+                  sera ti mando il conto su Telegram.
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="trip-title">🧳 Modalità viaggio</div>
+              <p className="chart-note" style={{ margin: "4px 0 10px" }}>
+                Da oggi a quando lo chiudi, ogni spesa prende l’etichetta del viaggio e la sera arriva il conto su Telegram. Anche con <code>/viaggio Lisbona 2026</code>{" "}
+                sul bot.
+              </p>
+              <form className="tag-add" method="post" action="/api/trip">
+                <input type="hidden" name="action" value="start" />
+                <input name="name" placeholder="es. Lisbona 2026" aria-label="Nome del viaggio" maxLength={40} required />
+                <button className="btn btn-primary" type="submit">Parto</button>
+              </form>
+            </>
+          )}
+        </section>
+      )}
 
       {!hasBanks && !error && (
         <div className="card empty">

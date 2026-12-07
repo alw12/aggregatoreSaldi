@@ -16,6 +16,8 @@ export const COMMANDS: [string, string][] = [
   ["movimenti", "Ultimi movimenti, da toccare per i dettagli"],
   ["budget", "Tetti di spesa e obiettivo"],
   ["assistente", "Quanto puoi spendere e cosa sistemare"],
+  ["viaggio", "Modalità viaggio: /viaggio Lisbona 2026"],
+  ["daricevere", "Chi ti deve dei soldi"],
   ["anno", "Il tuo anno in numeri"],
   ["ricorrenti", "Abbonamenti e spese fisse"],
   ["investimenti", "ETF, crypto e buoni"],
@@ -41,8 +43,15 @@ export function moveKey(id: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
-/** Pulsanti sotto l'avviso di una spesa. */
-export function spendButtons(m: Movement, cat: CatOpts): Button[][] {
+/** Pulsanti sotto l'avviso di una spesa: dettagli, etichetta, categoria, "anticipata per" e, per un abbonamento nuovo, il promemoria per disdirlo. */
+export function spendButtons(m: Movement, cat: CatOpts, opts: { trial?: boolean } = {}): Button[][] {
   const key = categorize(m, cat);
-  return [[{ text: "🔎 Dettagli", data: `mv:${moveKey(m.id)}` }, { text: `🏷 ${CATEGORIES[key].label}`, data: `cat:${key}:m` }], [{ text: "🧾 Oggi", data: "c:oggi" }, ...BACK]];
+  const k = moveKey(m.id);
+  const rows: Button[][] = [
+    [{ text: "🔎 Dettagli", data: `mv:${k}` }, { text: "🏷 Etichetta", data: `tm:${k}` }],
+    [{ text: `📂 ${CATEGORIES[key].label}`, data: `cm:${k}` }, { text: "💸 Anticipata", data: `ca:${k}` }],
+  ];
+  if (opts.trial) rows.push([{ text: "⏰ Ricordami di disdirlo", data: `pr:${k}` }]);
+  rows.push([{ text: "🧾 Oggi", data: "c:oggi" }, ...BACK]);
+  return rows;
 }

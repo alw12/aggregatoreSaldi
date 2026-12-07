@@ -3,6 +3,7 @@ import { loadOverview } from "./overview";
 import { todayRome } from "./history";
 import { menuReply, helpReply, replyFor, type Reply } from "./bot-replies";
 import { linkChat, sendTelegram, telegramChat, tgApi } from "./telegram";
+import { botAction } from "./bot-actions";
 
 /** Come i comandi del connettore di Claude: solo i dati già salvati, mai una lettura dalle banche. */
 const NO_PSU = { "Psu-Ip-Address": "127.0.0.1" };
@@ -27,7 +28,9 @@ async function answer(chat: string, input: string): Promise<void> {
   if (!reply) {
     await tgApi("sendChatAction", { chat_id: chat, action: "typing" }).catch(() => undefined);
     const o = await loadOverview(NO_PSU, { cacheOnly: true });
-    reply = replyFor(input, o, todayRome());
+    const today = todayRome();
+    // Prima i comandi che cambiano qualcosa (etichette, categorie, viaggio…), poi quelli che mostrano i dati
+    reply = (await botAction(input, o, today)) ?? replyFor(input, o, today);
   }
   await sendTelegram(reply.text, reply.buttons, chat);
 }

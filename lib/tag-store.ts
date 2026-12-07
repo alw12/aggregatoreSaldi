@@ -40,6 +40,24 @@ export async function addTag(m: Movement, tag: string): Promise<string> {
   return name;
 }
 
+/** Aggiunge la stessa etichetta a più movimenti in una volta (modalità viaggio). Restituisce quanti cambiano. */
+export async function addTagMany(moves: Movement[], tag: string): Promise<number> {
+  const r = redis();
+  if (!r || !moves.length) return 0;
+  const store = await loadTagStore();
+  const name = canonicalTag(tag, allTagNames(store));
+  if (!name) return 0;
+  const current = resolveTags(moves, store);
+  const writes: Record<string, TagEntry> = {};
+  for (const m of moves) {
+    const tags = current.get(m.id) ?? [];
+    if (tags.some((t) => sameTag(t, name)) || tags.length >= MAX_TAGS_PER_MOVE) continue;
+    writes[m.id] = entryFor(m, [...tags, name]);
+  }
+  if (Object.keys(writes).length) await r.hset(KEY, writes);
+  return Object.keys(writes).length;
+}
+
 /** Toglie l'etichetta dal movimento con questo id. */
 export async function removeTag(id: string, tag: string): Promise<void> {
   const r = redis();

@@ -16,6 +16,7 @@ import { getBudget } from "@/lib/budget-store";
 import { CALENDAR, periodCfg, periodOf, periodRange, type PeriodCfg } from "@/lib/period";
 import { allTagNames, loadTagStore } from "@/lib/tag-store";
 import { resolveTags, sameTag, type TagStore } from "@/lib/tags";
+import { listCredits, type Credit } from "@/lib/credit-store";
 
 export const dynamic = "force-dynamic";
 
@@ -69,10 +70,34 @@ function matches(m: Movement, f: Filters, cat: CatOpts, p: PeriodCfg, tags: stri
 }
 
 /** Cosa dice la banca del movimento: si apre toccando la riga. */
-function MoveInfoList({ m, tags, back }: { m: Movement; tags: string[]; back: string }) {
+function MoveInfoList({ m, tags, back, credits }: { m: Movement; tags: string[]; back: string; credits: Credit[] }) {
   const d = moveDetails(m);
   return (
     <dl className="tx-details">
+      {m.kind === "out" && m.currency === "EUR" && (
+        <>
+          <dt>Da ricevere</dt>
+          <dd className="tag-edit">
+            {credits.map((c) => (
+              <Link key={c.id} className="tag-chip credit-chip" href="/crediti">
+                💸 {c.person}, {eur(c.amount)}
+                {c.closed ? " ✓" : ""}
+              </Link>
+            ))}
+            <details className="credit-fold">
+              <summary>{credits.length ? "Anche per qualcun altro" : "Anticipata per qualcuno?"}</summary>
+              <form className="tag-add credit-add" method="post" action="/api/credits">
+                <input type="hidden" name="action" value="add" />
+                <input type="hidden" name="moveId" value={m.id} />
+                <input type="hidden" name="back" value={back} />
+                <input name="person" placeholder="Chi, es. Marco Bianchi" aria-label="Per chi" maxLength={60} required />
+                <input name="amount" inputMode="decimal" placeholder={`${eur(-m.amount).replace(/\s?€/, "")} €`} aria-label="Quanto ti deve" className="credit-amount" />
+                <button className="btn btn-ghost" type="submit">Segna</button>
+              </form>
+            </details>
+          </dd>
+        </>
+      )}
       <dt>Etichette</dt>
       <dd className="tag-edit">
         {tags.map((t) => (
@@ -184,6 +209,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   let error: string | null = null;
   let p: PeriodCfg = CALENDAR;
   let tagStore: TagStore = {};
+  let credits: Credit[] = [];
   if (hasStore()) {
     try {
       hasBanks = (await listSessions()).length > 0;
@@ -192,7 +218,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
       if (hasBanks) data = await loadMovements(psuHeadersFrom(await headers()));
       // Le rate dei prestiti si riconoscono dall'importo, qualunque sia la controparte
       cat = await loadCatOpts(await listDebts().catch(() => []));
-      tagStore = await loadTagStore().catch(() => ({}));
+      [tagStore, credits] = await Promise.all([loadTagStore().catch(() => ({})), listCredits().catch(() => [])]);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -354,7 +380,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                           </span>
                           <span className={`tx-amount${m.amount > 0 ? " in" : ""}`}>{m.amount > 0 ? "+" : ""}{eur(m.amount)}</span>
                         </summary>
-                        <MoveInfoList m={m} tags={tagsOf(m)} back={`${href(f, { n: shown > PAGE ? String(shown) : "", aperto: m.id })}#mv-${m.id.replace(/[^\w-]/g, "_")}`} />
+                        <MoveInfoList m={m} tags={tagsOf(m)} credits={credits.filter((c) => c.moveId === m.id)} back={`${href(f, { n: shown > PAGE ? String(shown) : "", aperto: m.id })}#mv-${m.id.replace(/[^\w-]/g, "_")}`} />
                       </details>
                     ))}
                   </div>

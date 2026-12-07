@@ -14,6 +14,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/", label: "Panoramica" },
       { href: "/andamento", label: "Andamento" },
+      { href: "/previsione", label: "Previsione" },
       { href: "/anno", label: "Il tuo anno" },
     ],
   },
@@ -78,6 +79,7 @@ export const HUBS: NavItem[][] = [
   [
     { href: "/debiti", label: "Debiti" },
     { href: "/carte", label: "Carte di credito" },
+    { href: "/crediti", label: "Da ricevere" },
   ],
   [
     { href: "/scadenze", label: "Prossime" },
