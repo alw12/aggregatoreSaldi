@@ -6,7 +6,7 @@
 import type { Movement } from "./flows";
 import { moveDetails, type Channel } from "./move-details";
 import { categorize, CATEGORIES, type CatOpts } from "./categories";
-import { partyKey } from "./party";
+import { displayParty, partyKey } from "./party";
 import { CALENDAR, periodName, periodOf, type PeriodCfg } from "./period";
 
 /** Una spesa già comunicata, per id del movimento. */
@@ -70,6 +70,52 @@ export function pickNewSpending(moves: Movement[], sent: Record<string, SentSpen
     out.notify.push(m);
   }
   return out;
+}
+
+/** Un bonifico uguale entro questi giorni è un possibile doppione; oltre è più probabile un pagamento ripetuto (affitto, rate). */
+export const DUP_DAYS = 3;
+
+const dayDiff = (a: string, b: string) => Math.abs(Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
+const iban = (s?: string | null) => (s ? s.replace(/\s+/g, "").toUpperCase() : "");
+
+/** Bonifico in uscita: lo dice la causale, oppure la banca dà l'IBAN della controparte (le carte non ce l'hanno). */
+export const isOutgoingTransfer = (m: Movement) => m.kind === "out" && m.amount < 0 && (!!iban(m.counterIban) || moveDetails(m).channel === "transfer");
+
+/** Stessa persona: stesso IBAN se la banca lo dà per entrambi, altrimenti lo stesso nome. */
+const samePerson = (a: Movement, b: Movement) => {
+  const ia = iban(a.counterIban);
+  const ib = iban(b.counterIban);
+  if (ia && ib) return ia === ib;
+  const ka = partyKey(a.party);
+  return !!ka && ka === partyKey(b.party);
+};
+
+/**
+ * Un bonifico uguale a `m` tra gli altri movimenti: stessa persona, stesso importo e valuta, a non più di
+ * DUP_DAYS giorni (prima o dopo, da qualunque conto). Il più vicino, o null.
+ */
+export function duplicateTransfer(m: Movement, all: Movement[]): Movement | null {
+  if (!isOutgoingTransfer(m)) return null;
+  let best: Movement | null = null;
+  for (const p of all) {
+    if (p.id === m.id || p.currency !== m.currency || cents(p.amount) !== cents(m.amount) || !isOutgoingTransfer(p) || !samePerson(p, m)) continue;
+    const gap = dayDiff(p.date, m.date);
+    if (gap <= DUP_DAYS && (!best || gap < dayDiff(best.date, m.date))) best = p;
+  }
+  return best;
+}
+
+/** Avviso Telegram (HTML) per un bonifico che sembra un doppione di `twin`. */
+export function duplicateMessage(m: Movement, twin: Movement, today: string): string {
+  const who = escapeHtml(displayParty(m.party));
+  const when = (x: Movement) => `${dayLabel(x.date, today)} da ${escapeHtml(x.account)}`;
+  return [
+    `⚠️ <b>Bonifico doppio?</b>`,
+    `${escapeHtml(money(-m.amount, m.currency))} a <b>${who}</b>, due volte:`,
+    `• ${when(twin)}`,
+    `• ${when(m)}`,
+    `Se non volevi mandarlo due volte, chiedi alla banca di richiamare il bonifico (SCT Recall) il prima possibile o contatta ${who}.`,
+  ].join("\n");
 }
 
 export const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
