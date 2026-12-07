@@ -55,6 +55,8 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
     }
   }
   const groups = byEmployer(slips);
+  // Il movimento più vecchio salvato: prima di quella data l'accredito non si può cercare
+  const oldestMove = moves.reduce<string | null>((a, m) => (a === null || m.date < a ? m.date : a), null);
   const last = slips.at(-1);
   const recent = slips.slice(-12);
   const avgNet = recent.length ? recent.reduce((s, p) => s + p.net, 0) / recent.length : 0;
@@ -206,7 +208,7 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
                         <div className="account-iban">
                           {when ? `Arrivato il ${fullDay(when)}` : "Arrivato"}
                           {where && ` su ${where}`}
-                          {!credit && moves.length > 0 && " (movimento non trovato nei conti)"}
+                          {!credit && oldestMove !== null && oldestMove <= `${p.month}-01` && " (movimento non trovato nei conti)"}
                         </div>
                       )}
                     </div>
