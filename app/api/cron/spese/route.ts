@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { bearerMatches } from "@/lib/token";
 import { loadMovements } from "@/lib/transactions";
 import { lastSpendRun } from "@/lib/spend-alerts";
+import { sendWeeklyCoach } from "@/lib/coach-send";
+import { loadOverview } from "@/lib/overview";
 
 export const maxDuration = 60;
 
@@ -17,7 +19,9 @@ export async function GET(request: NextRequest) {
   }
   try {
     const { fetchedAt, errors } = await loadMovements({});
-    return NextResponse.json({ fetchedAt, errors, last: await lastSpendRun() });
+    // Il lunedì mattina, al primo controllo dopo le 8: il messaggio dell'assistente del budget
+    const coach = await sendWeeklyCoach(() => loadOverview({}, { cacheOnly: true })).catch(() => false);
+    return NextResponse.json({ fetchedAt, errors, last: await lastSpendRun(), coach });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message.slice(0, 300) : String(e) }, { status: 500 });
   }

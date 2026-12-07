@@ -10,6 +10,7 @@ import { saveCronRun, type CronRun } from "@/lib/cron";
 import { bearerMatches } from "@/lib/token";
 import { loadMovements } from "@/lib/transactions";
 import { calendarFor, listDeadlines, sendDeadlineReminders } from "@/lib/deadline-store";
+import { sendWeeklyCoach } from "@/lib/coach-send";
 
 export const maxDuration = 60;
 
@@ -39,6 +40,8 @@ export async function GET(request: NextRequest) {
     const alerts = computeAlerts(o, today);
     run.alerts = alerts.length;
     run.notified = await notifyAlerts(alerts, today);
+    // Assistente del budget: se il controllo orario non l'ha già mandato stamattina (lunedì)
+    if (await sendWeeklyCoach(async () => o).catch(() => false)) run.coach = true;
     // Promemoria delle scadenze (bollo, assicurazione…) su Telegram, una volta ciascuno
     run.reminders = await sendDeadlineReminders(calendarFor(o, await listDeadlines(), today), today).catch(() => 0);
     // Nei primi 5 giorni del mese dei conti (dal 1° o dal giorno scelto in Budget): report del mese appena finito, una volta sola
