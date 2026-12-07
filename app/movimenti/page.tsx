@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
+import { ScrollIntoView } from "@/app/scroll-into-view";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements, type MovementsResult } from "@/lib/transactions";
@@ -13,6 +14,8 @@ import { displayParty } from "@/lib/party";
 import { moveDetails } from "@/lib/move-details";
 import { getBudget } from "@/lib/budget-store";
 import { CALENDAR, periodCfg, periodOf, periodRange, type PeriodCfg } from "@/lib/period";
+import { allTagNames, loadTagStore } from "@/lib/tag-store";
+import { resolveTags, sameTag, type TagStore } from "@/lib/tags";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +44,7 @@ const KINDS: { key: "" | Kind; label: string }[] = [
 ];
 const isKind = (v: unknown): v is Kind => v === "in" || v === "out" || v === "invest" || v === "internal";
 
-type Filters = { q: string; mese: string; cat: CategoryKey | ""; conto: string; tipo: Kind | "" };
+type Filters = { q: string; mese: string; cat: CategoryKey | ""; conto: string; tipo: Kind | ""; etichetta: string };
 
 /** Indirizzo di Movimenti con i filtri dati (quelli vuoti non compaiono). */
 function href(f: Filters, extra: Record<string, string> = {}) {
@@ -51,24 +54,45 @@ function href(f: Filters, extra: Record<string, string> = {}) {
   return s ? `/movimenti?${s}` : "/movimenti";
 }
 
-/** Un movimento passa i filtri: testo (controparte, causale, conto), mese dei conti, categoria, conto, tipo. */
-function matches(m: Movement, f: Filters, cat: CatOpts, p: PeriodCfg): boolean {
+/** Un movimento passa i filtri: testo (controparte, causale, conto, etichette), mese dei conti, categoria, conto, tipo, etichetta. */
+function matches(m: Movement, f: Filters, cat: CatOpts, p: PeriodCfg, tags: string[]): boolean {
+  if (f.etichetta && !tags.some((t) => sameTag(t, f.etichetta))) return false;
   if (f.tipo && m.kind !== f.tipo) return false;
   if (f.mese && periodOf(m.date, p) !== f.mese) return false;
   if (f.conto && m.account !== f.conto) return false;
   if (f.cat && (m.kind !== "out" || m.currency !== "EUR" || categorize(m, cat) !== f.cat)) return false;
   if (f.q) {
-    const hay = `${m.party} ${displayParty(m.party)} ${m.info?.text ?? ""} ${m.account}`.toLowerCase();
+    const hay = `${m.party} ${displayParty(m.party)} ${m.info?.text ?? ""} ${m.account} ${tags.join(" ")}`.toLowerCase();
     if (!f.q.toLowerCase().split(/\s+/).every((w) => hay.includes(w))) return false;
   }
   return true;
 }
 
 /** Cosa dice la banca del movimento: si apre toccando la riga. */
-function MoveInfoList({ m }: { m: Movement }) {
+function MoveInfoList({ m, tags, back }: { m: Movement; tags: string[]; back: string }) {
   const d = moveDetails(m);
   return (
     <dl className="tx-details">
+      <dt>Etichette</dt>
+      <dd className="tag-edit">
+        {tags.map((t) => (
+          <form key={t} className="tag-chip" method="post" action="/api/tags">
+            <Link href={`/etichette?t=${encodeURIComponent(t)}`}>🏷 {t}</Link>
+            <input type="hidden" name="action" value="remove" />
+            <input type="hidden" name="id" value={m.id} />
+            <input type="hidden" name="tag" value={t} />
+            <input type="hidden" name="back" value={back} />
+            <button type="submit" aria-label={`Togli l’etichetta ${t}`} title="Togli">×</button>
+          </form>
+        ))}
+        <form className="tag-add" method="post" action="/api/tags">
+          <input type="hidden" name="action" value="add" />
+          <input type="hidden" name="id" value={m.id} />
+          <input type="hidden" name="back" value={back} />
+          <input name="tag" list="tag-names" placeholder={tags.length ? "Altra etichetta" : "es. Lisbona 2026"} aria-label="Nuova etichetta" maxLength={40} required />
+          <button className="btn btn-ghost" type="submit">Aggiungi</button>
+        </form>
+      </dd>
       <dt>Quando</dt>
       <dd>
         {dayLong(d.date)}
@@ -148,7 +172,10 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
     cat: isCategory(str("cat")) ? (str("cat") as CategoryKey) : "",
     conto: str("conto"),
     tipo: isKind(str("tipo")) ? (str("tipo") as Kind) : "",
+    etichetta: str("etichetta").slice(0, 60),
   };
+  // Il movimento appena modificato (etichette): resta aperto al ritorno
+  const opened = str("aperto");
   const shown = Math.min(5000, Math.max(PAGE, Number(str("n")) || PAGE));
 
   let data: MovementsResult | null = null;
@@ -156,6 +183,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   let hasBanks = false;
   let error: string | null = null;
   let p: PeriodCfg = CALENDAR;
+  let tagStore: TagStore = {};
   if (hasStore()) {
     try {
       hasBanks = (await listSessions()).length > 0;
@@ -164,6 +192,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
       if (hasBanks) data = await loadMovements(psuHeadersFrom(await headers()));
       // Le rate dei prestiti si riconoscono dall'importo, qualunque sia la controparte
       cat = await loadCatOpts(await listDebts().catch(() => []));
+      tagStore = await loadTagStore().catch(() => ({}));
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -174,9 +203,12 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   const all = data?.moves ?? [];
   const months = [...new Set(all.map((m) => periodOf(m.date, p)))].sort().reverse();
   const accounts = [...new Set(all.map((m) => m.account))].sort((a, b) => a.localeCompare(b));
-  const found = all.filter((m) => matches(m, f, cat, p));
+  const tagged = resolveTags(all, tagStore);
+  const tagNames = allTagNames(tagStore);
+  const tagsOf = (m: Movement) => tagged.get(m.id) ?? [];
+  const found = all.filter((m) => matches(m, f, cat, p, tagsOf(m)));
   const visible = found.slice(0, shown);
-  const filtered = !!(f.q || f.mese || f.cat || f.conto || f.tipo);
+  const filtered = !!(f.q || f.mese || f.cat || f.conto || f.tipo || f.etichetta);
   const sumIn = found.filter((m) => m.currency === "EUR" && m.amount > 0 && m.kind !== "internal").reduce((s, m) => s + m.amount, 0);
   const sumOut = found.filter((m) => m.currency === "EUR" && m.amount < 0 && m.kind !== "internal").reduce((s, m) => s - m.amount, 0);
   // Raggruppati per giorno, dal più recente
@@ -198,11 +230,12 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
         {all.length > 0 && <a className="btn btn-ghost" href="/api/movements/export" download>Scarica CSV</a>}
       </div>
       <p className="page-lead">
-        Tutte le entrate e le uscite dei conti collegati. Tocca un movimento per giorno e ora, luogo e se è stato pagato online. Totali e categorie del mese sono nel{" "}
-        <Link href="/report">Report</Link>.
+        Tutte le entrate e le uscite dei conti collegati. Tocca un movimento per giorno e ora, luogo, se è stato pagato online e per dargli un’etichetta (un viaggio, dei lavori): i totali sono in{" "}
+        <Link href="/etichette">Etichette</Link>. Totali e categorie del mese sono nel <Link href="/report">Report</Link>.
       </p>
 
       {error && <div className="notice error">{error}</div>}
+      {str("error") && <div className="notice error">{str("error").slice(0, 160)}</div>}
       {!hasBanks && !error && (
         <div className="card empty">
           <p>I movimenti arrivano dalle banche collegate.</p>
@@ -232,6 +265,14 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                   <option key={k} value={k}>{CATEGORIES[k].label}</option>
                 ))}
               </select>
+              {tagNames.length > 0 && (
+                <select name="etichetta" defaultValue={f.etichetta} aria-label="Etichetta">
+                  <option value="">Tutte le etichette</option>
+                  {tagNames.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+              )}
               {accounts.length > 1 && (
                 <select name="conto" defaultValue={f.conto} aria-label="Conto">
                   <option value="">Tutti i conti</option>
@@ -247,6 +288,12 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
               {filtered && <Link className="btn btn-ghost" href="/movimenti">Togli i filtri</Link>}
             </div>
           </form>
+
+          <datalist id="tag-names">
+            {tagNames.map((t) => (
+              <option key={t} value={t} />
+            ))}
+          </datalist>
 
           <nav className="periods" aria-label="Tipo di movimento">
             {KINDS.map((k) => (
@@ -265,6 +312,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
               </>
             )}
             {f.cat && <> · <Link href={`/report${f.mese ? `?mese=${f.mese}` : ""}`}>categorie nel Report</Link></>}
+            {f.etichetta && <> · <Link href={`/etichette?t=${encodeURIComponent(f.etichetta)}`}>riepilogo dell’etichetta</Link></>}
           </p>
 
           {found.length === 0 ? (
@@ -283,12 +331,15 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                   </h2>
                   <div className="card tx-card">
                     {d.moves.map((m) => (
-                      <details key={m.id} className="tx-item">
+                      <details key={m.id} className="tx-item" id={`mv-${m.id.replace(/[^\w-]/g, "_")}`} open={opened === m.id || undefined}>
                         <summary className="tx">
                           <span className="tx-party">
                             {displayParty(m.party)}
                             {TAG[m.kind] && <span className="tx-tag">{TAG[m.kind]}</span>}
                             {m.info?.pending && <span className="tx-tag">in attesa</span>}
+                            {tagsOf(m).map((t) => (
+                              <span key={t} className="tx-tag tx-label">🏷 {t}</span>
+                            ))}
                           </span>
                           <span className="tx-meta">
                             {m.account}
@@ -303,7 +354,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                           </span>
                           <span className={`tx-amount${m.amount > 0 ? " in" : ""}`}>{m.amount > 0 ? "+" : ""}{eur(m.amount)}</span>
                         </summary>
-                        <MoveInfoList m={m} />
+                        <MoveInfoList m={m} tags={tagsOf(m)} back={`${href(f, { n: shown > PAGE ? String(shown) : "", aperto: m.id })}#mv-${m.id.replace(/[^\w-]/g, "_")}`} />
                       </details>
                     ))}
                   </div>
@@ -331,6 +382,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
           )}
         </>
       )}
+      {opened && <ScrollIntoView id={`mv-${opened.replace(/[^\w-]/g, "_")}`} />}
       {data && all.length === 0 && data.errors.length === 0 && <p className="chart-note">Nessun movimento negli ultimi mesi.</p>}
     </main>
   );

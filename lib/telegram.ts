@@ -85,6 +85,17 @@ export async function setupBot(origin: string): Promise<void> {
   await redis()?.set(HOOK, url);
 }
 
+/**
+ * Indirizzo pubblico del sito, per i pulsanti che aprono una pagina: quello del webhook dei comandi,
+ * altrimenti SALDI_URL o il dominio di produzione di Vercel. null se non è in https (Telegram li rifiuta).
+ */
+export async function siteUrl(): Promise<string | null> {
+  const hook = await redis()?.get<string>(HOOK).catch(() => null);
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  const url = hook?.replace(/\/api\/telegram\/webhook$/, "") || process.env.SALDI_URL?.trim() || (vercel ? `https://${vercel}` : "");
+  return url.startsWith("https://") ? url.replace(/\/+$/, "") : null;
+}
+
 /** Primo passo del collegamento: un codice valido 15 minuti e il link che apre il bot con "/start <codice>". */
 export async function startLink(): Promise<{ url: string; bot: string }> {
   const r = redis();

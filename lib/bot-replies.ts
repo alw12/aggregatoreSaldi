@@ -17,6 +17,7 @@ import { periodCfg, periodName, periodOf, periodRange, periodStart } from "./per
 import { previousPeriod } from "./compare";
 import { BACK, COMMANDS, moveKey, type Button } from "./bot-commands";
 import { coachMessage } from "./budget-coach";
+import { defaultYear, reviewYears, yearMessage, yearReview } from "./year-review";
 
 export type { Button } from "./bot-commands";
 export { COMMANDS, moveKey, spendButtons } from "./bot-commands";
@@ -29,7 +30,8 @@ const MENU: Button[][] = [
   [{ text: "🏷 Categorie", data: "c:categorie" }, { text: "📋 Movimenti", data: "c:movimenti" }],
   [{ text: "🎯 Budget", data: "c:budget" }, { text: "🔁 Ricorrenti", data: "c:ricorrenti" }],
   [{ text: "📈 Investimenti", data: "c:investimenti" }, { text: "💳 Debiti e carte", data: "c:debiti" }],
-  [{ text: "🧭 Assistente budget", data: "c:assistente" }, { text: "⚠️ Avvisi", data: "c:avvisi" }],
+  [{ text: "🧭 Assistente budget", data: "c:assistente" }, { text: "🎆 Il tuo anno", data: "c:anno" }],
+  [{ text: "⚠️ Avvisi", data: "c:avvisi" }],
 ];
 
 const shift = (iso: string, days: number) => {
@@ -255,6 +257,13 @@ export function coachReply(o: Overview, today: string): Reply {
   return { text: text + movesNote(o), buttons: [[{ text: "🎯 Budget", data: "c:budget" }, { text: "🏷 Categorie", data: "c:categorie" }], BACK] };
 }
 
+/** Il riepilogo dell'anno (quello in corso, o nelle prime settimane di gennaio quello appena finito). */
+export function yearReply(o: Overview, today: string): Reply {
+  const year = defaultYear(reviewYears(o.moves), today);
+  const r = year ? yearReview(o.moves, year, today, catOpts(o), o.days) : null;
+  return { text: r ? yearMessage(r) + movesNote(o) : "🎆 Nessun movimento letto finora: il riepilogo dell’anno arriva quando Saldi ha i movimenti delle banche.", buttons: [[{ text: "🗓 Mese", data: "c:mese" }, ...BACK]] };
+}
+
 export function budgetReply(o: Overview, today: string): Reply {
   const cat = catOpts(o);
   const p = per(o);
@@ -366,6 +375,9 @@ export function replyFor(input: string, o: Overview, today: string): Reply {
     case "consigli":
     case "coach":
       return coachReply(o, today);
+    case "anno":
+    case "riepilogo":
+      return yearReply(o, today);
     case "ricorrenti":
     case "abbonamenti":
       return recurringReply(o, today);
