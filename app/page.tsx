@@ -16,8 +16,9 @@ import { monthsUntil, untilLabel } from "@/lib/pension-calc";
 import { runwayState } from "./runway";
 import { InflationCard, inflationState } from "./inflation";
 import { Delta } from "./delta";
-import { IconBubble, type IconName, type Tone } from "./icons";
+import { Icon, IconBubble, type IconName, type Tone } from "./icons";
 import { Spark } from "./spark";
+import { CountUp } from "./count-up";
 import { displayParty } from "@/lib/party";
 import { QuickEdit } from "./quick-edit";
 import { Nav } from "./nav";
@@ -52,20 +53,13 @@ const tiny = (n: number) => n > 0 && n < 0.005;
 
 const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
 
-/** Il totale grande, con i centesimi in tono minore. */
-function HeroAmount({ value }: { value: number }) {
-  const parts = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).formatToParts(value);
-  const i = parts.findIndex((p) => p.type === "decimal");
-  if (i === -1) return <>{parts.map((p) => p.value).join("")}</>;
-  const head = parts.slice(0, i).map((p) => p.value).join("");
-  const tail = parts.slice(i).map((p) => p.value).join("");
-  return (
-    <>
-      {head}
-      <span className="cents">{tail}</span>
-    </>
-  );
-}
+/** Azioni rapide sotto il totale. */
+const QUICK: { href: string; label: string; icon: IconName }[] = [
+  { href: "/movimenti", label: "Movimenti", icon: "list" },
+  { href: "/bonifici", label: "Bonifico", icon: "send" },
+  { href: "/report", label: "Report", icon: "report" },
+  { href: "/scadenze", label: "Scadenze", icon: "calendar" },
+];
 
 /** Una riga apribile della Panoramica: chiusa mostra nome e totale, aperta le singole voci. Sta dentro un riquadro `.groups`. */
 function Group({ title, meta, sum, neg, icon, children, foot }: { title: React.ReactNode; meta: React.ReactNode; sum: React.ReactNode; neg?: boolean; icon?: [IconName, Tone]; children: React.ReactNode; foot?: React.ReactNode }) {
@@ -201,7 +195,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                 <span className="live-dot" aria-hidden /> {o.refreshing ? "rilettura in corso…" : <>{o.accountsCount} {o.accountsCount === 1 ? "conto" : "conti"} · letti {when(o.oldestFetch)}</>}
               </span>
             </div>
-            <div className="hero-value"><HeroAmount value={t.net} /></div>
+            <div className="hero-value"><CountUp value={t.net} /></div>
             <div className="hero-chips">
               {month && (
                 <span className="chip">
@@ -225,6 +219,16 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               ))}
             </div>
           </section>
+
+          {/* Le cose che si fanno più spesso, a un tocco, come nelle app delle banche */}
+          <nav className="quick-actions" aria-label="Azioni rapide">
+            {QUICK.map((q) => (
+              <Link key={q.href} href={q.href} className="quick-action">
+                <span className="quick-icon"><Icon name={q.icon} size={22} /></span>
+                <span>{q.label}</span>
+              </Link>
+            ))}
+          </nav>
 
           {o.failed > 0 && <div className="notice">{o.failed} {o.failed === 1 ? "conto non letto, escluso" : "conti non letti, esclusi"} dai totali.</div>}
 

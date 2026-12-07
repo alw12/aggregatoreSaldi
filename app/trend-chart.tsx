@@ -107,14 +107,15 @@ export function TrendChart({ points, unit = "eur", label, slot = 1 }: { points: 
         <text className="tick" x={PAD.left} y={H - 6}>{when(first.date)}</text>
         {points.length > 1 && <text className="tick" x={width - PAD.right} y={H - 6} textAnchor="end">{when(last.date)}</text>}
         <path className="trend-area" d={geo.area} />
-        <path className="trend-line" d={geo.path} />
+        {/* pathLength 1: la linea si disegna da sinistra (globals.css), qualunque sia la sua lunghezza */}
+        <path className="trend-line" d={geo.path} pathLength={1} />
         {h && (
           <>
             <line className="crosshair" x1={geo.x(hover!)} x2={geo.x(hover!)} y1={PAD.top} y2={PAD.top + geo.ih} />
             <circle className="trend-dot" cx={geo.x(hover!)} cy={geo.y(h.value)} r={4.5} />
           </>
         )}
-        {!h && <circle className="trend-dot" cx={geo.x(points.length - 1)} cy={geo.y(last.value)} r={4} />}
+        {!h && <circle className="trend-dot trend-last" cx={geo.x(points.length - 1)} cy={geo.y(last.value)} r={4} />}
       </svg>
       {h && (
         <div

@@ -1,4 +1,5 @@
 import { Nav } from "@/app/nav";
+import { AddFold } from "@/app/add-fold";
 import {
   ASSET_CLASSES,
   BROKERS,
@@ -156,51 +157,52 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
         );
       })}
 
-      <form className="card form-grid" method="post" action="/api/portfolio">
-        <div className="form-title">Aggiungi o aggiorna posizione</div>
-        <p className="form-hint">
-          Per aggiornare dopo un acquisto del PAC, reinserisci lo stesso ISIN e broker con le quote totali nuove.
-          Le posizioni Scalable si aggiornano anche da sole, con la sincronizzazione automatica.
-        </p>
-        <label>
-          Broker
-          <select name="broker" defaultValue={lastBroker}>
-            {BROKERS.map((b) => (
-              <option key={b} value={b}>{b}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          ISIN o simbolo
-          <input name="id" required placeholder="es. IE00B44Z5B48, per Bitcoin BTC-EUR" autoCapitalize="characters" />
-        </label>
-        <label>
-          Quote totali possedute
-          <input name="qty" required inputMode="decimal" placeholder="es. 12,3456" />
-        </label>
-        <label>
-          Prezzo medio di carico in € (facoltativo, per vedere guadagno e perdita)
-          <input name="avgCost" inputMode="decimal" placeholder="es. 98,40" />
-        </label>
-        <label>
-          Tipo
-          <select name="assetClass" defaultValue="">
-            <option value="">Automatico (dal nome)</option>
-            {Object.entries(ASSET_CLASSES).map(([k, label]) => (
-              <option key={k} value={k}>{label}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Nome (facoltativo)
-          <input name="name" placeholder="es. MSCI ACWI" />
-        </label>
-        <label>
-          Prezzo manuale in € (facoltativo, usato se il prezzo live non è disponibile)
-          <input name="manualPrice" inputMode="decimal" placeholder="es. 245,10" />
-        </label>
-        <button className="btn btn-primary" type="submit">Salva</button>
-      </form>
+      <AddFold title={"Aggiungi o aggiorna posizione"} open={holdings.length === 0}>
+        <form className="form-grid" method="post" action="/api/portfolio">
+          <p className="form-hint">
+            Per aggiornare dopo un acquisto del PAC, reinserisci lo stesso ISIN e broker con le quote totali nuove.
+            Le posizioni Scalable si aggiornano anche da sole, con la sincronizzazione automatica.
+          </p>
+          <label>
+            Broker
+            <select name="broker" defaultValue={lastBroker}>
+              {BROKERS.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            ISIN o simbolo
+            <input name="id" required placeholder="es. IE00B44Z5B48, per Bitcoin BTC-EUR" autoCapitalize="characters" />
+          </label>
+          <label>
+            Quote totali possedute
+            <input name="qty" required inputMode="decimal" placeholder="es. 12,3456" />
+          </label>
+          <label>
+            Prezzo medio di carico in € (facoltativo, per vedere guadagno e perdita)
+            <input name="avgCost" inputMode="decimal" placeholder="es. 98,40" />
+          </label>
+          <label>
+            Tipo
+            <select name="assetClass" defaultValue="">
+              <option value="">Automatico (dal nome)</option>
+              {Object.entries(ASSET_CLASSES).map(([k, label]) => (
+                <option key={k} value={k}>{label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Nome (facoltativo)
+            <input name="name" placeholder="es. MSCI ACWI" />
+          </label>
+          <label>
+            Prezzo manuale in € (facoltativo, usato se il prezzo live non è disponibile)
+            <input name="manualPrice" inputMode="decimal" placeholder="es. 245,10" />
+          </label>
+          <button className="btn btn-primary" type="submit">Salva</button>
+        </form>
+      </AddFold>
       <ImportForm brokers={BROKERS} defaultBroker={lastBroker} />
     </main>
   );

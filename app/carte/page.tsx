@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddFold } from "@/app/add-fold";
 import { Nav } from "@/app/nav";
 import { loadCards, type CreditCardView } from "@/lib/cards";
 import { Meter } from "@/app/charts";
@@ -52,7 +53,7 @@ export default async function CardsPage({ searchParams }: PageProps<"/carte">) {
             <div style={{ textAlign: "right" }}>
               <div className={`amount${c.balance > 0 ? " neg" : ""}`}>{eur(-c.balance)}</div>
               <div className="row-actions">
-                <Link className="btn btn-ghost" href={`/carte?edit=${c.id}`}>Modifica</Link>
+                <Link className="btn btn-ghost" href={`/carte?edit=${c.id}#modulo`}>Modifica</Link>
                 <form method="post" action="/api/cards" style={{ display: "inline" }}>
                   <input type="hidden" name="action" value="delete" />
                   <input type="hidden" name="id" value={c.id} />
@@ -64,36 +65,37 @@ export default async function CardsPage({ searchParams }: PageProps<"/carte">) {
         ))}
       </section>
 
-      <form key={editing?.id ?? "new"} className="card form-grid" method="post" action="/api/cards">
-        <div className="form-title">{editing ? `Modifica ${editing.name}` : "Aggiungi carta"}</div>
-        <p className="form-hint">
-          L’importo speso viene sottratto dal totale fino all’addebito. Aggiornalo dall’app della banca e azzeralo dopo
-          l’addebito sul conto. Non inserire mai il numero completo, il CVV o la scadenza.
-        </p>
-        {editing && <input type="hidden" name="id" value={editing.id} />}
-        <label>
-          Nome
-          <input name="name" required placeholder="es. Amex Oro" defaultValue={editing?.name} />
-        </label>
-        <label>
-          Ultime 4 cifre (facoltativo)
-          <input name="last4" inputMode="numeric" maxLength={4} pattern="\d{4}" placeholder="es. 1234" autoComplete="off" defaultValue={editing?.last4 ?? undefined} />
-        </label>
-        <label>
-          Speso da addebitare in €
-          <input name="balance" required inputMode="decimal" placeholder="es. 432,10" defaultValue={it(editing?.balance ?? null)} />
-        </label>
-        <label>
-          Plafond mensile in € (facoltativo)
-          <input name="limit" inputMode="decimal" placeholder="es. 3.000" defaultValue={it(editing?.limit ?? null)} />
-        </label>
-        <label>
-          Giorno di addebito (facoltativo)
-          <input name="chargeDay" inputMode="numeric" placeholder="es. 15" defaultValue={editing?.chargeDay ?? undefined} />
-        </label>
-        <button className="btn btn-primary" type="submit">Salva</button>
-        {editing && <Link className="btn btn-ghost" href="/carte">Annulla</Link>}
-      </form>
+      <AddFold title={editing ? `Modifica ${editing.name}` : "Aggiungi carta"} open={!!editing || cards.length === 0}>
+        <form key={editing?.id ?? "new"} className="form-grid" method="post" action="/api/cards">
+          <p className="form-hint">
+            L’importo speso viene sottratto dal totale fino all’addebito. Aggiornalo dall’app della banca e azzeralo dopo
+            l’addebito sul conto. Non inserire mai il numero completo, il CVV o la scadenza.
+          </p>
+          {editing && <input type="hidden" name="id" value={editing.id} />}
+          <label>
+            Nome
+            <input name="name" required placeholder="es. Amex Oro" defaultValue={editing?.name} />
+          </label>
+          <label>
+            Ultime 4 cifre (facoltativo)
+            <input name="last4" inputMode="numeric" maxLength={4} pattern="\d{4}" placeholder="es. 1234" autoComplete="off" defaultValue={editing?.last4 ?? undefined} />
+          </label>
+          <label>
+            Speso da addebitare in €
+            <input name="balance" required inputMode="decimal" placeholder="es. 432,10" defaultValue={it(editing?.balance ?? null)} />
+          </label>
+          <label>
+            Plafond mensile in € (facoltativo)
+            <input name="limit" inputMode="decimal" placeholder="es. 3.000" defaultValue={it(editing?.limit ?? null)} />
+          </label>
+          <label>
+            Giorno di addebito (facoltativo)
+            <input name="chargeDay" inputMode="numeric" placeholder="es. 15" defaultValue={editing?.chargeDay ?? undefined} />
+          </label>
+          <button className="btn btn-primary" type="submit">Salva</button>
+          {editing && <Link className="btn btn-ghost" href="/carte">Annulla</Link>}
+        </form>
+      </AddFold>
     </main>
   );
 }

@@ -1,4 +1,8 @@
-/** Le sezioni dell'app in cinque gruppi: le stesse in testata (web) e nella barra in basso (telefono). */
+/**
+ * Le sezioni dell'app in cinque gruppi: le stesse in testata (web) e nella barra in basso (telefono).
+ * Le pagine affini (es. Portafoglio e Buoni) stanno sotto una voce sola e si passa dall'una all'altra
+ * con le schede in cima alla pagina (HUBS).
+ */
 export type NavItem = { href: string; label: string };
 export type NavGroup = { key: "riepilogo" | "spese" | "patrimonio" | "futuro" | "strumenti"; label: string; items: NavItem[] };
 
@@ -20,10 +24,7 @@ export const NAV: NavGroup[] = [
       { href: "/movimenti", label: "Movimenti" },
       { href: "/report", label: "Report" },
       { href: "/budget", label: "Budget" },
-      { href: "/abbonamenti", label: "Abbonamenti" },
       { href: "/scadenze", label: "Scadenze" },
-      { href: "/auto", label: "Auto" },
-      { href: "/730", label: "Spese 730" },
     ],
   },
   {
@@ -33,11 +34,8 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/conti", label: "Conti" },
       { href: "/investimenti", label: "Investimenti" },
-      { href: "/portfolio", label: "Portafoglio" },
-      { href: "/buoni", label: "Buoni" },
+      { href: "/debiti", label: "Debiti e carte" },
       { href: "/beni", label: "Beni" },
-      { href: "/carte", label: "Carte" },
-      { href: "/debiti", label: "Debiti" },
     ],
   },
   {
@@ -45,31 +43,64 @@ export const NAV: NavGroup[] = [
     key: "futuro",
     label: "Futuro",
     items: [
-      { href: "/stipendio", label: "Stipendio" },
-      { href: "/pensione", label: "Pensione" },
       { href: "/obiettivi", label: "Obiettivi" },
       { href: "/consigli", label: "Verso il milione" },
+      { href: "/stipendio", label: "Stipendio" },
+      { href: "/pensione", label: "Pensione" },
     ],
   },
   {
-    // Azioni e impostazioni
+    // Azioni, calcoli e impostazioni
     key: "strumenti",
     label: "Strumenti",
     items: [
       { href: "/bonifici", label: "Bonifici" },
+      { href: "/auto", label: "Auto" },
+      { href: "/730", label: "Spese 730" },
       { href: "/avvisi", label: "Avvisi" },
-      { href: "/connect", label: "Collega banca" },
       { href: "/claude", label: "Claude" },
     ],
   },
 ];
 
+/** Pagine affini sotto una voce del menu: la prima è quella della voce, le altre si aprono dalle schede. */
+export const HUBS: NavItem[][] = [
+  [
+    { href: "/conti", label: "Conti manuali" },
+    { href: "/connect", label: "Collega banca" },
+  ],
+  [
+    { href: "/investimenti", label: "Riepilogo" },
+    { href: "/portfolio", label: "Portafoglio" },
+    { href: "/buoni", label: "Buoni postali" },
+  ],
+  [
+    { href: "/debiti", label: "Debiti" },
+    { href: "/carte", label: "Carte di credito" },
+  ],
+  [
+    { href: "/scadenze", label: "Prossime" },
+    { href: "/abbonamenti", label: "Abbonamenti" },
+  ],
+];
+
+const top = (path: string) => `/${path.split("/")[1] ?? ""}`;
+
 // Pagine senza voce propria: si accendono quella e il gruppo da cui ci si arriva
-const ALIASES: Record<string, string> = { "/categorie": "/movimenti", "/banca": "/" };
+const ALIASES: Record<string, string> = {
+  "/categorie": "/movimenti",
+  "/banca": "/",
+  ...Object.fromEntries(HUBS.flatMap((hub) => hub.slice(1).map((i) => [i.href, hub[0].href]))),
+};
+
+/** Le schede della pagina `current`, se fa parte di un gruppo di pagine affini. */
+export function hubOf(current: string): NavItem[] | null {
+  return HUBS.find((hub) => hub.some((i) => i.href === top(current))) ?? null;
+}
 
 /** Gruppo e voce della pagina `current` (es. "/portfolio"); se non è nel menu, il primo gruppo senza voce accesa. */
 export function locate(current: string): { group: NavGroup; item: NavItem | null } {
-  const path = ALIASES[`/${current.split("/")[1] ?? ""}`] ?? current;
+  const path = ALIASES[top(current)] ?? current;
   for (const group of NAV) {
     const item = group.items.find((i) => (i.href === "/" ? path === "/" : path === i.href || path.startsWith(`${i.href}/`)));
     if (item) return { group, item };

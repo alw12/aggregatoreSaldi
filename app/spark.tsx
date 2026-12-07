@@ -9,7 +9,7 @@ export function Spark({ values }: { values: number[] }) {
   const d = values.map((v, i) => `${i ? "L" : "M"}${((i / (values.length - 1)) * W).toFixed(1)},${(H - 2 - ((v - lo) / span) * (H - 4)).toFixed(1)}`).join("");
   return (
     <svg className="spark" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden>
-      <path d={d} />
+      <path d={d} pathLength={1} />
     </svg>
   );
 }

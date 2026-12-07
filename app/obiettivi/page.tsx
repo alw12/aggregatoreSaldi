@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddFold } from "@/app/add-fold";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { psuHeadersFrom } from "@/lib/data";
@@ -72,7 +73,7 @@ export default async function GoalsPage({ searchParams }: PageProps<"/obiettivi"
           return (
             <section key={g.id} className="card bank">
               <div className="bank-head"><div className="bank-name">{g.name}</div><div className="bank-sum">{eur(g.target)}</div></div>
-              <p className="chart-note">Il conto collegato non è stato letto o non c’è più: <Link href={`/obiettivi?edit=${g.id}`}>cambia il collegamento</Link>.</p>
+              <p className="chart-note">Il conto collegato non è stato letto o non c’è più: <Link href={`/obiettivi?edit=${g.id}#modulo`}>cambia il collegamento</Link>.</p>
             </section>
           );
         }
@@ -131,7 +132,7 @@ export default async function GoalsPage({ searchParams }: PageProps<"/obiettivi"
                   </form>
                 </details>
               )}
-              <Link className="btn btn-ghost" href={`/obiettivi?edit=${g.id}`}>Modifica</Link>
+              <Link className="btn btn-ghost" href={`/obiettivi?edit=${g.id}#modulo`}>Modifica</Link>
               <form method="post" action="/api/goals">
                 <input type="hidden" name="action" value="delete" />
                 <input type="hidden" name="id" value={g.id} />
@@ -144,45 +145,46 @@ export default async function GoalsPage({ searchParams }: PageProps<"/obiettivi"
 
       {!goals.length && !loadError && <div className="card empty"><p>Nessun obiettivo. Aggiungi il primo qui sotto, per esempio un fondo emergenza di 3-6 mesi di spese.</p></div>}
 
-      <form key={editing?.id ?? "new"} className="card form-grid" method="post" action="/api/goals" style={{ marginTop: 14 }}>
-        <div className="form-title">{editing ? `Modifica ${editing.name}` : "Aggiungi un obiettivo"}</div>
-        {editing && <input type="hidden" name="id" value={editing.id} />}
-        <label>
-          Nome
-          <input name="name" required maxLength={80} placeholder="es. Fondo emergenza" defaultValue={editing?.name} />
-        </label>
-        <label>
-          Traguardo in €
-          <input name="target" required inputMode="decimal" placeholder={avg && avg.spending > 0 ? `es. ${Math.round(avg.spending * 6)} (6 mesi di spese)` : "es. 6.000"} defaultValue={it(editing?.target ?? null)} />
-        </label>
-        <label>
-          Entro (facoltativo)
-          <input name="deadline" type="month" defaultValue={editing?.deadline ?? undefined} />
-        </label>
-        <label>
-          Quanto hai già
-          <select name="link" defaultValue={editing ? linkValue(editing.link) : "manual"}>
-            <option value="manual">Lo scrivo io</option>
-            <option value="cash">Tutta la liquidità</option>
-            <option value="net">Il patrimonio netto</option>
-            {accounts.map((a) => <option key={a.id} value={`account:${a.id}`}>Conto: {a.name}</option>)}
-          </select>
-        </label>
-        <label>
-          Già messo da parte in € (se lo scrivi tu)
-          <input name="saved" inputMode="decimal" placeholder="es. 1.200" defaultValue={it(editing?.saved ?? null)} />
-        </label>
-        <label>
-          Quanto ci metti al mese in € (facoltativo)
-          <input name="monthly" inputMode="decimal" placeholder={avg && avg.saved > 0 ? `vuoto = risparmio medio, ${eur0(avg.saved)}` : "es. 300"} defaultValue={it(editing?.monthly ?? null)} />
-        </label>
-        <label>
-          Nota (facoltativo)
-          <input name="note" maxLength={200} placeholder="es. sul conto deposito" defaultValue={editing?.note ?? undefined} />
-        </label>
-        <button className="btn btn-primary" type="submit">Salva</button>
-        {editing && <Link className="btn btn-ghost" href="/obiettivi">Annulla</Link>}
-      </form>
+      <AddFold title={editing ? `Modifica ${editing.name}` : "Aggiungi un obiettivo"} open={!!editing || goals.length === 0}>
+        <form key={editing?.id ?? "new"} className="form-grid" method="post" action="/api/goals">
+          {editing && <input type="hidden" name="id" value={editing.id} />}
+          <label>
+            Nome
+            <input name="name" required maxLength={80} placeholder="es. Fondo emergenza" defaultValue={editing?.name} />
+          </label>
+          <label>
+            Traguardo in €
+            <input name="target" required inputMode="decimal" placeholder={avg && avg.spending > 0 ? `es. ${Math.round(avg.spending * 6)} (6 mesi di spese)` : "es. 6.000"} defaultValue={it(editing?.target ?? null)} />
+          </label>
+          <label>
+            Entro (facoltativo)
+            <input name="deadline" type="month" defaultValue={editing?.deadline ?? undefined} />
+          </label>
+          <label>
+            Quanto hai già
+            <select name="link" defaultValue={editing ? linkValue(editing.link) : "manual"}>
+              <option value="manual">Lo scrivo io</option>
+              <option value="cash">Tutta la liquidità</option>
+              <option value="net">Il patrimonio netto</option>
+              {accounts.map((a) => <option key={a.id} value={`account:${a.id}`}>Conto: {a.name}</option>)}
+            </select>
+          </label>
+          <label>
+            Già messo da parte in € (se lo scrivi tu)
+            <input name="saved" inputMode="decimal" placeholder="es. 1.200" defaultValue={it(editing?.saved ?? null)} />
+          </label>
+          <label>
+            Quanto ci metti al mese in € (facoltativo)
+            <input name="monthly" inputMode="decimal" placeholder={avg && avg.saved > 0 ? `vuoto = risparmio medio, ${eur0(avg.saved)}` : "es. 300"} defaultValue={it(editing?.monthly ?? null)} />
+          </label>
+          <label>
+            Nota (facoltativo)
+            <input name="note" maxLength={200} placeholder="es. sul conto deposito" defaultValue={editing?.note ?? undefined} />
+          </label>
+          <button className="btn btn-primary" type="submit">Salva</button>
+          {editing && <Link className="btn btn-ghost" href="/obiettivi">Annulla</Link>}
+        </form>
+      </AddFold>
     </main>
   );
 }

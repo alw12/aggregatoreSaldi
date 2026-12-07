@@ -218,7 +218,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
       {all.length > 0 && (
         <>
           <form className="tx-filters" method="get" action="/movimenti" role="search">
-            <input type="search" name="q" defaultValue={f.q} placeholder="Cerca: esercente, causale, conto…" aria-label="Cerca tra i movimenti" />
+            <input type="search" name="q" defaultValue={f.q} placeholder="Cerca: esercente, causale, conto…" aria-label="Cerca tra i movimenti" autoFocus={str("cerca") === "1"} />
             <div className="tx-selects">
               <select name="mese" defaultValue={f.mese} aria-label="Mese">
                 <option value="">Tutti i mesi</option>
