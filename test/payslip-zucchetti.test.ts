@@ -43,19 +43,21 @@ describe("PDF con font CID", () => {
 
 /** Un cedolino inventato con le posizioni del modello Zucchetti: pagina 1 cartellino, 2 voci, 3 totali. */
 const z = (page: number, x: number, y: number, text: string): TextItem => ({ x, y, text, page });
-const header = (p: number) => [
+const header = (p: number, period: string) => [
   z(p, 36, -4, "Modello per procedure della ZUCCHETTI di Lodi"),
   z(p, 85, 804, "ESEMPIO INDUSTRIE SPA"),
   z(p, 69, 772, "FIRENZE"),
   z(p, 237, 772, "(FI)"),
-  z(p, 431, 729, "Marzo 2027"),
+  z(p, 431, 729, period),
   z(p, 99, 695, "ROSSI MARIO"),
   z(p, 30, 669, "01-02-1990"),
   z(p, 77, 668, "15-09-2020"),
 ];
 const zslip: TextItem[] = [
   z(1, 431, 729, "Febbraio"), z(1, 460, 729, "2027"), z(1, 60, 500, "8,00"),
-  ...header(2),
+  ...header(2, "Marzo 2027  1/28"),
+  z(2, 39, 546, "Z00010"), z(2, 69, 546, "Anticipo Retribuzione"), z(2, 281, 546, "15,00000"), z(2, 364, 546, "160,00000"), z(2, 537, 546, "2.400,00"),
+  z(2, 39, 536, "Z00015"), z(2, 69, 536, "Recupero Anticipo        MP"), z(2, 462, 536, "2.400,00"),
   z(2, 39, 515, "Z00020"), z(2, 69, 515, "Retribuzione Ordinaria   MP"), z(2, 281, 515, "15,00000"), z(2, 364, 515, "160,00000"), z(2, 537, 515, "2.400,00"),
   z(2, 39, 421, "Z00000"), z(2, 69, 421, "Contributo IVS"), z(2, 284, 421, "2.400,00"), z(2, 373, 421, "9,19000"), z(2, 469, 421, "220,56"),
   z(2, 39, 411, "Z00071"), z(2, 69, 411, "Contributo CIGS"), z(2, 284, 411, "2.400,00"), z(2, 373, 411, "0,30000"), z(2, 478, 411, "7,20"),
@@ -63,14 +65,15 @@ const zslip: TextItem[] = [
   z(2, 39, 338, "F03020"), z(2, 69, 338, "Ritenute IRPEF"), z(2, 469, 338, "330,00"),
   z(2, 39, 307, "F09110"), z(2, 69, 307, "Addizionale regionale"), z(2, 402, 307, "100,00"), z(2, 473, 307, "20,00"),
   z(2, 39, 296, "F09130"), z(2, 69, 296, "Addizionale comunale"), z(2, 407, 296, "50,00"), z(2, 473, 296, "10,00"),
-  ...header(3),
+  ...header(3, "Marzo 2027  29/31"),
+  z(3, 39, 484, "Z00346"), z(3, 69, 484, "Esonero IVS L. 197/2022"), z(3, 290, 484, "2.400,00"), z(3, 373, 484, "7,00000"), z(3, 544, 484, "168,00"),
   z(3, 69, 546, "Quota T.F.R."), z(3, 290, 546, "177,78"),
   z(3, 30, 121, "Ferie"), z(3, 122, 121, "10,00000"), z(3, 188, 121, "40,00000"), z(3, 252, 121, "8,00000"), z(3, 317, 121, "42,00000"),
   z(3, 30, 110, "Permessi"), z(3, 188, 111, "6,00000"), z(3, 317, 111, "6,00000"),
   z(3, 122, 132, "Residuo AP"), z(3, 188, 132, "Maturato"), z(3, 252, 132, "Goduto"), z(3, 317, 132, "Saldo"),
-  z(3, 547, 136, "2.400,00"), z(3, 547, 124, "587,76"),
+  z(3, 547, 136, "4.968,00"), z(3, 547, 124, "2.987,76"),
   z(3, 240, 187, "Imp. IRPEF"), z(3, 245, 174, "6.516,72"),
-  z(3, 562, 112, "0,76"), z(3, 510, 94, "1.813,00"),
+  z(3, 562, 112, "0,76"), z(3, 510, 94, "1.981,00"),
   z(3, 424, 76, "BANCA ESEMPIO SPA"), z(3, 424, 65, "FIRENZE"), z(3, 424, 56, "IBAN"), z(3, 446, 56, "IT60X0542811101000000123456"),
 ];
 
@@ -82,14 +85,14 @@ describe("cedolino Zucchetti", () => {
       birthDate: "1990-02-01", hiredAt: "2020-09-15", bank: "BANCA ESEMPIO SPA", iban: "IT60X0542811101000000123456",
     });
   });
-  it("totali, tasse, contributi, TFR, ferie e permessi", () => {
+  it("totali senza anticipo e recupero, esonero tolto dai contributi, voci su due pagine", () => {
     expect(p).toMatchObject({
-      gross: 2400, deductions: 587.76, net: 1813, taxable: 2172.24, irpef: 330, inps: 227.76, surcharges: 30,
+      gross: 2568, deductions: 587.76, net: 1981, taxable: 2172.24, irpef: 330, inps: 59.76, surcharges: 30,
       tfrMonth: 177.78, tfrToFund: false, pensionEmployee: 0, taxableYear: 6516.72, leaveHours: 42, rolHours: 6,
     });
   });
   it("senza periodo non è un cedolino", () => {
-    expect(() => parsePayslip(zslip.filter((i) => i.text !== "Marzo 2027"))).toThrow("mese");
+    expect(() => parsePayslip(zslip.filter((i) => !i.text.startsWith("Marzo 2027")))).toThrow("mese");
   });
 });
 

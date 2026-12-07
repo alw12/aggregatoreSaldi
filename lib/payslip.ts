@@ -83,10 +83,12 @@ export function parsePayslip(items: TextItem[], now = new Date()): Payslip {
  * pagina. Le pagine senza il periodo (es. il cartellino presenze) si saltano.
  */
 function parseZucchetti(all: TextItem[], now: Date): Payslip {
-  const head = all.find((i) => i.y > 700 && i.x > 380 && MONTH_RE.test(i.text.toLowerCase()));
+  // "Ottobre 2024", anche con le righe delle voci su più pagine: "Ottobre 2024  1/28", "Ottobre 2024  29/31"
+  const period = (i: TextItem) => (i.y > 700 && i.x > 380 ? i.text.toLowerCase().replace(/\s+\d+\/\d+$/, "").trim().match(MONTH_RE) : null);
+  const head = all.find(period);
   if (!head) throw new Error("Non trovo il mese del cedolino: il formato non è quello atteso");
-  const month = ymOf(head.text.toLowerCase().match(MONTH_RE)!);
-  const pages = new Set(all.filter((i) => i.y > 700 && i.x > 380 && i.text === head.text).map((i) => i.page));
+  const month = ymOf(period(head)!);
+  const pages = new Set(all.filter((i) => period(i)?.[0] === period(head)![0]).map((i) => i.page));
   const items = all.filter((i) => pages.has(i.page));
   const near = (y: number, x0: number, x1: number, tol = 2.5) => items.filter((i) => Math.abs(i.y - y) <= tol && i.x >= x0 && i.x < x1);
   const num = (y: number, x0: number, x1: number, tol = 2.5) => near(y, x0, x1, tol).map((i) => itNumber(i.text)).find((n) => n !== null) ?? null;
@@ -117,11 +119,16 @@ function parseZucchetti(all: TextItem[], now: Date): Payslip {
   let inps = 0, surcharges = 0, pensionEmployee = 0;
   let irpef: number | null = null, taxable: number | null = null, tfrMonth: number | null = null, tfrToFund = false;
   let mealVouchers: number | null = null;
+  // Retribuzione pagata in anticipo e poi recuperata: entra nelle competenze e nelle trattenute, ma si annulla
+  let recovered = 0;
   for (const r of rows) {
     const d = r.desc;
     const w = withheld(r);
     if (!d) continue;
-    if (/^contribut/i.test(d) && w !== null) inps += w;
+    if (/^recupero anticip/i.test(d) && w !== null) recovered += w;
+    else if (/^contribut/i.test(d) && w !== null) inps += w;
+    // Esonero contributivo: torna in busta tra le competenze, quindi riduce i contributi a tuo carico
+    else if (/^esonero/i.test(d) && cell(r, 505, 600) !== null) inps -= cell(r, 505, 600) ?? 0;
     else if (/addiz/i.test(d) && w !== null) surcharges += w;
     else if (/^ritenut[ae] irpef/i.test(d) && w !== null) irpef = (irpef ?? 0) + w;
     else if (/^imponibile irpef/i.test(d) && base(r) !== null) taxable = base(r);
@@ -133,10 +140,12 @@ function parseZucchetti(all: TextItem[], now: Date): Payslip {
   }
 
   // Totali in fondo: competenze sopra, trattenute sotto, netto nel riquadro
-  const gross = num(136, 520, 600, 3);
-  const deductions = num(124, 520, 600, 3);
+  const totalPaid = num(136, 520, 600, 3);
+  const totalWithheld = num(124, 520, 600, 3);
   const net = num(94, 470, 556, 3);
-  if (gross === null || net === null) throw new Error("Non trovo netto e totale competenze: il formato non è quello atteso");
+  if (totalPaid === null || net === null) throw new Error("Non trovo netto e totale competenze: il formato non è quello atteso");
+  const gross = r2(totalPaid - recovered);
+  const deductions = totalWithheld === null ? null : r2(totalWithheld - recovered);
 
   const dates = near(669, 20, 140, 4).filter((i) => /^\d{2}-\d{2}-\d{4}$/.test(i.text)).sort((a, b) => a.x - b.x);
   const birth = dates.find((d) => Number(d.text.slice(6)) < now.getUTCFullYear() - 14);
