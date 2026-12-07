@@ -5,9 +5,9 @@ import { listCatRules } from "./cat-store";
 import { getBudget } from "./budget-store";
 import { periodCfg } from "./period";
 import { todayRome } from "./history";
-import { MAX_SINGLE, liveMessage, pickNewSpending, spendMessage, spendSummary, fingerprint, type LiveSpend, type SentSpend } from "./spend-notify";
+import { MAX_SINGLE, duplicateMessage, duplicateTransfer, liveMessage, pickNewSpending, spendMessage, spendSummary, fingerprint, type LiveSpend, type SentSpend } from "./spend-notify";
 import { notifySince, sendTelegram, telegramChat, telegramConfigured } from "./telegram";
-import { BACK, spendButtons } from "./bot-commands";
+import { BACK, moveKey, spendButtons } from "./bot-commands";
 
 /** Spese comunicate su Telegram (id del movimento → impronta) e pagamenti arrivati dal telefono. */
 const SENT = "saldi:tg:sent";
@@ -17,7 +17,7 @@ const LIVE_DAYS = 10;
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
-export type SpendRun = { at: string; notified: number; silent: number; error?: string };
+export type SpendRun = { at: string; notified: number; silent: number; duplicates?: number; error?: string };
 const LAST = "saldi:tg:last";
 
 export async function lastSpendRun(): Promise<SpendRun | null> {
@@ -42,8 +42,10 @@ export async function notifyNewSpending(moves: Movement[]): Promise<number> {
   ]);
   const pick = pickNewSpending(moves, sent, Object.values(liveMap), since, today);
   const claimed: Movement[] = [];
+  const fresh: Movement[] = []; // anche quelli senza messaggio proprio: un bonifico doppio si avvisa comunque
   for (const m of [...pick.notify, ...pick.silent]) {
     if (await r.hsetnx(SENT, m.id, { fp: fingerprint(m), date: m.date } satisfies SentSpend)) {
+      fresh.push(m);
       if (pick.notify.includes(m)) claimed.push(m);
     }
   }
@@ -65,7 +67,20 @@ export async function notifyNewSpending(moves: Movement[]): Promise<number> {
     const unsent = claimed.length > MAX_SINGLE ? claimed : claimed.slice(run.notified);
     if (unsent.length) await r.hdel(SENT, ...unsent.map((m) => m.id)).catch(() => undefined);
   }
-  if (claimed.length || run.error) await r.set(LAST, run).catch(() => undefined);
+  // Bonifici doppi: stessa persona, stesso importo, a pochi giorni. Un avviso a coppia, dopo il messaggio della spesa
+  const warned = new Set<string>();
+  for (const m of fresh) {
+    const twin = duplicateTransfer(m, moves);
+    if (!twin || warned.has(twin.id)) continue;
+    warned.add(m.id);
+    try {
+      await sendTelegram(duplicateMessage(m, twin, today), [[{ text: "🔎 Dettagli", data: `mv:${moveKey(m.id)}` }, { text: "📋 Movimenti", data: "c:movimenti" }], BACK]);
+      run.duplicates = (run.duplicates ?? 0) + 1;
+    } catch (e) {
+      run.error ??= e instanceof Error ? e.message.slice(0, 200) : String(e);
+    }
+  }
+  if (claimed.length || run.duplicates || run.error) await r.set(LAST, run).catch(() => undefined);
 
   // Il registro tiene solo l'ultimo mese, i pagamenti dal telefono 10 giorni
   const oldSent = Object.entries(sent).filter(([, s]) => s.date < daysAgo(KEEP_DAYS)).map(([id]) => id);

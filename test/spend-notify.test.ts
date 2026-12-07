@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Movement } from "@/lib/flows";
-import { fingerprint, liveMessage, parseAmount, pickNewSpending, spendMessage, spendSummary, type LiveSpend, type SentSpend } from "@/lib/spend-notify";
+import { DUP_DAYS, duplicateMessage, duplicateTransfer, fingerprint, liveMessage, parseAmount, pickNewSpending, spendMessage, spendSummary, type LiveSpend, type SentSpend } from "@/lib/spend-notify";
 
 let n = 0;
 const mv = (date: string, amount: number, party: string, extra: Partial<Movement> = {}): Movement => ({
@@ -113,5 +113,55 @@ describe("importo dal telefono", () => {
     expect(parseAmount("gratis")).toBeNull();
     expect(parseAmount(0)).toBeNull();
     expect(parseAmount(undefined)).toBeNull();
+  });
+});
+
+describe("bonifici doppi", () => {
+  const bon = (date: string, amount: number, party: string, extra: Partial<Movement> = {}) =>
+    mv(date, amount, party, { info: { text: `BONIFICO SEPA A FAVORE DI ${party.toUpperCase()}` }, ...extra });
+
+  it("stessa persona e stesso importo a pochi giorni: è un possibile doppione", () => {
+    const a = bon("2026-12-01", -150, "Mario Rossi");
+    const b = bon("2026-12-02", -150, "Mario Rossi");
+    expect(duplicateTransfer(b, [a, b])?.id).toBe(a.id);
+    // vale anche guardando dall'altro lato e da un altro conto
+    const c = bon("2026-12-03", -150, "Mario Rossi", { account: "Fineco, Conto" });
+    expect(duplicateTransfer(c, [a, c])?.id).toBe(a.id);
+  });
+
+  it("importo diverso, persona diversa o troppi giorni dopo: no", () => {
+    const a = bon("2026-11-20", -150, "Mario Rossi");
+    expect(duplicateTransfer(bon("2026-12-02", -150.5, "Mario Rossi"), [a])).toBeNull();
+    expect(duplicateTransfer(bon("2026-11-21", -150, "Luca Bianchi"), [a])).toBeNull();
+    expect(duplicateTransfer(bon(`2026-11-${20 + DUP_DAYS + 1}`, -150, "Mario Rossi"), [a])).toBeNull();
+  });
+
+  it("con l'IBAN della controparte conta l'IBAN, non il nome scritto dalla banca", () => {
+    const a = mv("2026-12-01", -80, "ROSSI MARIO", { counterIban: "IT60 X054 2811 1010 0000 0123 456" });
+    const b = mv("2026-12-01", -80, "Mario Rossi", { counterIban: "IT60X0542811101000000123456" });
+    const other = mv("2026-12-01", -80, "Mario Rossi", { counterIban: "IT02A0300203280000000000001" });
+    expect(duplicateTransfer(b, [a, b])?.id).toBe(a.id);
+    expect(duplicateTransfer(other, [a, other])).toBeNull();
+  });
+
+  it("i pagamenti con carta, le entrate e i giroconti non sono bonifici doppi", () => {
+    const card = (d: string) => mv(d, -12, "Esselunga", { info: { text: "PAGAMENTO POS ESSELUNGA" } });
+    const c1 = card("2026-12-01");
+    expect(duplicateTransfer(card("2026-12-01"), [c1])).toBeNull();
+    const in1 = bon("2026-12-01", 150, "Mario Rossi");
+    expect(duplicateTransfer(bon("2026-12-01", 150, "Mario Rossi"), [in1])).toBeNull();
+    const own = bon("2026-12-01", -150, "Mario Rossi", { kind: "internal" });
+    expect(duplicateTransfer(bon("2026-12-01", -150, "Mario Rossi", { kind: "internal" }), [own])).toBeNull();
+  });
+
+  it("il messaggio dice chi, quanto, quando e cosa fare", () => {
+    const a = bon("2026-12-02", -150, "Mario Rossi");
+    const b = bon("2026-12-03", -150, "Mario Rossi", { account: "Fineco, Conto" });
+    const text = duplicateMessage(b, a, today);
+    expect(text).toContain("Bonifico doppio?");
+    expect(text).toContain("150,00");
+    expect(text).toContain("Mario Rossi");
+    expect(text).toContain("ieri da BancoPosta, Conto");
+    expect(text).toContain("oggi da Fineco, Conto");
   });
 });
