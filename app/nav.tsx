@@ -13,7 +13,7 @@ export function Nav({ current }: { current: string }) {
   return (
     <header className="masthead">
       <div className="masthead-row">
-        <Link href="/" className="wordmark">Saldi</Link>
+        <Link href="/" className="wordmark"><span className="logo" aria-hidden>S</span>Saldi</Link>
         <nav className="navgroups" aria-label="Gruppi di sezioni">
           {NAV.map((g) => (
             <Link key={g.key} href={g.items[0].href} className="navgroup-link" aria-current={g.key === group.key ? "true" : undefined}>

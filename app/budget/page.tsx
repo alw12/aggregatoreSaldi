@@ -239,7 +239,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
           ) : (
             <>
               <p className="chart-note">
-                {eur0(goal)} al mese: entrate meno uscite, come in <Link href="/movimenti">Movimenti</Link>. Raggiunto {history.filter((h) => h.reached).length} volte su {history.length}.
+                {eur0(goal)} al mese: entrate meno uscite, come nel <Link href="/report">Report</Link>. Raggiunto {history.filter((h) => h.reached).length} volte su {history.length}.
               </p>
               <div className="goals">
                 {(() => {

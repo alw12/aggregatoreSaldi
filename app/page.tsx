@@ -4,18 +4,21 @@ import { after } from "next/server";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore } from "@/lib/store";
 import { byAssetClass } from "@/lib/portfolio";
-import { recordSnapshot, todayRome } from "@/lib/history";
+import { loadIntraday, recordSnapshot, todayRome } from "@/lib/history";
 import { changeSince, loadOverview, type Overview } from "@/lib/overview";
 import { computeAlerts } from "@/lib/alerts";
-import { addMonths, runway } from "@/lib/budget";
+import { addMonths, forecastMonth, runway } from "@/lib/budget";
 import { reportMonths } from "@/lib/report";
 import { periodCfg, periodDay, periodOf } from "@/lib/period";
 import { loadMovements } from "@/lib/transactions";
 import { loadInflation, wealthImpact } from "@/lib/inflation";
 import { monthsUntil, untilLabel } from "@/lib/pension-calc";
-import { RunwayCard, runwayState } from "./runway";
+import { runwayState } from "./runway";
 import { InflationCard, inflationState } from "./inflation";
 import { Delta } from "./delta";
+import { IconBubble, type IconName, type Tone } from "./icons";
+import { Spark } from "./spark";
+import { displayParty } from "@/lib/party";
 import { QuickEdit } from "./quick-edit";
 import { Nav } from "./nav";
 import { AutoRefresh } from "./auto-refresh";
@@ -24,6 +27,10 @@ import { TrendChart } from "./trend-chart";
 import { Gain, longDate, qty, share, years } from "./detail-format";
 
 export const dynamic = "force-dynamic";
+
+// La Panoramica si ricarica da sola ogni minuto mentre è aperta (le banche si rileggono al massimo ogni 5 minuti)
+const EVERY_MS = 60_000;
+const LAST_MOVES = 5;
 
 function fmt(amount: number, currency: string) {
   return new Intl.NumberFormat("it-IT", { style: "currency", currency, useGrouping: "always" }).format(amount);
@@ -61,11 +68,11 @@ function HeroAmount({ value }: { value: number }) {
 }
 
 /** Una riga apribile della Panoramica: chiusa mostra nome e totale, aperta le singole voci. Sta dentro un riquadro `.groups`. */
-function Group({ title, meta, sum, neg, swatch, children, foot }: { title: React.ReactNode; meta: React.ReactNode; sum: React.ReactNode; neg?: boolean; swatch?: string; children: React.ReactNode; foot?: React.ReactNode }) {
+function Group({ title, meta, sum, neg, icon, children, foot }: { title: React.ReactNode; meta: React.ReactNode; sum: React.ReactNode; neg?: boolean; icon?: [IconName, Tone]; children: React.ReactNode; foot?: React.ReactNode }) {
   return (
     <details className="group">
       <summary>
-        {swatch && <span className={`swatch group-swatch ${swatch}`} aria-hidden />}
+        {icon && <IconBubble name={icon[0]} tone={icon[1]} />}
         <div>
           <div className="bank-name">{title}</div>
           <div className="bank-meta">{meta}</div>
@@ -97,6 +104,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
   // L'inflazione arriva da Eurostat (in cache 12 ore): parte insieme al resto, non rallenta la pagina
   const inflationP = loadInflation();
+  // I punti della giornata (uno ogni 5 minuti mentre l'app è aperta): la scheda "Oggi" del grafico
+  const intradayP = loadIntraday(24).catch(() => []);
   let o: Overview;
   try {
     o = await loadOverview(psuHeadersFrom(await headers()));
@@ -113,7 +122,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     );
   }
 
-  const inflation = await inflationP;
+  const [inflation, intraday] = await Promise.all([inflationP, intradayP]);
   const { banks, manual: manualAccounts, holdings, portfolioError, bonds, cards, debts, pensionFunds, publicPension: pub, totals: t } = o;
   const classes = byAssetClass(holdings);
   const withCost = holdings.filter((h) => h.gain !== null);
@@ -122,6 +131,13 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const alerts = computeAlerts(o, today);
   const per = periodCfg(o.budget);
   const autonomy = runway(t.cash, t.cards, o.moves, today, per);
+  // Come finisce il mese dei conti, se ci sono abbastanza mesi interi di movimenti
+  const forecast = o.moves.length ? forecastMonth(o.moves, today, per) : null;
+  const lastMoves = o.moves.slice(0, LAST_MOVES);
+  const todayPoints = intraday.map((p) => ({ date: p.at, value: p.total }));
+  // Ultimo mese di ogni conto dalle fotografie giornaliere, per la linea accanto al saldo
+  const recentDays = o.days.slice(-30);
+  const sparkOf = (id: string) => recentDays.flatMap((d) => d.accounts?.filter((a) => a.id === id).map((a) => a.amount) ?? []);
   // Nella prima settimana del mese: il report del mese appena finito
   // Il report del mese appena finito, nella prima settimana del mese dei conti
   const lastMonth = addMonths(periodOf(today, per), -1);
@@ -157,6 +173,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const bondsGain = bondsKnown.reduce((s, b) => s + b.value - b.capital, 0);
   const pct = (n: number) => new Intl.NumberFormat("it-IT", { style: "percent", maximumFractionDigits: 0 }).format(n);
   const months1 = (n: number) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 }).format(n);
+  const eur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
+  const monthLong = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", timeZone: "UTC" });
+  const clock = (iso: string) => new Date(iso).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
   const rate1 = (n: number) => `${new Intl.NumberFormat("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(n)}%`;
   // Variazione del patrimonio netto nell'ultimo mese, dalle fotografie giornaliere
   const month = changeSince(o.days, 30);
@@ -164,7 +183,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   return (
     <main className="container">
       <Nav current="/" />
-      <AutoRefresh pending={o.refreshing} />
+      <AutoRefresh pending={o.refreshing} everyMs={EVERY_MS} />
 
       {actionError && <div className="notice error">{actionError}</div>}
 
@@ -178,8 +197,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           <section className="hero" aria-labelledby="hero-label">
             <div className="hero-top">
               <span id="hero-label" className="hero-label">Patrimonio netto</span>
-              <span className="hero-stamp">
-                {o.accountsCount} {o.accountsCount === 1 ? "conto" : "conti"} · letti {when(o.oldestFetch)}
+              <span className="hero-stamp" title="La pagina si aggiorna da sola ogni minuto; le banche si rileggono al massimo ogni 5 minuti">
+                <span className="live-dot" aria-hidden /> {o.refreshing ? "rilettura in corso…" : <>{o.accountsCount} {o.accountsCount === 1 ? "conto" : "conti"} · letti {when(o.oldestFetch)}</>}
               </span>
             </div>
             <div className="hero-value"><HeroAmount value={t.net} /></div>
@@ -206,6 +225,35 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               ))}
             </div>
           </section>
+
+          {o.failed > 0 && <div className="notice">{o.failed} {o.failed === 1 ? "conto non letto, escluso" : "conti non letti, esclusi"} dai totali.</div>}
+
+          {/* Quello che arriva: come finisce il mese e quanto dura la liquidità */}
+          {((forecast && forecast.basis > 0) || autonomy) && (
+            <div className="tiles stat-tiles">
+              {forecast && forecast.basis > 0 && (
+                <Link href="/budget" className="tile tile-link">
+                  <IconBubble name="arrows" tone={forecast.saved < 0 ? "neg" : "s1"} />
+                  <span className="tile-label">Fine {monthLong(forecast.month)}</span>
+                  <span className={`tile-value${forecast.saved < 0 ? " neg" : ""}`}>{eur0(forecast.saved)}</span>
+                  <span className="tile-sub">
+                    {forecast.saved >= 0 ? "risparmio previsto" : "spenderai più di quanto entra"} · {forecast.daysLeft}{" "}
+                    {forecast.daysLeft === 1 ? "giorno" : "giorni"} alla fine
+                  </span>
+                </Link>
+              )}
+              {autonomy && (
+                <Link href="/budget" className="tile tile-link">
+                  <IconBubble name="shield" tone={autonomy.months >= 3 ? "s1" : autonomy.months >= 1 ? "warn" : "neg"} />
+                  <span className="tile-label">Autonomia</span>
+                  <span className="tile-value">
+                    {months1(autonomy.months)} {autonomy.months >= 0.95 && autonomy.months < 1.05 ? "mese" : "mesi"}
+                  </span>
+                  <span className="tile-sub">{runwayState(autonomy.months)} · spese medie {eur0(autonomy.monthly)} al mese</span>
+                </Link>
+              )}
+            </div>
+          )}
 
           {/* Il conto del patrimonio netto, come in un libretto: quello che hai, meno quello che devi */}
           <section className="card ledger" aria-label="Come si arriva al patrimonio netto">
@@ -264,20 +312,37 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
           {/* Andamento: patrimonio netto e soldi sui conti, uno alla volta (schede senza JavaScript) */}
           <section className="card chart-card tabs" aria-label="Andamento">
+            <input type="radio" name="trend-tab" id="tab-today" className="tab-input sr-only" />
             <input type="radio" name="trend-tab" id="tab-net" className="tab-input sr-only" defaultChecked />
             <input type="radio" name="trend-tab" id="tab-cash" className="tab-input sr-only" />
             <div className="tab-head">
               <div className="chart-title">Andamento</div>
               <div className="tab-bar">
+                <label htmlFor="tab-today">Oggi</label>
                 <label htmlFor="tab-net">Patrimonio netto</label>
                 <label htmlFor="tab-cash">Sui conti</label>
               </div>
+            </div>
+            <div className="tab-panel panel-today">
+              {todayPoints.length >= 2 ? (
+                <>
+                  <p className="chart-note">
+                    Patrimonio netto nelle ultime 24 ore, un punto ogni 5 minuti mentre Saldi è aperto. Ultimo alle {clock(todayPoints.at(-1)!.date)}; 7 e 30 giorni in{" "}
+                    <Link href="/andamento#oggi">Andamento</Link>.
+                  </p>
+                  <TrendChart points={todayPoints} label="Patrimonio netto" />
+                </>
+              ) : (
+                <p className="chart-note" style={{ marginBottom: 0 }}>
+                  Mentre Saldi è aperto salva un punto ogni 5 minuti: lascia la pagina aperta e qui compare l’andamento della giornata.
+                </p>
+              )}
             </div>
             <div className="tab-panel panel-net">
               {trend.length >= 2 ? (
                 <>
                   <p className="chart-note">
-                    Patrimonio netto dal {shortDate(trend[0].date)}. Altri grafici in <Link href="/grafici">Grafici</Link>.
+                    Patrimonio netto dal {shortDate(trend[0].date)}. Tutto nel tempo in <Link href="/andamento">Andamento</Link>.
                   </p>
                   <TrendChart points={trend} label="Patrimonio netto" />
                 </>
@@ -309,28 +374,36 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             </div>
           </section>
 
-          {(autonomy || inflation) && (
-            <div className="card groups">
-              {autonomy && (
-                <Group
-                  title="Mesi di autonomia"
-                  meta="Quanto dura la liquidità senza entrate"
-                  sum={
-                    <span className="fold-sum">
-                      <span className="amount">{months1(autonomy.months)}</span> mesi
-                      <span className={`runway-state ${runwayState(autonomy.months).replace(" ", "-")}`}>{runwayState(autonomy.months)}</span>
+          {lastMoves.length > 0 && (
+            <section className="card chart-card">
+              <div className="bank-head">
+                <div className="chart-title">Ultimi movimenti</div>
+                <Link className="btn btn-ghost" href="/movimenti">Tutti ›</Link>
+              </div>
+              <div className="tx-list">
+                {lastMoves.map((m) => (
+                  <Link key={m.id} href={`/movimenti?q=${encodeURIComponent(displayParty(m.party))}`} className="tx tx-link">
+                    <span className="tx-party">{displayParty(m.party)}</span>
+                    <span className="tx-meta">
+                      {shortDate(m.date)}, {m.account}
+                      {m.info?.pending ? " · in attesa" : ""}
                     </span>
-                  }
-                >
-                  <RunwayCard bare r={autonomy} link={<> Dettagli in <Link href="/budget">Budget</Link>.</>} />
-                </Group>
-              )}
+                    <span className={`tx-amount${m.amount > 0 ? " in" : ""}`}>{m.amount > 0 ? "+" : ""}{fmt(m.amount, m.currency)}</span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {inflation && (
+            <div className="card groups">
               {inflation && (() => {
                 const last = inflation.series.at(-1)!;
                 const impact = wealthImpact(inflation, t, o.days);
                 const { state, tone } = inflationState(last.rate);
                 return (
                   <Group
+                    icon={["flame", "warn"]}
                     title="Inflazione in Italia"
                     meta={
                       impact && last.rate > 0 && impact.net.amount > 0
@@ -372,7 +445,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                   ].join(" · ");
               return (
                 <Group
-                  swatch="s1"
+                  icon={["bank", "s1"]}
                   key={b.sessionId}
                   title={
                     <>
@@ -393,7 +466,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                   }
                 >
                   {b.accounts.map((a) => (
-                    <div key={a.uid} className="account">
+                    <div key={a.uid} className="account live-account">
                       <div>
                         <div className="account-label">{a.label}</div>
                         {(a.iban || a.manualAt || a.staleAt) && (
@@ -404,6 +477,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                           </div>
                         )}
                       </div>
+                      <Spark values={sparkOf(a.uid)} />
                       {a.amount !== null ? (
                         <div className={`amount${a.amount < 0 ? " neg" : ""}`}>{fmt(a.amount, a.currency)}</div>
                       ) : (
@@ -417,7 +491,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
             {manualAccounts.length > 0 && (
               <Group
-                swatch="s1"
+                icon={["wallet", "s1"]}
                 title="Conti manuali"
                 meta={(() => {
                   const sum = manualAccounts.filter((a) => a.currency === "EUR").reduce((s, a) => s + a.amount, 0);
@@ -430,11 +504,12 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                 foot={<Link className="btn btn-ghost" href="/conti">Gestisci conti</Link>}
               >
                 {manualAccounts.map((a) => (
-                  <div key={a.id} className="account">
+                  <div key={a.id} className="account live-account">
                     <div>
                       <div className="account-label">{a.name}</div>
                       <div className="account-iban">Aggiornato {when(a.updatedAt)}</div>
                     </div>
+                    <Spark values={sparkOf(`m:${a.id}`)} />
                     <div>
                       <div className={`amount${a.amount < 0 ? " neg" : ""}`} style={{ textAlign: "right" }}>{fmt(a.amount, a.currency)}</div>
                       <QuickEdit kind="manual" id={a.id} value={a.amount} />
@@ -446,7 +521,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
             {(holdings.length > 0 || portfolioError) && (
               <Group
-                swatch="s2"
+                icon={["chart", "s2"]}
                 title="Portafoglio"
                 meta={[
                   `${holdings.length} ${holdings.length === 1 ? "posizione" : "posizioni"}`,
@@ -499,7 +574,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
             {bonds.length > 0 && (
               <Group
-                swatch="s3"
+                icon={["ticket", "s3"]}
                 title="Buoni fruttiferi postali"
                 meta={[
                   `${bonds.length} ${bonds.length === 1 ? "buono" : "buoni"}`,
@@ -556,7 +631,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
             {(pensionFunds.length > 0 || pub) && (
               <Group
-                swatch="s5"
+                icon={["umbrella", "s5"]}
                 title="Pensione"
                 meta={[
                   pensionFunds.length > 0 && `${pensionFunds.length} ${pensionFunds.length === 1 ? "fondo" : "fondi"}`,
@@ -621,7 +696,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
             {cards.length > 0 && (
               <Group
-                swatch="neg"
+                icon={["card", "neg"]}
                 title="Carte di credito"
                 meta={t.cards > 0 ? "Speso da addebitare, già tolto dal patrimonio" : "Nulla da addebitare"}
                 sum={t.cards > 0 ? fmt(-t.cards, "EUR") : fmt(0, "EUR")}

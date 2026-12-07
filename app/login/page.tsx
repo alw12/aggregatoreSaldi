@@ -8,7 +8,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <main className="login-wrap">
       <form className="card login" method="post" action="/api/login">
-        <h1>Saldi</h1>
+        <h1><span className="logo" aria-hidden>S</span>Saldi</h1>
         <p>Inserisci la password per continuare.</p>
         {error && <div className="notice error">Password errata.</div>}
         {botMissing && <div className="notice">Utente bot non configurato: questo deploy non vede BOT_PASSWORD.</div>}

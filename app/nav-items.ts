@@ -4,23 +4,21 @@ export type NavGroup = { key: "riepilogo" | "spese" | "patrimonio" | "futuro" | 
 
 export const NAV: NavGroup[] = [
   {
-    // Come stai oggi, a colpo d'occhio
+    // Come stai oggi, a colpo d'occhio, e come ci sei arrivato
     key: "riepilogo",
     label: "Riepilogo",
     items: [
       { href: "/", label: "Panoramica" },
-      { href: "/essenziale", label: "Essenziale" },
-      { href: "/live", label: "Live" },
-      { href: "/grafici", label: "Grafici" },
-      { href: "/report", label: "Report" },
+      { href: "/andamento", label: "Andamento" },
     ],
   },
   {
-    // Dove vanno i soldi e cosa sta per uscire
+    // Dove vanno i soldi, mese per mese, e cosa sta per uscire
     key: "spese",
     label: "Spese",
     items: [
       { href: "/movimenti", label: "Movimenti" },
+      { href: "/report", label: "Report" },
       { href: "/budget", label: "Budget" },
       { href: "/abbonamenti", label: "Abbonamenti" },
       { href: "/scadenze", label: "Scadenze" },

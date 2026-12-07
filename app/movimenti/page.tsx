@@ -1,38 +1,68 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
-import { FlowChart, HoldingBars, PieChart } from "@/app/charts";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements, type MovementsResult } from "@/lib/transactions";
-import { averageMonth, monthlyFlows, topSpending, type Kind } from "@/lib/flows";
+import type { Kind, Movement } from "@/lib/flows";
 import { todayRome } from "@/lib/history";
 import { listDebts } from "@/lib/debts";
 import { loadCatOpts } from "@/lib/cat-store";
-import { biggestChanges, compareCategories, previousPeriod } from "@/lib/compare";
-import { Delta } from "@/app/delta";
-import { CATEGORIES, categorize, spendingByCategory, type CatOpts } from "@/lib/categories";
+import { CATEGORIES, categorize, isCategory, type CatOpts, type CategoryKey } from "@/lib/categories";
 import { displayParty } from "@/lib/party";
 import { moveDetails } from "@/lib/move-details";
-import type { Movement } from "@/lib/flows";
 import { getBudget } from "@/lib/budget-store";
-import { CALENDAR, periodCfg, periodEnd, periodOf, periodRange, periodStart, type PeriodCfg } from "@/lib/period";
+import { CALENDAR, periodCfg, periodOf, periodRange, type PeriodCfg } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
 
+const PAGE = 60;
+
 const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(n);
 const eur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
-const pct = (n: number) => new Intl.NumberFormat("it-IT", { style: "percent", maximumFractionDigits: 0 }).format(n);
 const monthName = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" });
 const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
+const dayLong = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const daysBefore = (iso: string, n: number) => {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() - n);
   return d.toISOString().slice(0, 10);
 };
 const TAG: Partial<Record<Kind, string>> = { invest: "messo da parte", internal: "giroconto" };
-const dayLong = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+/** I tipi di movimento, come pastiglie di filtro. */
+const KINDS: { key: "" | Kind; label: string }[] = [
+  { key: "", label: "Tutti" },
+  { key: "out", label: "Uscite" },
+  { key: "in", label: "Entrate" },
+  { key: "invest", label: "Messi da parte" },
+  { key: "internal", label: "Giroconti" },
+];
+const isKind = (v: unknown): v is Kind => v === "in" || v === "out" || v === "invest" || v === "internal";
+
+type Filters = { q: string; mese: string; cat: CategoryKey | ""; conto: string; tipo: Kind | "" };
+
+/** Indirizzo di Movimenti con i filtri dati (quelli vuoti non compaiono). */
+function href(f: Filters, extra: Record<string, string> = {}) {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries({ ...f, ...extra })) if (v) sp.set(k, v);
+  const s = sp.toString();
+  return s ? `/movimenti?${s}` : "/movimenti";
+}
+
+/** Un movimento passa i filtri: testo (controparte, causale, conto), mese dei conti, categoria, conto, tipo. */
+function matches(m: Movement, f: Filters, cat: CatOpts, p: PeriodCfg): boolean {
+  if (f.tipo && m.kind !== f.tipo) return false;
+  if (f.mese && periodOf(m.date, p) !== f.mese) return false;
+  if (f.conto && m.account !== f.conto) return false;
+  if (f.cat && (m.kind !== "out" || m.currency !== "EUR" || categorize(m, cat) !== f.cat)) return false;
+  if (f.q) {
+    const hay = `${m.party} ${displayParty(m.party)} ${m.info?.text ?? ""} ${m.account}`.toLowerCase();
+    if (!f.q.toLowerCase().split(/\s+/).every((w) => hay.includes(w))) return false;
+  }
+  return true;
+}
 
 /** Cosa dice la banca del movimento: si apre toccando la riga. */
 function MoveInfoList({ m }: { m: Movement }) {
@@ -108,10 +138,19 @@ function MoveInfoList({ m }: { m: Movement }) {
   );
 }
 
-/** Entrate e uscite dai conti collegati: quanto risparmi davvero ogni mese e dove vanno i soldi. */
+/** Tutti i movimenti dei conti collegati, giorno per giorno: cerca, filtra e apri ognuno per i dettagli. */
 export default async function MovementsPage({ searchParams }: PageProps<"/movimenti">) {
   const sp = await searchParams;
-  const period = typeof sp.periodo === "string" && /^\d{4}-\d{2}$/.test(sp.periodo) ? sp.periodo : "30";
+  const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).trim() : "");
+  const f: Filters = {
+    q: str("q").slice(0, 60),
+    mese: /^\d{4}-\d{2}$/.test(str("mese")) ? str("mese") : "",
+    cat: isCategory(str("cat")) ? (str("cat") as CategoryKey) : "",
+    conto: str("conto"),
+    tipo: isKind(str("tipo")) ? (str("tipo") as Kind) : "",
+  };
+  const shown = Math.min(5000, Math.max(PAGE, Number(str("n")) || PAGE));
+
   let data: MovementsResult | null = null;
   let cat: CatOpts = {};
   let hasBanks = false;
@@ -131,29 +170,37 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   }
 
   const today = todayRome();
-  const flows = data ? monthlyFlows(data.moves, p) : [];
-  const avg = averageMonth(flows, periodOf(today, p));
-  const since = daysBefore(today, 30);
-  const top = data ? topSpending(data.moves, since) : [];
-  const months = flows.map((f) => f.month).reverse().slice(0, 12);
-  // Da quando parte lo storico: la banca dà 90-120 giorni, l'archivio tiene quello che è già stato letto
-  const oldest = data?.moves.at(-1)?.date ?? null;
+  const yesterday = daysBefore(today, 1);
+  const all = data?.moves ?? [];
+  const months = [...new Set(all.map((m) => periodOf(m.date, p)))].sort().reverse();
+  const accounts = [...new Set(all.map((m) => m.account))].sort((a, b) => a.localeCompare(b));
+  const found = all.filter((m) => matches(m, f, cat, p));
+  const visible = found.slice(0, shown);
+  const filtered = !!(f.q || f.mese || f.cat || f.conto || f.tipo);
+  const sumIn = found.filter((m) => m.currency === "EUR" && m.amount > 0 && m.kind !== "internal").reduce((s, m) => s + m.amount, 0);
+  const sumOut = found.filter((m) => m.currency === "EUR" && m.amount < 0 && m.kind !== "internal").reduce((s, m) => s - m.amount, 0);
+  // Raggruppati per giorno, dal più recente
+  const days: { date: string; moves: Movement[] }[] = [];
+  for (const m of visible) {
+    const last = days.at(-1);
+    if (last && last.date === m.date) last.moves.push(m);
+    else days.push({ date: m.date, moves: [m] });
+  }
+  const dayLabel = (iso: string) => (iso === today ? "Oggi" : iso === yesterday ? "Ieri" : dayLong(iso));
+  const oldest = all.at(-1)?.date ?? null;
   const historyMonths = oldest ? Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${oldest}T00:00:00Z`)) / (30.44 * 86_400_000))) : 0;
-  const [catFrom, catTo] = period === "30" ? [since, today] : [periodStart(period, p), periodEnd(period, p)];
-  const categories = data ? spendingByCategory(data.moves, catFrom, catTo, cat) : [];
-  const catTotal = categories.reduce((t, c) => t + c.total, 0);
-  // Confronto con il periodo prima: per il mese in corso lo stesso tratto del mese prima
-  const prev = data ? previousPeriod(period, today, data.moves, p) : null;
-  const changes = data && prev ? compareCategories(data.moves, catFrom, period === "30" ? today : catTo, prev, cat) : [];
-  const beforeOf = new Map(changes.map((c) => [c.key, c.before]));
-  const big = biggestChanges(changes);
-  const totalBefore = changes.reduce((t, c) => t + c.before, 0);
 
   return (
     <main className="container">
       <Nav current="/movimenti" />
-      <h1 className="page-title">Movimenti</h1>
-      <p className="page-lead">Entrate e uscite dei conti collegati negli ultimi mesi. I giroconti tra i tuoi conti non contano; i bonifici verso broker, buoni e salvadanai contano come soldi messi da parte, non come spese.</p>
+      <div className="bank-head">
+        <h1 className="page-title">Movimenti</h1>
+        {all.length > 0 && <a className="btn btn-ghost" href="/api/movements/export" download>Scarica CSV</a>}
+      </div>
+      <p className="page-lead">
+        Tutte le entrate e le uscite dei conti collegati. Tocca un movimento per giorno e ora, luogo e se è stato pagato online. Totali e categorie del mese sono nel{" "}
+        <Link href="/report">Report</Link>.
+      </p>
 
       {error && <div className="notice error">{error}</div>}
       {!hasBanks && !error && (
@@ -168,168 +215,123 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
         </div>
       )}
 
-      {data && data.moves.length > 0 && oldest && (
-        <p className="chart-note">
-          Storico dal <strong>{new Date(`${oldest}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</strong>
-          {historyMonths >= 1 ? `, circa ${historyMonths} ${historyMonths === 1 ? "mese" : "mesi"}` : ""}.
-          {historyMonths < 6 && (
-            <> Per averne fino a 12, <Link href="/connect">ricollega la banca</Link>: subito dopo il collegamento Saldi le chiede tutto lo storico che concede e lo tiene.</>
-          )}
-        </p>
-      )}
-
-      {data && data.moves.length > 0 && (
+      {all.length > 0 && (
         <>
-          {avg && (
-            <div className="tiles">
-              <div className="tile">
-                <span className="tile-label">Entrate al mese</span>
-                <span className="tile-value">{eur0(avg.income)}</span>
-                <span className="tile-sub">media di {avg.months} {avg.months === 1 ? "mese" : "mesi"}</span>
-              </div>
-              <div className="tile">
-                <span className="tile-label">Uscite al mese</span>
-                <span className="tile-value">{eur0(avg.spending)}</span>
-                <span className="tile-sub">esclusi i soldi messi da parte</span>
-              </div>
-              <div className="tile">
-                <span className="tile-label">Risparmi al mese</span>
-                <span className={`tile-value${avg.saved < 0 ? " neg" : ""}`}>{eur0(avg.saved)}</span>
-                <span className="tile-sub">{avg.income > 0 ? `tasso di risparmio ${pct(avg.saved / avg.income)}` : "nessuna entrata"}</span>
-              </div>
+          <form className="tx-filters" method="get" action="/movimenti" role="search">
+            <input type="search" name="q" defaultValue={f.q} placeholder="Cerca: esercente, causale, conto…" aria-label="Cerca tra i movimenti" />
+            <div className="tx-selects">
+              <select name="mese" defaultValue={f.mese} aria-label="Mese">
+                <option value="">Tutti i mesi</option>
+                {months.map((m) => (
+                  <option key={m} value={m}>{monthName(m)}</option>
+                ))}
+              </select>
+              <select name="cat" defaultValue={f.cat} aria-label="Categoria">
+                <option value="">Tutte le categorie</option>
+                {(Object.keys(CATEGORIES) as CategoryKey[]).map((k) => (
+                  <option key={k} value={k}>{CATEGORIES[k].label}</option>
+                ))}
+              </select>
+              {accounts.length > 1 && (
+                <select name="conto" defaultValue={f.conto} aria-label="Conto">
+                  <option value="">Tutti i conti</option>
+                  {accounts.map((a) => (
+                    <option key={a} value={a}>{a}</option>
+                  ))}
+                </select>
+              )}
             </div>
-          )}
+            {f.tipo && <input type="hidden" name="tipo" value={f.tipo} />}
+            <div className="tx-actions">
+              <button className="btn btn-primary" type="submit">Cerca</button>
+              {filtered && <Link className="btn btn-ghost" href="/movimenti">Togli i filtri</Link>}
+            </div>
+          </form>
 
-          <section className="card chart-card">
-            <div className="chart-title">Mese per mese</div>
-            <p className="chart-note">
-              {p.start > 1 && <>Ogni mese va dal {p.start} al {p.start - 1} del mese dopo e porta il nome del mese in cui finisce (lo cambi in <Link href="/budget#imposta">Budget</Link>). </>}
-              Il mese in corso è parziale{flows.length > 1 ? " e il primo può esserlo" : ""}.
-            </p>
-            <FlowChart
-              rows={flows
-                .slice()
-                .reverse()
-                .map((f) => ({ key: f.month, label: monthName(f.month), income: f.income, spending: f.spending, invested: f.invested }))}
-            />
-            {avg && (
-              <p className="chart-note" style={{ margin: "14px 0 0" }}>
-                Con {eur0(Math.max(0, avg.saved))} al mese il simulatore in <Link href="/consigli">Verso il milione</Link> usa i tuoi numeri veri.
-              </p>
-            )}
-          </section>
+          <nav className="periods" aria-label="Tipo di movimento">
+            {KINDS.map((k) => (
+              <Link key={k.key || "tutti"} className="period" href={href(f, { tipo: k.key })} aria-current={f.tipo === k.key ? "page" : undefined}>
+                {k.label}
+              </Link>
+            ))}
+          </nav>
 
-          <section className="card chart-card" id="categorie">
-            <div className="chart-title">Spese per categoria</div>
-            <nav className="periods" aria-label="Periodo">
-              <Link className="period" href="/movimenti#categorie" aria-current={period === "30" ? "page" : undefined}>Ultimi 30 giorni</Link>
-              {months.map((m) => (
-                <Link key={m} className="period" href={`/movimenti?periodo=${m}#categorie`} aria-current={period === m ? "page" : undefined} title={periodRange(m, p) ?? undefined}>
-                  {monthName(m)}
-                </Link>
-              ))}
-            </nav>
-            {period !== "30" && periodRange(period, p) && <p className="chart-note">Dal {periodRange(period, p)!.replace(" – ", " al ")}.</p>}
-            {catTotal > 0 ? (
+          <p className="chart-note tx-summary">
+            <strong>{found.length}</strong> {found.length === 1 ? "movimento" : "movimenti"}
+            {f.mese && periodRange(f.mese, p) && <> dal {periodRange(f.mese, p)!.replace(" – ", " al ")}</>}
+            {found.length > 0 && (
               <>
-                <p className="chart-note">
-                  Tocca una categoria per vedere le spese che contiene, e una spesa per spostarla in un’altra categoria. Quello che non riconosco finisce in Altro.{" "}
-                  <Link href="/categorie">Le tue correzioni</Link>
-                </p>
-                {prev && (
-                  <div className="compare-box">
-                    <div>
-                      In tutto <strong>{eur0(catTotal)}</strong> <Delta now={catTotal} before={totalBefore} good="down" suffix={prev.label} />
-                    </div>
-                    {(big.up.length > 0 || big.down.length > 0) && (
-                      <div className="compare-lines">
-                        {big.up.length > 0 && (
-                          <span>
-                            Di più: {big.up.map((c, i) => (
-                              <span key={c.key}>
-                                {i > 0 && ", "}
-                                {c.label} <strong>+{eur0(c.delta)}</strong>
-                              </span>
-                            ))}
-                          </span>
-                        )}
-                        {big.down.length > 0 && (
-                          <span>
-                            Di meno: {big.down[0].label} <strong>−{eur0(-big.down[0].delta)}</strong>
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-                <PieChart
-                  center={eur0(catTotal)}
-                  parts={categories.map((c) => ({
-                    key: c.key,
-                    label: `${c.label} (${c.moves.length})`,
-                    value: c.total,
-                    color: c.color,
-                    sub: prev ? <Delta now={c.total} before={beforeOf.get(c.key) ?? 0} good="down" /> : undefined,
-                    detail: (
-                      <div className="tx-list">
-                        {c.moves.slice(0, 30).map((m) => (
-                          <Link key={m.id} className="tx tx-link" href={`/categorie?p=${encodeURIComponent(m.party)}`} title="Cambia categoria">
-                            <span className="tx-party">{m.party}</span>
-                            <span className="tx-meta">{shortDate(m.date)}, {m.account} · cambia categoria</span>
-                            <span className="tx-amount">{eur(m.amount)}</span>
-                          </Link>
-                        ))}
-                      </div>
-                    ),
-                  }))}
-                />
+                {" · "}entrate <strong className="up">+{eur0(sumIn)}</strong> · uscite <strong>−{eur0(sumOut)}</strong>
               </>
-            ) : (
-              <p className="chart-note" style={{ marginBottom: 0 }}>Nessuna spesa in questo periodo.</p>
             )}
-          </section>
+            {f.cat && <> · <Link href={`/report${f.mese ? `?mese=${f.mese}` : ""}`}>categorie nel Report</Link></>}
+          </p>
 
-          {top.length > 0 && (
-            <section className="card chart-card">
-              <HoldingBars caption="Dove vanno i soldi, ultimi 30 giorni" rows={top.map((t) => ({ key: t.party, label: `${t.party}${t.count > 1 ? ` (${t.count})` : ""}`, value: t.total }))} slot={3} />
-            </section>
+          {found.length === 0 ? (
+            <div className="card empty">
+              <p>Nessun movimento con questi filtri.</p>
+              <Link className="btn" href="/movimenti">Togli i filtri</Link>
+            </div>
+          ) : (
+            days.map((d) => {
+              const net = d.moves.filter((m) => m.currency === "EUR" && m.kind !== "internal").reduce((s, m) => s + m.amount, 0);
+              return (
+                <section key={d.date} className="tx-day" aria-label={dayLabel(d.date)}>
+                  <h2 className="tx-day-head">
+                    <span>{dayLabel(d.date)}</span>
+                    <span className={`tx-day-sum${net > 0 ? " in" : ""}`}>{net > 0 ? "+" : ""}{eur(net)}</span>
+                  </h2>
+                  <div className="card tx-card">
+                    {d.moves.map((m) => (
+                      <details key={m.id} className="tx-item">
+                        <summary className="tx">
+                          <span className="tx-party">
+                            {displayParty(m.party)}
+                            {TAG[m.kind] && <span className="tx-tag">{TAG[m.kind]}</span>}
+                            {m.info?.pending && <span className="tx-tag">in attesa</span>}
+                          </span>
+                          <span className="tx-meta">
+                            {m.account}
+                            {m.kind === "out" && m.currency === "EUR" && (
+                              <>
+                                {" · "}
+                                <Link className="tx-cat" href={`/categorie?p=${encodeURIComponent(m.party)}`} title="Cambia categoria">
+                                  {CATEGORIES[categorize(m, cat)].label}
+                                </Link>
+                              </>
+                            )}
+                          </span>
+                          <span className={`tx-amount${m.amount > 0 ? " in" : ""}`}>{m.amount > 0 ? "+" : ""}{eur(m.amount)}</span>
+                        </summary>
+                        <MoveInfoList m={m} />
+                      </details>
+                    ))}
+                  </div>
+                </section>
+              );
+            })
           )}
 
-          <section className="card chart-card">
-            <div className="bank-head">
-              <div className="chart-title">Ultimi movimenti</div>
-              <a className="btn btn-ghost" href="/api/movements/export" download>Scarica CSV</a>
-            </div>
-            <p className="chart-note">Tocca un movimento per vedere giorno e ora, luogo e se è stato pagato online.</p>
-            <div className="tx-list">
-              {data.moves.slice(0, 40).map((m) => (
-                <details key={m.id} className="tx-item">
-                <summary className="tx">
-                  <span className="tx-party">
-                    {displayParty(m.party)}
-                    {TAG[m.kind] && <span className="tx-tag">{TAG[m.kind]}</span>}
-                  </span>
-                  <span className="tx-meta">
-                    {shortDate(m.date)}, {m.account}
-                    {m.kind === "out" && m.currency === "EUR" && (
-                      <>
-                        {" · "}
-                        <Link className="tx-cat" href={`/categorie?p=${encodeURIComponent(m.party)}`} title="Cambia categoria">
-                          {CATEGORIES[categorize(m, cat)].label}
-                        </Link>
-                      </>
-                    )}
-                  </span>
-                  <span className={`tx-amount${m.amount > 0 ? " in" : ""}`}>{m.amount > 0 ? "+" : ""}{eur(m.amount)}</span>
-                </summary>
-                <MoveInfoList m={m} />
-                </details>
-              ))}
-            </div>
-          </section>
+          {found.length > shown && (
+            <p className="tx-more">
+              <Link className="btn" href={href(f, { n: String(shown + PAGE) })}>
+                Mostra altri {Math.min(PAGE, found.length - shown)}
+              </Link>
+            </p>
+          )}
+
+          {oldest && (
+            <p className="chart-note">
+              Storico dal <strong>{new Date(`${oldest}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</strong>
+              {historyMonths >= 1 ? `, circa ${historyMonths} ${historyMonths === 1 ? "mese" : "mesi"}` : ""}.
+              {historyMonths < 6 && (
+                <> Per averne fino a 12, <Link href="/connect">ricollega la banca</Link>: subito dopo il collegamento Saldi le chiede tutto lo storico che concede e lo tiene.</>
+              )}
+            </p>
+          )}
         </>
       )}
-      {data && data.moves.length === 0 && data.errors.length === 0 && <p className="chart-note">Nessun movimento negli ultimi mesi.</p>}
+      {data && all.length === 0 && data.errors.length === 0 && <p className="chart-note">Nessun movimento negli ultimi mesi.</p>}
     </main>
   );
 }

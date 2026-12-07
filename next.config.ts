@@ -1,7 +1,14 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Pagine unite ad altre: i vecchi indirizzi (segnalibri, app installata) portano a quella nuova
+  async redirects() {
+    return [
+      { source: "/essenziale", destination: "/", permanent: false },
+      { source: "/live", destination: "/", permanent: false },
+      { source: "/grafici", destination: "/andamento", permanent: false },
+    ];
+  },
 };
 
 export default nextConfig;
