@@ -10,13 +10,23 @@ const monthName = (ym: string, opts: Intl.DateTimeFormatOptions = { month: "long
 
 const TARGET = 2; // obiettivo BCE
 
-/** Inflazione italiana: ultimo dato grande, variazione dal mese prima, barre degli ultimi 12 mesi con la linea al 2%. */
-export function InflationCard({ inf, impact }: { inf: Inflation; impact: WealthImpact | null }) {
+/** Giudizio sull'inflazione annua e tono del bollino (le classi di `runway-state`). */
+export function inflationState(rate: number) {
+  const state = rate < 0 ? "deflazione" : rate <= 2.5 ? "nella norma" : rate <= 4 ? "alta" : "molto alta";
+  const tone = rate < 0 || rate > 4 ? "basso" : rate > 2.5 ? "da-costruire" : "buono";
+  return { state, tone };
+}
+
+/**
+ * Inflazione italiana: ultimo dato grande, variazione dal mese prima, barre degli ultimi 12 mesi con la linea al 2%.
+ * `bare`: senza riquadro e titolo, dentro una riga apribile della Panoramica.
+ */
+export function InflationCard({ inf, impact, bare = false }: { inf: Inflation; impact: WealthImpact | null; bare?: boolean }) {
   const last = inf.series.at(-1)!;
   const prev = inf.series.at(-2);
   const bars = inf.series.slice(-12);
-  const state = last.rate < 0 ? "deflazione" : last.rate <= 2.5 ? "nella norma" : last.rate <= 4 ? "alta" : "molto alta";
-  const tone = last.rate < 0 || last.rate > 4 ? "basso" : last.rate > 2.5 ? "da-costruire" : "buono";
+  const { state, tone } = inflationState(last.rate);
+  const Tag = bare ? "div" : "section";
   const diff = prev ? Math.round((last.rate - prev.rate) * 10) / 10 : null;
 
   // Scala delle barre: da min(0, minimo) a max(obiettivo, massimo)
@@ -26,8 +36,8 @@ export function InflationCard({ inf, impact }: { inf: Inflation; impact: WealthI
   const y = (v: number) => ((hi - v) / span) * 100;
 
   return (
-    <section className="card chart-card inflation">
-      <div className="chart-title">Inflazione in Italia</div>
+    <Tag className={bare ? "fold-body inflation" : "card chart-card inflation"}>
+      {!bare && <div className="chart-title">Inflazione in Italia</div>}
       <div className="runway-figure">
         <span className="infl-value">{rate1(last.rate)}</span>
         <span className="runway-unit">in un anno</span>
@@ -69,7 +79,7 @@ export function InflationCard({ inf, impact }: { inf: Inflation; impact: WealthI
       {impact && last.rate > 0 && <WealthRows i={impact} />}
 
       <p className="infl-source">Fonte: Eurostat, indice IPCA calcolato da ISTAT.</p>
-    </section>
+    </Tag>
   );
 }
 
