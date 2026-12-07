@@ -16,6 +16,7 @@ import { escapeHtml as h, money } from "./spend-notify";
 import { periodCfg, periodName, periodOf, periodRange, periodStart } from "./period";
 import { previousPeriod } from "./compare";
 import { BACK, COMMANDS, moveKey, type Button } from "./bot-commands";
+import { coachMessage } from "./budget-coach";
 
 export type { Button } from "./bot-commands";
 export { COMMANDS, moveKey, spendButtons } from "./bot-commands";
@@ -28,7 +29,7 @@ const MENU: Button[][] = [
   [{ text: "🏷 Categorie", data: "c:categorie" }, { text: "📋 Movimenti", data: "c:movimenti" }],
   [{ text: "🎯 Budget", data: "c:budget" }, { text: "🔁 Ricorrenti", data: "c:ricorrenti" }],
   [{ text: "📈 Investimenti", data: "c:investimenti" }, { text: "💳 Debiti e carte", data: "c:debiti" }],
-  [{ text: "⚠️ Avvisi", data: "c:avvisi" }],
+  [{ text: "🧭 Assistente budget", data: "c:assistente" }, { text: "⚠️ Avvisi", data: "c:avvisi" }],
 ];
 
 const shift = (iso: string, days: number) => {
@@ -248,6 +249,12 @@ export function searchReply(o: Overview, query: string, today: string): Reply {
   return { text: lines.join("\n"), buttons: [...hits.slice(0, 10).map(moveButton), BACK] };
 }
 
+/** L'assistente del budget: cosa fare con i numeri del mese (lo stesso messaggio del lunedì). */
+export function coachReply(o: Overview, today: string): Reply {
+  const text = coachMessage({ moves: o.moves, limits: o.budget.limits, goal: o.budget.goal, today, cat: catOpts(o), p: per(o) });
+  return { text: text + movesNote(o), buttons: [[{ text: "🎯 Budget", data: "c:budget" }, { text: "🏷 Categorie", data: "c:categorie" }], BACK] };
+}
+
 export function budgetReply(o: Overview, today: string): Reply {
   const cat = catOpts(o);
   const p = per(o);
@@ -355,6 +362,10 @@ export function replyFor(input: string, o: Overview, today: string): Reply {
       return movesReply(o);
     case "budget":
       return budgetReply(o, today);
+    case "assistente":
+    case "consigli":
+    case "coach":
+      return coachReply(o, today);
     case "ricorrenti":
     case "abbonamenti":
       return recurringReply(o, today);
