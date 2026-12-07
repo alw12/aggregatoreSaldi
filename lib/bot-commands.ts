@@ -16,6 +16,7 @@ export const COMMANDS: [string, string][] = [
   ["movimenti", "Ultimi movimenti, da toccare per i dettagli"],
   ["budget", "Tetti di spesa e obiettivo"],
   ["assistente", "Quanto puoi spendere e cosa sistemare"],
+  ["anno", "Il tuo anno in numeri"],
   ["ricorrenti", "Abbonamenti e spese fisse"],
   ["investimenti", "ETF, crypto e buoni"],
   ["debiti", "Debiti e carte di credito"],

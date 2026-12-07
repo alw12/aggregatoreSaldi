@@ -1,0 +1,46 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { loadMovements } from "@/lib/transactions";
+import { addTag, removeTag, renameTag } from "@/lib/tag-store";
+
+/** Solo indirizzi interni del sito, per tornare alla pagina da cui si è partiti. */
+const backTo = (v: FormDataEntryValue | null, fallback: string) => {
+  const s = String(v ?? "");
+  return s.startsWith("/") && !s.startsWith("//") ? s : fallback;
+};
+
+/**
+ * Etichette dei movimenti: `add` (id, tag), `remove` (id, tag), `rename` (tag, to) e `delete` (tag).
+ * Dopo, si torna a `back` (Movimenti o Etichette) con l'esito.
+ */
+export async function POST(request: NextRequest) {
+  const form = await request.formData();
+  const action = String(form.get("action") ?? "");
+  const id = String(form.get("id") ?? "").slice(0, 200);
+  const tag = String(form.get("tag") ?? "").slice(0, 100);
+  let back = backTo(form.get("back"), "/etichette");
+  let error: string | null = null;
+  try {
+    if (action === "add") {
+      // Il movimento serve intero (impronta, data): dalla cache, senza nuove letture dalla banca
+      const m = (await loadMovements(null)).moves.find((x) => x.id === id);
+      if (!m) throw new Error("Movimento non trovato: ricarica la pagina");
+      await addTag(m, tag);
+    } else if (action === "remove") {
+      await removeTag(id, tag);
+    } else if (action === "rename") {
+      const to = String(form.get("to") ?? "").slice(0, 100);
+      await renameTag(tag, to);
+      back = `/etichette?t=${encodeURIComponent(to.replace(/\s+/g, " ").trim())}`;
+    } else if (action === "delete") {
+      await renameTag(tag, null);
+      back = "/etichette?ok=deleted";
+    } else {
+      throw new Error("Azione non valida");
+    }
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  }
+  const url = new URL(back, request.url);
+  if (error) url.searchParams.set("error", error.slice(0, 160));
+  return NextResponse.redirect(url, 303);
+}

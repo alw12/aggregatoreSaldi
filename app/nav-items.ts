@@ -14,6 +14,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/", label: "Panoramica" },
       { href: "/andamento", label: "Andamento" },
+      { href: "/anno", label: "Il tuo anno" },
     ],
   },
   {
@@ -89,6 +90,7 @@ const top = (path: string) => `/${path.split("/")[1] ?? ""}`;
 // Pagine senza voce propria: si accendono quella e il gruppo da cui ci si arriva
 const ALIASES: Record<string, string> = {
   "/categorie": "/movimenti",
+  "/etichette": "/movimenti",
   "/banca": "/",
   ...Object.fromEntries(HUBS.flatMap((hub) => hub.slice(1).map((i) => [i.href, hub[0].href]))),
 };

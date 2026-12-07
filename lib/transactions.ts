@@ -6,6 +6,7 @@ import { applyLoanPayments } from "./debts";
 import { recordDeductions } from "./deductions-store";
 import { byYear, LOAD_DAYS, mergeArchive, yearsBetween } from "./move-archive";
 import { notifyNewSpending } from "./spend-alerts";
+import { notifySalary } from "./salary-alerts";
 
 /**
  * Movimenti di tutti i conti collegati. La banca dà gli ultimi ~4 mesi, riletti al massimo ogni 6 ore
@@ -176,6 +177,8 @@ export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsRe
   await recordDeductions(moves).catch(() => 0);
   // Spese nuove su Telegram: solo quando qualche conto è stato appena riletto dalla banca
   if (fresh) await notifyNewSpending(moves).catch(() => 0);
+  // Lo stipendio appena arrivato: quanto mettere da parte subito
+  if (fresh) await notifySalary(moves).catch(() => 0);
   return { moves, errors, fetchedAt: stamps.sort()[0] ?? null };
 }
 

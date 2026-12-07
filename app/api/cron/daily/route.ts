@@ -11,6 +11,7 @@ import { bearerMatches } from "@/lib/token";
 import { loadMovements } from "@/lib/transactions";
 import { calendarFor, listDeadlines, sendDeadlineReminders } from "@/lib/deadline-store";
 import { sendWeeklyCoach } from "@/lib/coach-send";
+import { sendYearReview } from "@/lib/year-send";
 
 export const maxDuration = 60;
 
@@ -44,6 +45,8 @@ export async function GET(request: NextRequest) {
     if (await sendWeeklyCoach(async () => o).catch(() => false)) run.coach = true;
     // Promemoria delle scadenze (bollo, assicurazione…) su Telegram, una volta ciascuno
     run.reminders = await sendDeadlineReminders(calendarFor(o, await listDeadlines(), today), today).catch(() => 0);
+    // Il 31 dicembre: il riepilogo dell'anno
+    run.year = await sendYearReview(o).catch(() => null);
     // Nei primi 5 giorni del mese dei conti (dal 1° o dal giorno scelto in Budget): report del mese appena finito, una volta sola
     const per = periodCfg(o.budget);
     const month = addMonths(periodOf(today, per), -1);

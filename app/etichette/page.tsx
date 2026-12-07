@@ -1,0 +1,183 @@
+import Link from "next/link";
+import { headers } from "next/headers";
+import { Nav } from "@/app/nav";
+import { HoldingBars } from "@/app/charts";
+import { AddFold } from "@/app/add-fold";
+import { psuHeadersFrom } from "@/lib/data";
+import { hasStore, listSessions } from "@/lib/store";
+import { loadMovements } from "@/lib/transactions";
+import { listDebts } from "@/lib/debts";
+import { loadCatOpts } from "@/lib/cat-store";
+import { loadTagStore } from "@/lib/tag-store";
+import { resolveTags, sameTag, tagSummaries, type TagSummary } from "@/lib/tags";
+import { displayParty } from "@/lib/party";
+import type { Movement } from "@/lib/flows";
+
+export const dynamic = "force-dynamic";
+
+const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(n);
+const eur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
+const day = (iso: string, year = false) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
+const span = (t: TagSummary) => (t.from === t.to ? day(t.from, true) : `dal ${day(t.from, t.from.slice(0, 4) !== t.to.slice(0, 4))} al ${day(t.to, true)}`);
+const days = (t: TagSummary) => Math.round((Date.parse(`${t.to}T00:00:00Z`) - Date.parse(`${t.from}T00:00:00Z`)) / 86_400_000) + 1;
+const moveLink = (t: string, m: Movement) => `/movimenti?etichetta=${encodeURIComponent(t)}&aperto=${encodeURIComponent(m.id)}#mv-${m.id.replace(/[^\w-]/g, "_")}`;
+
+/**
+ * Gruppi di movimenti con un'etichetta ("Lisbona 2026", "Lavori casa"): quanto è costato un viaggio o un
+ * progetto, anche con le spese sparse in mesi e categorie diverse. Le etichette si danno da Movimenti.
+ */
+export default async function TagsPage({ searchParams }: PageProps<"/etichette">) {
+  const sp = await searchParams;
+  const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).trim() : "");
+  let list: TagSummary[] = [];
+  let hasBanks = false;
+  let error: string | null = str("error") || null;
+  if (hasStore()) {
+    try {
+      hasBanks = (await listSessions()).length > 0;
+      if (hasBanks) {
+        const [data, store, cat] = await Promise.all([
+          loadMovements(psuHeadersFrom(await headers())),
+          loadTagStore(),
+          listDebts().catch(() => []).then(loadCatOpts),
+        ]);
+        list = tagSummaries(data.moves, resolveTags(data.moves, store), cat);
+      }
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  const sel = str("t") ? (list.find((t) => sameTag(t.name, str("t"))) ?? null) : null;
+
+  return (
+    <main className="container">
+      <Nav current="/etichette" />
+      <h1 className="page-title">Etichette</h1>
+      <p className="page-lead">
+        Un viaggio, dei lavori in casa, un regalo di gruppo: dai la stessa etichetta ai movimenti e qui vedi quanto è costato in tutto, anche con le spese sparse in mesi e
+        categorie diverse. Le etichette si danno da <Link href="/movimenti">Movimenti</Link>, toccando un movimento.
+      </p>
+
+      {error && <div className="notice error">{error}</div>}
+      {str("ok") === "deleted" && <div className="notice">Etichetta tolta da tutti i movimenti.</div>}
+      {str("t") && !sel && !error && <div className="notice">Nessun movimento con l’etichetta “{str("t")}”.</div>}
+
+      {!hasBanks && !error && (
+        <div className="card empty">
+          <p>Le etichette si danno ai movimenti delle banche collegate.</p>
+          <Link className="btn btn-primary" href="/connect">Collega una banca</Link>
+        </div>
+      )}
+
+      {hasBanks && list.length === 0 && !error && (
+        <div className="card empty">
+          <p>
+            Nessuna etichetta ancora. Apri <Link href="/movimenti">Movimenti</Link>, tocca una spesa e scrivi un nome in <strong>Etichette</strong> (es. “Lisbona 2026”): poi dalla
+            stessa etichetta alle altre spese del viaggio.
+          </p>
+          <Link className="btn btn-primary" href="/movimenti">Vai ai movimenti</Link>
+        </div>
+      )}
+
+      {sel && (
+        <>
+          <h2 className="report-month">🏷 {sel.name}</h2>
+          <p className="chart-note">
+            {sel.count} {sel.count === 1 ? "movimento" : "movimenti"}, {span(sel)}
+            {days(sel) > 1 && ` (${days(sel)} giorni)`}.
+          </p>
+          <div className="tiles">
+            <div className="tile">
+              <span className="tile-label">Speso</span>
+              <span className="tile-value">{eur0(sel.spent)}</span>
+              <span className="tile-sub">{days(sel) > 1 && sel.spent > 0 ? `${eur0(sel.spent / days(sel))} al giorno` : "uscite con questa etichetta"}</span>
+            </div>
+            {sel.received > 0 && (
+              <div className="tile">
+                <span className="tile-label">Ricevuto</span>
+                <span className="tile-value up">{eur0(sel.received)}</span>
+                <span className="tile-sub">rimborsi e quote</span>
+              </div>
+            )}
+            {sel.received > 0 && (
+              <div className="tile">
+                <span className="tile-label">Costo netto</span>
+                <span className={`tile-value${sel.net < 0 ? " up" : ""}`}>{eur0(sel.net)}</span>
+                <span className="tile-sub">speso meno ricevuto</span>
+              </div>
+            )}
+          </div>
+
+          {sel.categories.length > 1 && (
+            <section className="card chart-card">
+              <HoldingBars caption="Per categoria" rows={sel.categories.map((c) => ({ key: c.key, label: c.label, value: c.total }))} slot={2} />
+            </section>
+          )}
+
+          <section className="card chart-card">
+            <div className="chart-title">Movimenti</div>
+            <div className="tx-list">
+              {sel.moves.map((m) => (
+                <Link key={m.id} className="tx tx-link" href={moveLink(sel.name, m)}>
+                  <span className="tx-party">{displayParty(m.party)}</span>
+                  <span className="tx-meta">
+                    {day(m.date, true)}, {m.account}
+                  </span>
+                  <span className={`tx-amount${m.amount > 0 ? " in" : ""}`}>
+                    {m.amount > 0 ? "+" : ""}
+                    {eur(m.amount)}
+                  </span>
+                </Link>
+              ))}
+            </div>
+            <p className="chart-note" style={{ margin: "12px 0 0" }}>
+              <Link href={`/movimenti?etichetta=${encodeURIComponent(sel.name)}`}>Apri in Movimenti</Link> per togliere o aggiungere l’etichetta.
+            </p>
+          </section>
+
+          <AddFold title="Rinomina o elimina l’etichetta" open={false}>
+            <form className="form-grid" method="post" action="/api/tags">
+              <input type="hidden" name="action" value="rename" />
+              <input type="hidden" name="tag" value={sel.name} />
+              <label>
+                Nuovo nome
+                <input name="to" defaultValue={sel.name} maxLength={40} required />
+              </label>
+              <button className="btn btn-primary" type="submit">Rinomina</button>
+            </form>
+            <form method="post" action="/api/tags" style={{ marginTop: 12 }}>
+              <input type="hidden" name="action" value="delete" />
+              <input type="hidden" name="tag" value={sel.name} />
+              <button className="btn btn-ghost" type="submit">
+                Togli l’etichetta da {sel.count === 1 ? "questo movimento" : `tutti i ${sel.count} movimenti`}
+              </button>
+            </form>
+          </AddFold>
+        </>
+      )}
+
+      {list.some((t) => t !== sel) && (
+        <>
+          <h2 className="section-head">{sel ? "Le altre etichette" : "Le tue etichette"}</h2>
+          <section className="card tx-card">
+            <div className="tx-list">
+              {list
+                .filter((t) => t !== sel)
+                .map((t) => (
+                  <Link key={t.name} className="tx tx-link" href={`/etichette?t=${encodeURIComponent(t.name)}`}>
+                    <span className="tx-party">🏷 {t.name}</span>
+                    <span className="tx-meta">
+                      {t.count} {t.count === 1 ? "movimento" : "movimenti"}, {span(t)}
+                    </span>
+                    <span className="tx-amount">{eur0(-t.net)}</span>
+                  </Link>
+                ))}
+            </div>
+          </section>
+          <p className="chart-note">Il totale è il costo netto: le spese meno i rimborsi con la stessa etichetta. Contano i movimenti degli ultimi 13 mesi.</p>
+        </>
+      )}
+    </main>
+  );
+}
