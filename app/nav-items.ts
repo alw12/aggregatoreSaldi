@@ -56,7 +56,6 @@ export const NAV: NavGroup[] = [
     key: "strumenti",
     label: "Strumenti",
     items: [
-      { href: "/bonifici", label: "Bonifici" },
       { href: "/auto", label: "Auto" },
       { href: "/730", label: "Spese 730" },
       { href: "/avvisi", label: "Avvisi" },
@@ -110,4 +109,10 @@ export function locate(current: string): { group: NavGroup; item: NavItem | null
     if (item) return { group, item };
   }
   return { group: NAV[0], item: null };
+}
+
+/** Verso dove scorre la pagina: una voce più a destra nel menu va avanti, una più a sinistra torna indietro. */
+export function navDirection(from: number, to: number): string[] | undefined {
+  if (from < 0 || to < 0 || from === to) return undefined;
+  return [to > from ? "nav-forward" : "nav-back"];
 }

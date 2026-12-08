@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { redis } from "./store";
 
 /**
@@ -23,12 +24,12 @@ export type CreditCardView = CreditCard & {
 
 const KEY = "saldi:cards";
 
-export async function listCards(): Promise<CreditCard[]> {
+export const listCards = cache(async function listCards(): Promise<CreditCard[]> {
   const r = redis();
   if (!r) return [];
   const data = await r.hgetall<Record<string, CreditCard>>(KEY);
   return Object.values(data ?? {}).sort((a, b) => a.name.localeCompare(b.name));
-}
+});
 
 export async function getCard(id: string): Promise<CreditCard | null> {
   const r = redis();

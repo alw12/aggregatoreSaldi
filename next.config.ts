@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
       { source: "/essenziale", destination: "/", permanent: false },
       { source: "/live", destination: "/", permanent: false },
       { source: "/grafici", destination: "/andamento", permanent: false },
+      // I bonifici da Saldi sono stati tolti
+      { source: "/bonifici", destination: "/", permanent: false },
     ];
   },
 };

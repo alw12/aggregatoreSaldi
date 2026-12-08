@@ -28,9 +28,11 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/categ
   let loadError: string | null = null;
   if (hasStore()) {
     try {
-      const [sessions, debts] = await Promise.all([listSessions(), listDebts()]);
-      if (sessions.length) moves = (await loadMovements(psuHeadersFrom(await headers()))).moves;
-      cat = await loadCatOpts(debts);
+      const psu = psuHeadersFrom(await headers());
+      [moves, cat] = await Promise.all([
+        listSessions().then((s) => (s.length ? loadMovements(psu).then((r) => r.moves) : [])),
+        listDebts().then(loadCatOpts),
+      ]);
     } catch (e) {
       loadError = e instanceof Error ? e.message : String(e);
     }

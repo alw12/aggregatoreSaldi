@@ -57,7 +57,7 @@ const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateStri
 /** Azioni rapide sotto il totale. */
 const QUICK: { href: string; label: string; icon: IconName }[] = [
   { href: "/movimenti", label: "Movimenti", icon: "list" },
-  { href: "/bonifici", label: "Bonifico", icon: "send" },
+  { href: "/previsione", label: "Previsione", icon: "chart" },
   { href: "/report", label: "Report", icon: "report" },
   { href: "/scadenze", label: "Scadenze", icon: "calendar" },
 ];

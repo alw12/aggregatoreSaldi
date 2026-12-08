@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { redis } from "./store";
 
 /**
@@ -19,11 +20,11 @@ export type ManualAccount = {
 const OVERRIDES_KEY = "saldi:overrides";
 const ACCOUNTS_KEY = "saldi:manual-accounts";
 
-export async function listOverrides(): Promise<Record<string, BalanceOverride>> {
+export const listOverrides = cache(async function listOverrides(): Promise<Record<string, BalanceOverride>> {
   const r = redis();
   if (!r) return {};
   return (await r.hgetall<Record<string, BalanceOverride>>(OVERRIDES_KEY)) ?? {};
-}
+});
 
 export async function setOverride(uid: string, amount: number): Promise<void> {
   const r = redis();
@@ -37,12 +38,12 @@ export async function clearOverride(uid: string): Promise<void> {
   await r.hdel(OVERRIDES_KEY, uid);
 }
 
-export async function listManualAccounts(): Promise<ManualAccount[]> {
+export const listManualAccounts = cache(async function listManualAccounts(): Promise<ManualAccount[]> {
   const r = redis();
   if (!r) return [];
   const data = await r.hgetall<Record<string, ManualAccount>>(ACCOUNTS_KEY);
   return Object.values(data ?? {}).sort((a, b) => a.name.localeCompare(b.name));
-}
+});
 
 export async function getManualAccount(id: string): Promise<ManualAccount | null> {
   const r = redis();

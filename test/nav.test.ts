@@ -11,7 +11,6 @@ describe("menu", () => {
     expect(locate("/").group.key).toBe("riepilogo");
     expect(locate("/").item?.label).toBe("Panoramica");
     expect(locate("/investimenti")).toMatchObject({ group: { key: "patrimonio" }, item: { label: "Investimenti" } });
-    expect(locate("/bonifici").group.key).toBe("strumenti");
     expect(locate("/pensione").group.key).toBe("futuro");
     expect(locate("/obiettivi").group.key).toBe("futuro");
     expect(locate("/730").group.key).toBe("strumenti");
@@ -42,5 +41,15 @@ describe("menu", () => {
       expect(hrefs.has(hub[0].href)).toBe(true);
       for (const i of hub.slice(1)) expect(hrefs.has(i.href)).toBe(false);
     }
+  });
+});
+
+describe("direzione tra le pagine", () => {
+  it("avanti verso destra, indietro verso sinistra, niente sulla stessa voce", async () => {
+    const { navDirection } = await import("../app/nav-items");
+    expect(navDirection(0, 2)).toEqual(["nav-forward"]);
+    expect(navDirection(3, 1)).toEqual(["nav-back"]);
+    expect(navDirection(1, 1)).toBeUndefined();
+    expect(navDirection(-1, 1)).toBeUndefined();
   });
 });

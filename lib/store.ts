@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { Redis } from "@upstash/redis";
 
 export type StoredAccount = {
@@ -33,12 +34,12 @@ export function hasStore(): boolean {
   return redis() !== null;
 }
 
-export async function listSessions(): Promise<StoredSession[]> {
+export const listSessions = cache(async function listSessions(): Promise<StoredSession[]> {
   const r = redis();
   if (!r) return [];
   const data = await r.hgetall<Record<string, StoredSession>>(KEY);
   return Object.values(data ?? {}).sort((a, b) => a.aspsp.name.localeCompare(b.aspsp.name));
-}
+});
 
 export async function saveSession(s: StoredSession): Promise<void> {
   const r = redis();

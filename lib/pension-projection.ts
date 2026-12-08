@@ -61,3 +61,46 @@ export function projectPension(funds: PensionFundView[], retireMonth: string, to
     }),
   };
 }
+
+/** `paid` nominale; `paidReal` e `values` in euro di oggi, per confrontarli sulla stessa scala. */
+export type ProjectionPoint = { year: number; age: number | null; paid: number; paidReal: number; values: number[] };
+
+/**
+ * La curva della proiezione, un punto all'anno da oggi alla pensione: versato fin lì e valore in euro di oggi
+ * per ogni scenario. `birthYear` per l'età accanto all'anno.
+ */
+export function projectionPath(p: Projection, today: string, birthYear: number | null = null): ProjectionPoint[] {
+  const y0 = Number(today.slice(0, 4));
+  const years = Math.ceil(p.months / 12);
+  const out: ProjectionPoint[] = [];
+  const monthDeflator = (1 + INFLATION) ** (1 / 12);
+  let paidReal = p.capital;
+  let counted = 0;
+  for (let k = 0; k <= years; k++) {
+    const months = Math.min(p.months, k * 12);
+    const deflator = (1 + INFLATION) ** (months / 12);
+    // Ogni versamento in euro di oggi: vale meno quanto più è lontano
+    for (; counted < months; counted++) paidReal += p.monthly / monthDeflator ** (counted + 1);
+    out.push({
+      year: y0 + k,
+      age: birthYear ? y0 + k - birthYear : null,
+      paid: p.capital + p.monthly * months,
+      paidReal,
+      values: p.scenarios.map((s) => futureValue(p.capital, p.monthly, months, s.rate) / deflator),
+    });
+  }
+  return out;
+}
+
+/** Rivalutazione annua del TFR lasciato in azienda: 1,5% più il 75% dell'inflazione (art. 2120 c.c.). */
+export const TFR_REVALUATION = 0.015 + 0.75 * INFLATION;
+
+/** Il TFR lasciato in azienda alla pensione: rivalutato ogni anno, lordo della tassa sulla rivalutazione. */
+export function tfrAt(value: number, months: number): { value: number; real: number } {
+  const years = months / 12;
+  const nominal = value * (1 + TFR_REVALUATION) ** years;
+  return { value: nominal, real: nominal / (1 + INFLATION) ** years };
+}
+
+/** È il TFR lasciato in azienda (non un fondo): dal nome. */
+export const isTfr = (name: string) => /\btfr\b/i.test(name);

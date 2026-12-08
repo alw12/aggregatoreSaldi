@@ -969,6 +969,76 @@ a.tile-link:hover, .bank.clickable:hover { border-color: var(--faint); }
    Solo se il dispositivo non chiede di ridurlo. Le pagine entrano a cascata, i grafici si disegnano,
    le barre si riempiono, le righe apribili scorrono. Nessuna animazione lascia trasformazioni dietro di sé
    (fill backwards), così il layout finale è identico a quello senza movimento. */
+/* Investimenti: quanto rende ogni posizione (barre divergenti dallo zero) */
+.perf { display: grid; gap: 10px; }
+.perf-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(80px, 1fr) auto; align-items: center; gap: 12px; }
+.perf-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; font-weight: 550; }
+.perf-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perf-track { position: relative; height: 10px; border-radius: 999px; background: var(--sunken); }
+.perf-track::before { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--faint); }
+.perf-bar { position: absolute; top: 0; bottom: 0; width: calc(var(--w, 0) * 50%); min-width: 3px; }
+.perf-bar.up { left: 50%; background: var(--accent); border-radius: 0 999px 999px 0; transform-origin: left; }
+.perf-bar.down { right: 50%; background: var(--negative); border-radius: 999px 0 0 999px; transform-origin: right; }
+.perf-fig { display: grid; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; min-width: 76px; }
+.perf-fig small { font-size: 12px; font-weight: 450; color: var(--muted); }
+.perf-fig.up { color: var(--accent); }
+.perf-fig.down { color: var(--negative); }
+.alloc-gain { margin-left: 8px; font-size: 12px; }
+.perf.one-side .perf-track::before { display: none; }
+.perf.one-side .perf-bar { width: calc(var(--w, 0) * 100%); }
+.perf.one-side .perf-bar.up { left: 0; border-radius: 999px; }
+.perf.one-side .perf-bar.down { right: 0; border-radius: 999px; }
+@media (max-width: 520px) {
+  .perf-row { grid-template-columns: 1fr auto; row-gap: 6px; }
+  .perf-track { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* Pensione: chi versa nel fondo, proiezione, confronto al mese */
+.pmix-total { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 4px 0 12px; }
+.pmix-value { font-size: 28px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.pmix-sub { color: var(--muted); font-size: 13px; }
+.pmix-bar { display: flex; gap: 3px; height: 14px; border-radius: 999px; overflow: hidden; }
+.pmix-bar > span { flex-basis: 0; min-width: 6px; }
+.pmix-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.pmix-legend strong { color: var(--text); font-weight: 600; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.pmix-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
+.pmix-you { background: var(--s2); }
+.pmix-emp { background: var(--s1); }
+.pmix-tfr { background: var(--s3); }
+
+.pchart { --pc-low: var(--s2); --pc-mid: var(--s1); --pc-high: var(--s5); }
+.pc-band { fill: var(--s1); opacity: .09; }
+.pc-line { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.pc-line.pc-mid { stroke-width: 3; }
+.pc-paid { fill: none; stroke: var(--faint); stroke-width: 1.5; stroke-dasharray: 4 4; }
+:is(.pc-line, .pc-dot, .pc-key).pc-low { stroke: var(--pc-low, var(--s2)); --pc: var(--s2); }
+:is(.pc-line, .pc-dot, .pc-key).pc-mid { stroke: var(--pc-mid, var(--s1)); --pc: var(--s1); }
+:is(.pc-line, .pc-dot, .pc-key).pc-high { stroke: var(--pc-high, var(--s5)); --pc: var(--s5); }
+.pc-dot { fill: var(--pc); stroke: var(--surface) !important; stroke-width: 2; }
+.pc-key { display: inline-block; width: 10px; height: 10px; border-radius: 999px; background: var(--pc); margin-right: 7px; vertical-align: -1px; }
+.pc-tip { min-width: 180px; }
+.pc-tip-row { display: flex; align-items: center; gap: 2px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.pc-tip-row strong { color: var(--text); margin-left: auto; padding-left: 10px; font-variant-numeric: tabular-nums; }
+.pc-tip-row.muted { margin-top: 2px; }
+
+.pcmp { display: grid; gap: 14px; margin-top: 6px; }
+.pcmp-row { display: grid; grid-template-columns: minmax(96px, 150px) 1fr auto; align-items: center; gap: 12px; }
+.pcmp-label { font-size: 14px; font-weight: 550; display: grid; }
+.pcmp-label small, .pcmp-value small { font-size: 12px; font-weight: 450; color: var(--muted); }
+.pcmp-track { display: flex; gap: 3px; height: 22px; border-radius: 8px; background: var(--sunken); overflow: hidden; }
+.pcmp-seg { height: 100%; }
+.pcmp-seg:first-child { border-radius: 8px 0 0 8px; }
+.pcmp-seg:last-child { border-radius: 0 8px 8px 0; }
+.pcmp-seg:only-child { border-radius: 8px; }
+.pcmp-today { background: var(--faint); }
+.pcmp-inps { background: var(--s2); }
+.pcmp-fund { background: var(--s1); }
+.pcmp-value { font-weight: 650; text-align: right; display: grid; font-variant-numeric: tabular-nums; min-width: 72px; }
+@media (max-width: 520px) {
+  .pcmp-row { grid-template-columns: 1fr auto; }
+  .pcmp-track { grid-column: 1 / -1; grid-row: 2; }
+}
+
 :root { interpolate-size: allow-keywords; }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1156,3 +1226,63 @@ a.tile-link:hover, .bank.clickable:hover { border-color: var(--faint); }
 }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0% 0; } }
 @keyframes rise-sm { from { opacity: 0; transform: translateY(6px); } }
+
+/* ── Tra le pagine (app/template.tsx) ─────────────────────
+   La pagina che esce sfuma via, quella che entra arriva dalla parte giusta: le voci del menu più a destra
+   vanno avanti, quelle più a sinistra tornano indietro. Testata e barra in basso restano ferme; la voce
+   accesa scivola sulla nuova voce. Con "riduci movimento" non si anima niente. */
+::view-transition { pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(root) { animation-duration: 0s; }
+  ::view-transition-old(.page-fade) { animation: 120ms ease-in both vt-fade-out; }
+  ::view-transition-new(.page-fade) { animation: 260ms 60ms cubic-bezier(.2, .8, .2, 1) both vt-fade-in; }
+  ::view-transition-old(.nav-forward) { --vt-x: -32px; animation: 140ms ease-in both vt-fade-out, 340ms cubic-bezier(.4, 0, .2, 1) both vt-slide-out; }
+  ::view-transition-new(.nav-forward) { --vt-x: 40px; animation: 260ms 90ms ease-out both vt-fade-in, 420ms cubic-bezier(.2, .8, .2, 1) both vt-slide-in; }
+  ::view-transition-old(.nav-back) { --vt-x: 32px; animation: 140ms ease-in both vt-fade-out, 340ms cubic-bezier(.4, 0, .2, 1) both vt-slide-out; }
+  ::view-transition-new(.nav-back) { --vt-x: -40px; animation: 260ms 90ms ease-out both vt-fade-in, 420ms cubic-bezier(.2, .8, .2, 1) both vt-slide-in; }
+
+  /* Testata e barra: ferme, sopra la pagina che scorre */
+  ::view-transition-group(masthead), ::view-transition-group(tabbar) { animation: none; z-index: 100; }
+  ::view-transition-old(masthead), ::view-transition-old(tabbar) { display: none; }
+  ::view-transition-new(masthead), ::view-transition-new(tabbar) { animation: none; }
+
+  /* La voce accesa: si sposta e si allarga sulla nuova, il testo sfuma dall'una all'altra */
+  ::view-transition-group(nav-group), ::view-transition-group(nav-sub), ::view-transition-group(nav-hub), ::view-transition-group(nav-tab) {
+    z-index: 101; animation-duration: 380ms; animation-timing-function: cubic-bezier(.3, 1.2, .4, 1);
+  }
+  ::view-transition-old(nav-group), ::view-transition-new(nav-group), ::view-transition-old(nav-sub), ::view-transition-new(nav-sub),
+  ::view-transition-old(nav-hub), ::view-transition-new(nav-hub), ::view-transition-old(nav-tab), ::view-transition-new(nav-tab) {
+    height: 100%; animation-duration: 240ms;
+  }
+}
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-fade-in { from { opacity: 0; } }
+@keyframes vt-slide-out { to { translate: var(--vt-x) 0; } }
+@keyframes vt-slide-in { from { translate: var(--vt-x) 0; } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+/* ── Pensione e rendimento: i grafici nuovi entrano come gli altri ── */
+@media (prefers-reduced-motion: no-preference) {
+  /* Prima la fascia tra gli scenari, poi il versato, poi le tre linee una dopo l'altra (--k = 0, 1, 2) */
+  .pc-band { animation: fade .9s .2s ease-out backwards; }
+  .pc-paid { animation: fade .7s .35s ease-out backwards; }
+  .pc-line { stroke-dasharray: 1; animation: draw 1.3s calc(.25s + var(--k, 0) * .14s) cubic-bezier(.4, 0, .2, 1) backwards; }
+  .pc-end { transform-box: fill-box; transform-origin: center; animation: pop .45s calc(1.35s + var(--k, 0) * .14s) cubic-bezier(.3, 1.6, .5, 1) backwards; }
+  /* Le barre crescono dal loro punto di partenza: chi versa da sinistra, il rendimento dallo zero */
+  .pmix-bar { animation: fill 1s .2s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .pcmp-seg { animation: grow-x .8s calc(.25s + var(--r, 0) * .12s) cubic-bezier(.2, .8, .2, 1) backwards; transform-origin: left; }
+  .perf-bar { animation: grow-x .75s calc(.15s + var(--r, 0) * .05s) cubic-bezier(.2, .8, .2, 1) backwards; }
+  .perf-row { animation: rise-sm .45s calc(.1s + var(--r, 0) * .04s) cubic-bezier(.2, .8, .2, 1) backwards; }
+  /* Il riquadro che segue il dito sul grafico compare invece di scattare */
+  .tooltip { animation: tip-in .16s cubic-bezier(.2, .8, .2, 1); }
+  .crosshair { animation: fade .16s ease-out; }
+}
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes tip-in { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+@media (prefers-reduced-motion: no-preference) {
+  /* Sezioni ancora sotto il bordo dello schermo (app/reveal-on-view.tsx): l'entrata aspetta lo scorrimento */
+  .vw-wait, .vw-wait * { animation-play-state: paused !important; }
+  .tooltip { transition: left .14s cubic-bezier(.2, .8, .2, 1), top .14s cubic-bezier(.2, .8, .2, 1); }
+}

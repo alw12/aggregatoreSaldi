@@ -112,7 +112,9 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
     ...banks.flatMap((b) => b.accounts.filter((a) => a.currency === "EUR" && a.amount !== null).map((a) => ({ id: a.uid, name: `${b.bank}, ${a.label}`, amount: a.amount ?? 0 }))),
     ...manual.filter((a) => a.currency === "EUR").map((a) => ({ id: `m:${a.id}`, name: a.name, amount: a.amount })),
   ];
-  const today = complete ? { total: net, cash, invested, cards: cardsDebt, debts: debtsTotal, accounts: accountPoints } : null;
+  // Guadagno di oggi sugli investimenti: posizioni con prezzo di carico e buoni (valore netto − sottoscritto)
+  const invGain = withCost.length || bonds.length ? sum(withCost, (h) => h.gain ?? 0) + sum(bonds, (b) => b.value - b.capital) : undefined;
+  const today = complete ? { total: net, cash, invested, cards: cardsDebt, debts: debtsTotal, accounts: accountPoints, ...(invGain !== undefined ? { invGain } : {}) } : null;
   const days = [
     ...history.filter((s) => s.date !== date),
     ...(today ? [{ date, ...today }] : history.filter((s) => s.date === date)),

@@ -47,9 +47,13 @@ export default async function YearPage({ searchParams }: PageProps<"/anno">) {
   let error: string | null = null;
   if (hasStore()) {
     try {
-      hasBanks = (await listSessions()).length > 0;
-      if (hasBanks) data = await loadMovements(psuHeadersFrom(await headers()));
-      [cat, history] = await Promise.all([listDebts().catch(() => []).then(loadCatOpts), loadHistory(800).catch(() => [])]);
+      const psu = psuHeadersFrom(await headers());
+      [hasBanks, data, cat, history] = await Promise.all([
+        listSessions().then((s) => s.length > 0),
+        listSessions().then((s) => (s.length ? loadMovements(psu) : null)),
+        listDebts().catch(() => []).then(loadCatOpts),
+        loadHistory(800).catch(() => []),
+      ]);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { NAV, type NavGroup } from "./nav-items";
+import { NAV, navDirection, type NavGroup } from "./nav-items";
 import { Icon, type IconName } from "./icons";
 
 const ICONS: Record<NavGroup["key"], IconName> = {
@@ -13,10 +13,18 @@ const ICONS: Record<NavGroup["key"], IconName> = {
 
 /** Barra in basso su telefono: i gruppi; le pagine del gruppo sono nella riga sotto la testata. */
 export function BottomNav({ active }: { active: NavGroup["key"] }) {
+  const at = NAV.findIndex((g) => g.key === active);
   return (
-    <nav className="tabbar" aria-label="Gruppi di sezioni" style={{ "--tabs": NAV.length } as CSSProperties}>
-      {NAV.map((g) => (
-        <Link key={g.key} href={g.items[0].href} className="tab" aria-current={g.key === active ? "true" : undefined}>
+    <nav className="tabbar" aria-label="Gruppi di sezioni" style={{ "--tabs": NAV.length, viewTransitionName: "tabbar" } as CSSProperties}>
+      {NAV.map((g, i) => (
+        <Link
+          key={g.key}
+          href={g.items[0].href}
+          className="tab"
+          aria-current={g.key === active ? "true" : undefined}
+          transitionTypes={navDirection(at, i)}
+          style={g.key === active ? { viewTransitionName: "nav-tab" } : undefined}
+        >
           <Icon name={ICONS[g.key]} />
           <span>{g.label}</span>
         </Link>

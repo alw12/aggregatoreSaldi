@@ -43,8 +43,11 @@ export default async function GoalsPage({ searchParams }: PageProps<"/obiettivi"
   if (hasStore()) {
     try {
       const psu = psuHeadersFrom(await headers());
-      if ((await listSessions()).length) moves = (await loadMovements(psu)).moves;
-      [o, goals] = await Promise.all([loadOverview(psu), listGoals()]);
+      [moves, o, goals] = await Promise.all([
+        listSessions().then((s) => (s.length ? loadMovements(psu).then((r) => r.moves) : [])),
+        loadOverview(psu),
+        listGoals(),
+      ]);
     } catch (e) {
       loadError = e instanceof Error ? e.message : String(e);
     }

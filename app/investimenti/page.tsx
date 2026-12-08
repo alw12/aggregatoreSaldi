@@ -9,7 +9,8 @@ import { loadBonds, type BondView } from "@/lib/bonds";
 import { loadHistory, todayRome, type Snapshot } from "@/lib/history";
 import { loadMovements } from "@/lib/transactions";
 import { completeMonths } from "@/lib/budget";
-import { summarize, typeColor, type InvRow } from "@/lib/investments";
+import { annualized, groupPerformance, performance, summarize, typeColor, yearsBetween, type InvRow } from "@/lib/investments";
+import { CountUp } from "@/app/count-up";
 import type { Movement } from "@/lib/flows";
 
 export const dynamic = "force-dynamic";
@@ -63,6 +64,7 @@ export default async function InvestmentsPage() {
       where: i.brokers.join(" e "),
       value: missing.has(i.id) && i.value === 0 ? null : i.value,
       cost: i.cost,
+      brokers: [...new Set(i.brokers)],
     })),
     ...bonds.map((b) => ({
       key: `b-${b.id}`,
@@ -71,14 +73,24 @@ export default async function InvestmentsPage() {
       where: `dal ${new Date(`${b.subscribedAt}T00:00:00Z`).toLocaleDateString("it-IT", { month: "short", year: "numeric", timeZone: "UTC" })}${b.valueSource === "stima" ? ", valore stimato" : ""}${b.matured ? ", scaduto" : ""}`,
       value: b.value,
       cost: b.capital,
+      brokers: ["Poste"],
+      since: b.subscribedAt,
     })),
   ].sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
   const s = summarize(rows);
+  const today = todayRome();
+  const perf = performance(rows);
+  const perfMax = Math.max(0.01, ...perf.map((r) => Math.abs(r.pct)));
+  const byType = new Map(groupPerformance(rows, (r) => [r.type]).map((g) => [g.key, g]));
+  const byBroker = groupPerformance(rows, (r) => r.brokers ?? []).filter((g) => g.value > 0);
+  const yearly = (r: InvRow) => (r.since && r.value !== null && r.cost ? annualized(r.value, r.cost, yearsBetween(r.since, today)) : null);
+  // Guadagno nel tempo: dalle fotografie giornaliere che lo hanno (salvato da dicembre 2026)
+  const gainPoints = history.filter((d) => d.invGain !== undefined).map((d) => ({ date: d.date, value: d.invGain! }));
 
   // Andamento: valore investito dello storico giornaliero
   const points = history.filter((d) => d.invested > 0).map((d) => ({ date: d.date, value: d.invested }));
   // Versamenti: bonifici verso broker e buoni (i movimenti "messo da parte"), per mese
-  const month = todayRome().slice(0, 7);
+  const month = today.slice(0, 7);
   const months = [...completeMonths(moves, month).slice(-3), month];
   const deposits = months.map((m) => ({
     month: m,
@@ -107,16 +119,47 @@ export default async function InvestmentsPage() {
         )
       ) : (
         <>
-          <section className="inv-hero">
-            <div className="hero-label">Valore oggi</div>
-            <div className="inv-total amount">{eur(s.value)}</div>
-            {s.gain !== null && s.cost !== null && (
-              <div className="inv-gain">
-                <Gain gain={s.gain} cost={s.cost} /> <span className="inv-muted">su {eur0(s.cost)} versati</span>
-                {s.partial && <div className="inv-muted inv-small">Il guadagno conta solo le posizioni con prezzo di carico.</div>}
-              </div>
-            )}
+          <section className="hero" aria-labelledby="inv-label">
+            <span id="inv-label" className="hero-label">Valore oggi</span>
+            <div className="hero-value">
+              <CountUp value={s.value} />
+            </div>
+            <div className="hero-chips">
+              {s.gain !== null && s.cost !== null && (
+                <span className="chip">
+                  <Gain gain={s.gain} cost={s.cost} /> <span className="inv-muted">su {eur0(s.cost)}</span>
+                </span>
+              )}
+              <span className="chip">{rows.length} {rows.length === 1 ? "posizione" : "posizioni"}</span>
+              {perf.length > 1 && <span className="chip">la migliore: {perf[0].name.split(" ").slice(0, 3).join(" ")} {pctSigned(perf[0].pct)}</span>}
+            </div>
+            {s.partial && <p className="inv-muted inv-small" style={{ margin: "8px 0 0" }}>Il guadagno conta solo le posizioni con prezzo di carico.</p>}
           </section>
+
+          {perf.length > 0 && (
+            <section className="card chart-card">
+              <div className="chart-title">Quanto rende ogni posizione</div>
+              <p className="chart-note">Guadagno o perdita rispetto a quanto hai versato, dalla migliore alla peggiore.</p>
+              {/* Tutte dalla stessa parte: le barre partono dal bordo; se ci sono guadagni e perdite, dallo zero al centro */}
+              <div className={`perf${perf.every((r) => r.gain >= 0) ? " one-side" : perf.every((r) => r.gain < 0) ? " one-side all-down" : ""}`}>
+                {perf.map((r) => (
+                  <div key={r.key} className="perf-row">
+                    <span className="perf-name">
+                      <span className={`swatch c${typeColor(r.type)}`} aria-hidden />
+                      <span>{r.name}</span>
+                    </span>
+                    <span className="perf-track" aria-hidden>
+                      <span className={`perf-bar ${r.gain >= 0 ? "up" : "down"}`} style={{ ["--w" as string]: Math.abs(r.pct) / perfMax }} />
+                    </span>
+                    <span className={`perf-fig ${r.gain >= 0 ? "up" : "down"}`}>
+                      {pctSigned(r.pct)}
+                      <small>{signed(r.gain)}</small>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {s.byType.length > 0 && (
             <section className="card chart-card">
@@ -132,7 +175,29 @@ export default async function InvestmentsPage() {
                     <span className={`swatch c${t.color}`} aria-hidden />
                     <span className="alloc-label">{t.type}</span>
                     <span className="alloc-pct">{pct(t.value / s.value)}</span>
-                    <span className="alloc-value">{eur(t.value)}</span>
+                    <span className="alloc-value">
+                      {eur(t.value)}
+                      {byType.get(t.type)?.pct != null && (
+                        <span className={`gain ${byType.get(t.type)!.gain! >= 0 ? "up" : "down"} alloc-gain`}>{pctSigned(byType.get(t.type)!.pct!)}</span>
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {byBroker.length > 1 && (
+            <section className="card chart-card">
+              <div className="chart-title">Per broker</div>
+              <div className="tiles">
+                {byBroker.map((g) => (
+                  <div key={g.key} className="tile">
+                    <span className="tile-label">{g.key}</span>
+                    <span className="tile-value">{eur0(g.value)}</span>
+                    <span className="tile-sub">
+                      {g.gain !== null && g.cost ? <Gain gain={g.gain} cost={g.cost} /> : "senza prezzo di carico"} · {g.count} {g.count === 1 ? "posizione" : "posizioni"}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -149,6 +214,7 @@ export default async function InvestmentsPage() {
                     <span className="inv-name">{r.name}</span>
                     <span className="inv-meta">
                       {r.type} · {r.where}
+                      {yearly(r) !== null && <> · rende {pct(yearly(r)!)} l’anno</>}
                     </span>
                   </span>
                   <span className="inv-figs">
@@ -160,11 +226,23 @@ export default async function InvestmentsPage() {
             </div>
           </section>
 
+          {gainPoints.length >= 2 && (
+            <section className="card chart-card">
+              <div className="chart-title">Guadagno nel tempo</div>
+              <p className="chart-note">
+                Quanto guadagni (o perdi) sugli investimenti giorno per giorno, senza i versamenti: sale solo quando rendono. Dal{" "}
+                {new Date(`${gainPoints[0].date}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" })}:{" "}
+                <strong>{signed(gainPoints.at(-1)!.value - gainPoints[0].value)}</strong>.
+              </p>
+              <TrendChart points={gainPoints} label="Guadagno sugli investimenti" slot={gainPoints.at(-1)!.value >= 0 ? 1 : "debt"} />
+            </section>
+          )}
+
           {points.length >= 2 && (
             <section className="card chart-card">
               <div className="chart-title">Andamento</div>
               <p className="chart-note">
-                Valore investito giorno per giorno: sale anche quando versi, non solo quando rende. Dal {new Date(`${points[0].date}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" })}:{" "}
+                Valore investito giorno per giorno: sale anche quando versi, non solo quando rende.{gainPoints.length < 2 && " Da ora Saldi salva ogni giorno anche il guadagno: tra qualche giorno qui sopra vedrai solo il rendimento."} Dal {new Date(`${points[0].date}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" })}:{" "}
                 <strong>{signed(points.at(-1)!.value - points[0].value)}</strong>.
               </p>
               <TrendChart points={points} label="Valore investito" slot={2} />
