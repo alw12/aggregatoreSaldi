@@ -6,7 +6,7 @@ export function requestOrigin(h: Headers): string {
 }
 
 /**
- * Indirizzo di ritorno da Enable Banking, uguale per collegamento conti e bonifici: deve coincidere
+ * Indirizzo di ritorno da Enable Banking, per il collegamento dei conti: deve coincidere
  * esattamente con uno dei Redirect URL registrati sull'applicazione.
  */
 export function ebRedirectUrl(requestUrl: string): string {

@@ -11,6 +11,8 @@ export type Snapshot = {
   debts?: number; // assente nelle fotografie salvate prima dei debiti
   /** Saldo di ogni conto in EUR (banche e conti manuali); assente nelle fotografie più vecchie. */
   accounts?: AccountPoint[];
+  /** Guadagno sugli investimenti con prezzo di carico, buoni compresi; assente nelle fotografie più vecchie. */
+  invGain?: number;
 };
 
 export type AccountPoint = { id: string; name: string; amount: number };
@@ -42,6 +44,7 @@ export async function recordSnapshot(s: Omit<Snapshot, "date">): Promise<void> {
     cards: round(s.cards),
     debts: round(s.debts ?? 0),
     ...(s.accounts ? { accounts: s.accounts.map((a) => ({ ...a, amount: round(a.amount) })) } : {}),
+    ...(s.invGain !== undefined ? { invGain: round(s.invGain) } : {}),
   };
   try {
     await r.hset(KEY, { [snap.date]: snap });

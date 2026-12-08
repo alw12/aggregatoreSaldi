@@ -212,13 +212,20 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   let credits: Credit[] = [];
   if (hasStore()) {
     try {
-      hasBanks = (await listSessions()).length > 0;
+      const psu = psuHeadersFrom(await headers());
+      // Tutto insieme: ogni lettura è un giro fino a Redis
+      let budget;
+      [hasBanks, budget, data, cat, tagStore, credits] = await Promise.all([
+        listSessions().then((s) => s.length > 0),
+        getBudget().catch(() => null),
+        listSessions().then((s) => (s.length ? loadMovements(psu) : null)),
+        // Le rate dei prestiti si riconoscono dall'importo, qualunque sia la controparte
+        listDebts().catch(() => []).then(loadCatOpts),
+        loadTagStore().catch(() => ({})),
+        listCredits().catch(() => []),
+      ]);
       // Il mese dei conti (dal 1° o dal giorno scelto in Budget)
-      p = periodCfg(await getBudget().catch(() => null));
-      if (hasBanks) data = await loadMovements(psuHeadersFrom(await headers()));
-      // Le rate dei prestiti si riconoscono dall'importo, qualunque sia la controparte
-      cat = await loadCatOpts(await listDebts().catch(() => []));
-      [tagStore, credits] = await Promise.all([loadTagStore().catch(() => ({})), listCredits().catch(() => [])]);
+      p = periodCfg(budget);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }

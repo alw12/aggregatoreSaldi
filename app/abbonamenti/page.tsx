@@ -66,10 +66,13 @@ export default async function SubscriptionsPage() {
   let deadlines: Deadline[] = [];
   if (hasStore()) {
     try {
-      hasBanks = (await listSessions()).length > 0;
-      if (hasBanks) moves = (await loadMovements(psuHeadersFrom(await headers()))).moves;
-      cat = await loadCatOpts(await listDebts());
-      deadlines = await listDeadlines().catch(() => []);
+      const psu = psuHeadersFrom(await headers());
+      [hasBanks, moves, cat, deadlines] = await Promise.all([
+        listSessions().then((s) => s.length > 0),
+        listSessions().then((s) => (s.length ? loadMovements(psu).then((r) => r.moves) : [])),
+        listDebts().then(loadCatOpts),
+        listDeadlines().catch(() => []),
+      ]);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }

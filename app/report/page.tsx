@@ -53,10 +53,14 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
   let error: string | null = null;
   if (hasStore()) {
     try {
-      hasBanks = (await listSessions()).length > 0;
-      const [debts, budget] = await Promise.all([listDebts(), getBudget()]);
-      if (hasBanks) data = await loadMovements(psuHeadersFrom(await headers()));
-      cat = await loadCatOpts(debts);
+      const psu = psuHeadersFrom(await headers());
+      let budget;
+      [hasBanks, budget, data, cat] = await Promise.all([
+        listSessions().then((s) => s.length > 0),
+        getBudget(),
+        listSessions().then((s) => (s.length ? loadMovements(psu) : null)),
+        listDebts().then(loadCatOpts),
+      ]);
       goal = budget.goal;
       p = periodCfg(budget);
     } catch (e) {

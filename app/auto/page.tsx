@@ -39,8 +39,10 @@ export default async function CarPage({ searchParams }: PageProps<"/auto">) {
   let loadError: string | null = null;
   if (hasStore()) {
     try {
-      if ((await listSessions()).length) moves = (await loadMovements(psuHeadersFrom(await headers()))).moves;
-      [debts, rules, saved] = await Promise.all([listDebts(), listCatRules().catch(() => ({})), getCarSettings()]);
+      const psu = psuHeadersFrom(await headers());
+      const movesP = listSessions().then((s) => (s.length ? loadMovements(psu).then((r) => r.moves) : []));
+      // I debiti dopo i movimenti: le rate passate sono già scalate
+      [moves, debts, rules, saved] = await Promise.all([movesP, movesP.then(() => listDebts()), listCatRules().catch(() => ({})), getCarSettings()]);
     } catch (e) {
       loadError = e instanceof Error ? e.message : String(e);
     }

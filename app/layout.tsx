@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { RevealOnView } from "./reveal-on-view";
 
 // Font nel repo (OFL, sottoinsieme latin): la build non dipende da Google Fonts
 const sans = localFont({ src: "./fonts/HankenGrotesk-Variable.woff2", weight: "100 900", variable: "--font-sans", display: "swap" });
@@ -31,7 +32,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: PRIVACY_BOOT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <RevealOnView />
+      </body>
     </html>
   );
 }

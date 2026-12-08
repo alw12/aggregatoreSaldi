@@ -12,7 +12,7 @@ import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
 import { listDebts, type Debt } from "@/lib/debts";
 import { getBudget } from "@/lib/budget-store";
-import { loadCatOpts } from "@/lib/cat-store";
+import { listCatRules, loadCatOpts } from "@/lib/cat-store";
 import type { CatOpts } from "@/lib/categories";
 import { todayRome } from "@/lib/history";
 import { CATEGORIES, type CategoryKey } from "@/lib/categories";
@@ -62,13 +62,22 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
   let error: string | null = null;
   if (hasStore()) {
     try {
-      hasBanks = (await listSessions()).length > 0;
+      const psu = psuHeadersFrom(await headers());
       // Prima i movimenti: scalano le rate passate, poi i debiti sono aggiornati
-      if (hasBanks) moves = (await loadMovements(psuHeadersFrom(await headers()))).moves;
-      [debts, budget] = await Promise.all([listDebts(), getBudget()]);
-      cat = await loadCatOpts(debts);
+      const movesP = listSessions().then((s) => (s.length ? loadMovements(psu).then((r) => r.moves) : []));
       // Liquidità come in Panoramica (conti in EUR letti + conti manuali) e quanto addebiteranno le carte
-      const [banks, manual, cards] = await Promise.all([loadDashboard(psuHeadersFrom(await headers())), listManualAccounts(), loadCards()]);
+      let banks, manual, cards;
+      [hasBanks, moves, debts, budget, banks, manual, cards] = await Promise.all([
+        listSessions().then((s) => s.length > 0),
+        movesP,
+        movesP.then(() => listDebts()),
+        getBudget(),
+        loadDashboard(psu),
+        listManualAccounts(),
+        loadCards(),
+        listCatRules().catch(() => ({})), // già in memoria per loadCatOpts
+      ]);
+      cat = await loadCatOpts(debts);
       cash =
         banks.flatMap((b) => b.accounts).reduce((t, a) => t + (a.currency === "EUR" && a.amount !== null ? a.amount : 0), 0) +
         manual.reduce((t, a) => t + (a.currency === "EUR" ? a.amount : 0), 0);

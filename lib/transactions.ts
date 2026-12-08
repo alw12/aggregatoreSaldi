@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { EbError, getTransactions, type PsuHeaders, type Transaction } from "./eb";
 import { listSessions, redis } from "./store";
 import { classify, ownPattern, type MoveInfo, type Movement } from "./flows";
@@ -100,6 +101,14 @@ type Cached = { fetchedAt: string; moves: Movement[]; from?: string };
 
 /** `psu` vuoto = nessuna lettura dalla banca, solo cache (per non consumare il limite giornaliero). */
 export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
+  // Più parti della stessa pagina chiedono i movimenti: si caricano una volta sola per richiesta
+  const res = await loadMovementsOnce(JSON.stringify(psu));
+  return { ...res, moves: [...res.moves], errors: [...res.errors] };
+}
+
+const loadMovementsOnce = cache((psu: string) => readMovements(JSON.parse(psu) as PsuHeaders | null));
+
+async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
   const r = redis();
   const sessions = (await listSessions()).filter((s) => new Date(s.validUntil).getTime() > Date.now());
   const ownIbans = new Set(sessions.flatMap((s) => s.accounts.map((a) => a.iban?.replace(/\s/g, "").toUpperCase())).filter((x): x is string => !!x));
@@ -113,12 +122,17 @@ export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsRe
   const accounts = sessions.flatMap((s) => s.accounts.map((a) => ({ s, a })));
   // L'archivio di tutti i conti con una sola richiesta: un anno per chiave
   const archiveKeys = accounts.flatMap(({ a }) => years.map((y) => archiveKey(a.uid, y)));
-  const archives = r && archiveKeys.length ? await r.mget<(Movement[] | null)[]>(...archiveKeys).catch(() => [] as (Movement[] | null)[]) : [];
+  // …e nello stesso giro le letture salvate di ogni conto
+  const txKeys = accounts.map(({ a }) => `saldi:tx:${a.uid}`);
+  const [archives, cachedAll] = await Promise.all([
+    r && archiveKeys.length ? r.mget<(Movement[] | null)[]>(...archiveKeys).catch(() => [] as (Movement[] | null)[]) : [],
+    r && txKeys.length ? r.mget<(Cached | null)[]>(...txKeys).catch(() => [] as (Cached | null)[]) : [],
+  ]);
 
   const lists = await Promise.all(
     accounts.map(async ({ s, a }, i): Promise<Movement[]> => {
-        const key = `saldi:tx:${a.uid}`;
-        const cached = r ? await r.get<Cached>(key) : null;
+        const key = txKeys[i];
+        const cached = cachedAll[i] ?? null;
         const archived = years.flatMap((_, j) => archives[i * years.length + j] ?? []);
         const own = ownPattern(s.aspsp.name, bankNames, labels);
         // La classificazione si rifà a ogni lettura: cambia se colleghi o scolleghi una banca
@@ -174,11 +188,14 @@ export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsRe
   );
   const moves = lists.flat().sort((a, b) => b.date.localeCompare(a.date));
   // Le rate dei prestiti con "scala in automatico" vengono tolte dal debito appena compaiono
-  await applyLoanPayments(moves).catch(() => 0);
   // Le spese detraibili si salvano per anno: la banca dà solo gli ultimi mesi, il 730 vuole l'anno intero
-  await recordDeductions(moves).catch(() => 0);
   // Modalità viaggio: l'etichetta alle spese nuove, prima del messaggio su Telegram che la mostra
-  if (fresh) await tagTripSpends(moves).catch(() => 0);
+  // (tre lavori indipendenti: vanno insieme)
+  await Promise.all([
+    applyLoanPayments(moves).catch(() => 0),
+    recordDeductions(moves).catch(() => 0),
+    fresh ? tagTripSpends(moves).catch(() => 0) : 0,
+  ]);
   // Spese nuove su Telegram: solo quando qualche conto è stato appena riletto dalla banca
   if (fresh) await notifyNewSpending(moves).catch(() => 0);
   // Lo stipendio appena arrivato: quanto mettere da parte subito
