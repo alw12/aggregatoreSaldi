@@ -639,6 +639,10 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 .runway-unit { color: var(--muted); font-size: 16px; }
 .runway-state { margin-left: auto; font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: var(--sunken); color: var(--muted); }
 .runway-state.basso { background: var(--negative-soft); color: var(--negative); }
+.runway-on { font-weight: 500; color: var(--muted); }
+.runway-pick { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.runway-pick label { display: grid; gap: 6px; flex: 1 1 220px; font-size: 13px; color: var(--muted); }
+.runway-pick select { width: 100%; }
 .runway-state.da-costruire { background: var(--warn-bg); color: var(--warn-text); }
 .runway-state.buono, .runway-state.ottimo { background: var(--accent-soft); color: var(--accent); }
 .runway-track { position: relative; height: 10px; border-radius: 999px; background: var(--sunken); }

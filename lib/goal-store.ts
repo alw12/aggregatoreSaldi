@@ -2,6 +2,7 @@ import "server-only";
 import { redis } from "./store";
 import type { Goal } from "./goals";
 import type { Overview } from "./overview";
+import { liquidAccounts, type FundAccount } from "./runway-funds";
 
 export type { Goal } from "./goals";
 
@@ -33,12 +34,7 @@ export async function removeGoal(id: string): Promise<void> {
 }
 
 /** I conti in EUR a cui si può collegare un obiettivo: id e nome. */
-export function goalAccounts(o: Overview): { id: string; name: string; amount: number }[] {
-  return [
-    ...o.banks.flatMap((b) => b.accounts.filter((a) => a.currency === "EUR" && a.amount !== null).map((a) => ({ id: a.uid, name: `${b.bank}, ${a.label}`, amount: a.amount ?? 0 }))),
-    ...o.manual.filter((a) => a.currency === "EUR").map((a) => ({ id: `m:${a.id}`, name: a.name, amount: a.amount })),
-  ];
-}
+export const goalAccounts = (o: Overview): FundAccount[] => liquidAccounts(o);
 
 /** Il valore di oggi della fonte collegata; null se il conto non c'è più o non è stato letto. */
 export function goalCurrent(g: Goal, o: Overview): number | null {
