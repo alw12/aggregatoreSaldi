@@ -3,7 +3,9 @@ import { bearerMatches } from "@/lib/token";
 import { loadMovements } from "@/lib/transactions";
 import { lastSpendRun } from "@/lib/spend-alerts";
 import { sendWeeklyCoach } from "@/lib/coach-send";
-import { loadOverview } from "@/lib/overview";
+import { loadOverview, type Overview } from "@/lib/overview";
+import { sendLowBalanceAlert } from "@/lib/forecast-store";
+import { sendCreditReminder } from "@/lib/credit-store";
 
 export const maxDuration = 60;
 
@@ -18,10 +20,17 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   try {
-    const { fetchedAt, errors } = await loadMovements({});
+    const { fetchedAt, errors, moves } = await loadMovements({});
     // Il lunedì mattina, al primo controllo dopo le 8: il messaggio dell'assistente del budget
-    const coach = await sendWeeklyCoach(() => loadOverview({}, { cacheOnly: true })).catch(() => false);
-    return NextResponse.json({ fetchedAt, errors, last: await lastSpendRun(), coach });
+    // Una sola lettura dei dati salvati per tutti i controlli che ne hanno bisogno
+    let overview: Promise<Overview> | null = null;
+    const load = () => (overview ??= loadOverview({}, { cacheOnly: true }));
+    const coach = await sendWeeklyCoach(load).catch(() => false);
+    // Il saldo previsto scende sotto la soglia nei prossimi giorni? (un avviso per giorno previsto)
+    const lowBalance = await load().then(sendLowBalanceAlert).catch(() => false);
+    // Il lunedì mattina: chi ti deve ancora dei soldi
+    const credits = await sendCreditReminder(moves).catch(() => false);
+    return NextResponse.json({ fetchedAt, errors, last: await lastSpendRun(), coach, lowBalance, credits });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message.slice(0, 300) : String(e) }, { status: 500 });
   }

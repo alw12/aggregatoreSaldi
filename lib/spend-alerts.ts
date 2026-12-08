@@ -8,6 +8,8 @@ import { todayRome } from "./history";
 import { MAX_SINGLE, duplicateMessage, duplicateTransfer, liveMessage, pickNewSpending, spendMessage, spendSummary, fingerprint, type LiveSpend, type SentSpend } from "./spend-notify";
 import { notifySince, sendTelegram, telegramChat, telegramConfigured } from "./telegram";
 import { BACK, moveKey, spendButtons } from "./bot-commands";
+import { loadTags } from "./tag-store";
+import { isFirstSubscriptionCharge } from "./trial";
 
 /** Spese comunicate su Telegram (id del movimento → impronta) e pagamenti arrivati dal telefono. */
 const SENT = "saldi:tg:sent";
@@ -57,8 +59,11 @@ export async function notifyNewSpending(moves: Movement[]): Promise<number> {
       await sendTelegram(spendSummary(claimed, today), [[{ text: "🧾 Oggi", data: "c:oggi" }, { text: "📋 Movimenti", data: "c:movimenti" }], BACK]);
       run.notified = claimed.length;
     } else {
+      // Le etichette (anche quella del viaggio in corso, data appena prima) compaiono nel messaggio
+      const tags = await loadTags(claimed).catch(() => new Map<string, string[]>());
       for (const m of claimed) {
-        await sendTelegram(spendMessage(m, today, moves, { rules }, periodCfg(budget)), spendButtons(m, { rules }));
+        const tagLine = tags.get(m.id)?.length ? `\n🔖 ${tags.get(m.id)!.map((t) => t.replace(/[<>&]/g, "")).join(", ")}` : "";
+        await sendTelegram(spendMessage(m, today, moves, { rules }, periodCfg(budget)) + tagLine, spendButtons(m, { rules }, { trial: isFirstSubscriptionCharge(m, moves, { rules }) }));
         run.notified++;
       }
     }

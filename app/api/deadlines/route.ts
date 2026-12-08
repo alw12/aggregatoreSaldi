@@ -32,14 +32,17 @@ export async function POST(request: NextRequest) {
     return back(request);
   }
 
-  const name = String(form.get("name") ?? "").trim().slice(0, 80);
+  // Prova gratuita: "Disdici <servizio>", senza ripetizione, avviso 2 giorni prima del rinnovo
+  const trial = form.get("trial") === "1";
+  const raw = String(form.get("name") ?? "").trim();
+  const name = (trial && raw && !/^disdici\b/i.test(raw) ? `Disdici ${raw}` : raw).slice(0, 80);
   const date = String(form.get("date") ?? "").trim();
   const amount = parseNumber(form.get("amount"));
   const repeat = String(form.get("repeat") ?? "none") as Repeat;
-  const remindDays = Number(String(form.get("remindDays") ?? "7").trim() || "7");
-  const note = String(form.get("note") ?? "").trim().slice(0, 200) || null;
+  const remindDays = Number(String(form.get("remindDays") ?? (trial ? "2" : "7")).trim() || (trial ? "2" : "7"));
+  const note = String(form.get("note") ?? "").trim().slice(0, 200) || (trial ? "Prova gratuita: se non ti serve, disdici prima del rinnovo." : null);
 
-  if (!name) return back(request, { error: "Scrivi cosa scade" });
+  if (!name) return back(request, { error: trial ? "Scrivi il servizio, es. Disney+" : "Scrivi cosa scade" });
   if (!DATE_RE.test(date) || Number.isNaN(Date.parse(date))) return back(request, { error: "Data non valida" });
   if (Number.isNaN(amount) || (amount !== null && amount < 0)) return back(request, { error: "Importo non valido" });
   if (!REPEATS.includes(repeat)) return back(request, { error: "Ripetizione non valida" });

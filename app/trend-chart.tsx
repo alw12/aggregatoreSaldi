@@ -28,7 +28,8 @@ const H = 180;
 const PAD = { top: 12, right: 12, bottom: 24, left: 56 };
 
 /** Andamento nel tempo: linea + crosshair e tooltip al passaggio (mouse, tocco o tastiera). */
-export function TrendChart({ points, unit = "eur", label, slot = 1 }: { points: Point[]; unit?: Unit; label: string; slot?: 1 | 2 | 3 | 4 | "debt" }) {
+/** `threshold`: una linea tratteggiata orizzontale (es. la soglia sotto cui avvisare). */
+export function TrendChart({ points, unit = "eur", label, slot = 1, threshold = null }: { points: Point[]; unit?: Unit; label: string; slot?: 1 | 2 | 3 | 4 | "debt"; threshold?: number | null }) {
   const eur = (n: number) => FORMAT[unit].tick.format(n);
   const eurFull = (n: number) => FORMAT[unit].full.format(n);
   const ref = useRef<HTMLDivElement>(null);
@@ -44,7 +45,7 @@ export function TrendChart({ points, unit = "eur", label, slot = 1 }: { points: 
   }, []);
 
   const geo = useMemo(() => {
-    const vals = points.map((p) => p.value);
+    const vals = [...points.map((p) => p.value), ...(threshold !== null ? [threshold] : [])];
     let lo = Math.min(...vals);
     let hi = Math.max(...vals);
     const minSpan = unit === "pct" ? 0.1 : 100;
@@ -67,7 +68,7 @@ export function TrendChart({ points, unit = "eur", label, slot = 1 }: { points: 
     const path = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join("");
     const area = `${path}L${x(points.length - 1).toFixed(1)},${PAD.top + ih}L${x(0).toFixed(1)},${PAD.top + ih}Z`;
     return { x, y, ticks, path, area, iw, ih };
-  }, [points, width, unit]);
+  }, [points, width, unit, threshold]);
 
   const pick = (clientX: number) => {
     const rect = ref.current?.getBoundingClientRect();
@@ -106,6 +107,7 @@ export function TrendChart({ points, unit = "eur", label, slot = 1 }: { points: 
         ))}
         <text className="tick" x={PAD.left} y={H - 6}>{when(first.date)}</text>
         {points.length > 1 && <text className="tick" x={width - PAD.right} y={H - 6} textAnchor="end">{when(last.date)}</text>}
+        {threshold !== null && <line className="trend-threshold" x1={PAD.left} x2={width - PAD.right} y1={geo.y(threshold)} y2={geo.y(threshold)} />}
         <path className="trend-area" d={geo.area} />
         {/* pathLength 1: la linea si disegna da sinistra (globals.css), qualunque sia la sua lunghezza */}
         <path className="trend-line" d={geo.path} pathLength={1} />

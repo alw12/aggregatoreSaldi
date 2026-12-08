@@ -182,6 +182,37 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
           {editing && <Link className="btn btn-ghost" href="/scadenze">Annulla</Link>}
         </form>
       </AddFold>
+
+      {/* Stesso aspetto di AddFold, senza id: in pagina ce n'è già uno */}
+      <details className="card add-fold">
+        <summary>
+          <span className="add-plus" aria-hidden />
+          <span className="form-title">Prova gratuita da disdire</span>
+        </summary>
+        <div className="add-body">
+          <p className="chart-note" style={{ marginTop: 0 }}>
+            Hai attivato un mese gratis? Scrivi quando si rinnova: 2 giorni prima ti ricordo su Telegram di disdirlo. Gli abbonamenti nuovi pagati con la carta hanno anche
+            un pulsante sotto il messaggio della spesa.
+          </p>
+          <form className="form-grid" method="post" action="/api/deadlines">
+            <input type="hidden" name="trial" value="1" />
+            <input type="hidden" name="repeat" value="none" />
+            <label>
+              Servizio
+              <input name="name" required maxLength={70} placeholder="es. Disney+" />
+            </label>
+            <label>
+              Si rinnova il
+              <input name="date" type="date" required />
+            </label>
+            <label>
+              Quanto costerebbe in € (facoltativo)
+              <input name="amount" inputMode="decimal" placeholder="es. 8,99" />
+            </label>
+            <button className="btn btn-primary" type="submit">Ricordamelo</button>
+          </form>
+        </div>
+      </details>
     </main>
   );
 }

@@ -86,6 +86,15 @@ export default async function AlertsPage() {
           della settimana e del mese, categorie, budget, investimenti e debiti, e tocchi un movimento per vederne tutti i dettagli.
           {spendRun && <> Ultimo invio: {when(spendRun.at)}, {spendRun.notified} {spendRun.notified === 1 ? "spesa" : "spese"}{spendRun.duplicates ? `, ${spendRun.duplicates} ${spendRun.duplicates === 1 ? "bonifico doppio" : "bonifici doppi"}` : ""}{spendRun.error ? ` (errore: ${spendRun.error})` : ""}.</>}
         </p>
+        <p className="chart-note">
+          Sotto ogni spesa: <strong>🏷 Etichetta</strong> (le ultime usate, o una nuova con <code>/etichetta nome</code>),{" "}
+          <strong>📂 Categoria</strong> per cambiarla (vale anche per le prossime dello stesso negozio), <strong>💸 Anticipata</strong> se
+          hai pagato per qualcuno e, al primo addebito di un abbonamento, <strong>⏰ Ricordami di disdirlo</strong> 2 giorni prima del
+          rinnovo. Quando arriva il bonifico di chi ti deve dei soldi te lo dico, e il lunedì ricordo chi deve ancora restituire da più di una
+          settimana. La sera: se il <a href="/previsione">saldo previsto</a> scende sotto la tua soglia entro una settimana, i giorni di fila
+          senza spese (da 2 in su) e, in <a href="/etichette">modalità viaggio</a> (<code>/viaggio Lisbona 2026</code>), il conto del giorno
+          e del viaggio.
+        </p>
         {tg.configured ? (
           <TelegramControl linked={tg.linked} fromEnv={tg.fromEnv} isOwner={isOwner} commands={tg.commands} />
         ) : (

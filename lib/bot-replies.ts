@@ -31,6 +31,7 @@ const MENU: Button[][] = [
   [{ text: "🎯 Budget", data: "c:budget" }, { text: "🔁 Ricorrenti", data: "c:ricorrenti" }],
   [{ text: "📈 Investimenti", data: "c:investimenti" }, { text: "💳 Debiti e carte", data: "c:debiti" }],
   [{ text: "🧭 Assistente budget", data: "c:assistente" }, { text: "🎆 Il tuo anno", data: "c:anno" }],
+  [{ text: "🧳 Viaggio", data: "c:viaggio" }, { text: "💸 Da ricevere", data: "c:daricevere" }],
   [{ text: "⚠️ Avvisi", data: "c:avvisi" }],
 ];
 
@@ -233,7 +234,8 @@ export function moveDetailReply(o: Overview, key: string): Reply {
   lines.push("", `<i>${h(clip(d.text, 400))}</i>`);
   const buttons: Button[][] = [];
   if (d.mapQuery) buttons.push([{ text: "🗺 Apri sulla mappa", url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.mapQuery)}` }]);
-  if (m.amount < 0) buttons.push([{ text: `🏷 ${CATEGORIES[cat].label} del mese`, data: `cat:${cat}:m` }, { text: "🔎 Altre qui", data: `q:${clip(d.merchant, 40)}` }]);
+  if (m.amount < 0) buttons.push([{ text: "🏷 Etichetta", data: `tm:${moveKey(m.id)}` }, { text: `📂 ${CATEGORIES[cat].label}`, data: `cm:${moveKey(m.id)}` }]);
+  if (m.amount < 0) buttons.push([{ text: "💸 Anticipata", data: `ca:${moveKey(m.id)}` }, { text: "🔎 Altre qui", data: `q:${clip(d.merchant, 40)}` }]);
   buttons.push(BACK);
   return { text: lines.join("\n"), buttons };
 }
@@ -391,6 +393,19 @@ export function replyFor(input: string, o: Overview, today: string): Reply {
       return alertsReply(o, today);
     case "cerca":
       return searchReply(o, arg, today);
+    // Questi due li gestisce bot-actions (leggono e scrivono su Redis): qui
+    // resta solo un aiuto, se per qualche motivo non ci arrivano
+    case "viaggio":
+      return {
+        text: "🧳 <b>Modalità viaggio</b>\nScrivi <code>/viaggio Lisbona 2026</code> per partire: ogni spesa fino al rientro avrà quell'etichetta e la sera ti arriva il totale. Per chiudere: <code>/viaggio fine</code>.",
+        buttons: [[{ text: "Menu", data: "c:menu" }]],
+      };
+    case "daricevere":
+    case "crediti":
+      return {
+        text: "💸 <b>Da ricevere</b>\nTocca «💸 Anticipata» sotto una spesa, oppure scrivi <code>/anticipo Marco 20</code>: quando arriva il bonifico di rimborso lo riconosco da solo.",
+        buttons: [[{ text: "Menu", data: "c:menu" }]],
+      };
   }
   // Testo libero: si cerca tra i movimenti
   return raw.startsWith("/") ? menuReply() : searchReply(o, raw, today);

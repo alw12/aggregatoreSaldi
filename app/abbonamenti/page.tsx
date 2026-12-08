@@ -12,6 +12,8 @@ import { displayParty } from "@/lib/party";
 import { todayRome } from "@/lib/history";
 import type { Movement } from "@/lib/flows";
 import { subscriptions, type Subscription } from "@/lib/subscriptions";
+import { listDeadlines } from "@/lib/deadline-store";
+import type { Deadline } from "@/lib/deadlines";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +22,7 @@ const pct = (n: number) => new Intl.NumberFormat("it-IT", { style: "percent", ma
 const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
 const monthYear = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { month: "short", year: "numeric", timeZone: "UTC" });
 
-function Row({ s }: { s: Subscription }) {
+function Row({ s, reminder }: { s: Subscription; reminder?: Deadline }) {
   return (
     <div className="account">
       <div>
@@ -37,6 +39,18 @@ function Row({ s }: { s: Subscription }) {
             Dal {shortDate(s.changedAt)} costa {eur(s.amount)}, prima {eur(s.previous)} ({pct(s.amount / s.previous - 1)})
           </div>
         )}
+        {reminder ? (
+          <div className="account-iban">⏰ Promemoria per disdire prima del {shortDate(reminder.date)}</div>
+        ) : (s.category === "abbonamenti" || s.isNew) && (
+          <form className="sub-cancel" method="post" action="/api/deadlines">
+            <input type="hidden" name="trial" value="1" />
+            <input type="hidden" name="repeat" value="none" />
+            <input type="hidden" name="name" value={displayParty(s.party).slice(0, 70)} />
+            <input type="hidden" name="date" value={s.next} />
+            <input type="hidden" name="amount" value={String(s.amount).replace(".", ",")} />
+            <button className="link-btn" type="submit">⏰ Ricordami di disdirlo prima del {shortDate(s.next)}</button>
+          </form>
+        )}
       </div>
       <div className="amount">{eur(s.amount)}<span className="muted-sum"> /mese</span></div>
     </div>
@@ -49,11 +63,13 @@ export default async function SubscriptionsPage() {
   let cat: CatOpts = {};
   let hasBanks = false;
   let error: string | null = null;
+  let deadlines: Deadline[] = [];
   if (hasStore()) {
     try {
       hasBanks = (await listSessions()).length > 0;
       if (hasBanks) moves = (await loadMovements(psuHeadersFrom(await headers()))).moves;
       cat = await loadCatOpts(await listDebts());
+      deadlines = await listDeadlines().catch(() => []);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -111,7 +127,9 @@ export default async function SubscriptionsPage() {
                 <div className="bank-name">{g.label}</div>
                 <div className="bank-sum">{eur(g.monthly)}</div>
               </div>
-              {g.items.map((i) => <Row key={i.key} s={i} />)}
+              {g.items.map((i) => (
+                <Row key={i.key} s={i} reminder={deadlines.find((d) => d.date >= today && d.name.toLowerCase() === `disdici ${displayParty(i.party).slice(0, 70)}`.toLowerCase())} />
+              ))}
             </section>
           ))}
 

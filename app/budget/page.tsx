@@ -2,6 +2,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { RunwayCard } from "@/app/runway";
+import { noSpend } from "@/lib/no-spend";
 import { loadCards } from "@/lib/cards";
 import { listManualAccounts } from "@/lib/manual";
 import { loadDashboard } from "@/lib/data";
@@ -97,6 +98,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
     .map((d) => ({ d, plan: payoff(d.amount, d.installment!, d.rate ?? 0) }));
   const hasMoves = moves.length > 0;
   const autonomy = cash !== null ? runway(cash, owed, moves, today, p) : null;
+  const ns = hasMoves ? noSpend(moves, today, cat) : null;
 
   return (
     <main className="container">
@@ -179,6 +181,37 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
       )}
 
       {autonomy && <RunwayCard r={autonomy} />}
+
+      {ns && (
+        <section className="card chart-card nospend">
+          <div className="chart-title">Giorni senza spese</div>
+          <div className="nospend-figs">
+            <div>
+              <span className="nospend-value">{ns.streak}</span>
+              <span className="rec-meta">{ns.streak === 1 ? "giorno di fila" : "giorni di fila"}{ns.todayFree ? ", oggi compreso" : ""}</span>
+            </div>
+            <div>
+              <span className="nospend-value">{ns.monthRecord}</span>
+              <span className="rec-meta">record del mese</span>
+            </div>
+            <div>
+              <span className="nospend-value">{ns.monthFree}</span>
+              <span className="rec-meta">giorni liberi su {ns.month.length}</span>
+            </div>
+          </div>
+          <div className="nospend-days" aria-label="Il mese giorno per giorno">
+            {ns.month.map((d) => (
+              <span key={d.date} className={`nospend-day${d.free ? " free" : ""}${d.date === today ? " today" : ""}`} title={`${Number(d.date.slice(8))}: ${d.free ? "nessuna spesa" : "spese"}`}>
+                {Number(d.date.slice(8))}
+              </span>
+            ))}
+          </div>
+          <p className="chart-note" style={{ margin: "10px 0 0" }}>
+            In verde i giorni senza spese. Le spese fisse (abbonamenti, affitto, rate) non contano; le spese con la carta valgono nel giorno dell’acquisto. La sera,
+            se non hai speso, arriva un messaggio su Telegram.
+          </p>
+        </section>
+      )}
 
       {hasMoves && (
         <section className="card chart-card" id="categorie">

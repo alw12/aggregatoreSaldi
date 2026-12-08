@@ -12,6 +12,10 @@ import { loadMovements } from "@/lib/transactions";
 import { calendarFor, listDeadlines, sendDeadlineReminders } from "@/lib/deadline-store";
 import { sendWeeklyCoach } from "@/lib/coach-send";
 import { sendYearReview } from "@/lib/year-send";
+import { sendLowBalanceAlert } from "@/lib/forecast-store";
+import { sendCreditReminder } from "@/lib/credit-store";
+import { sendTripEvening } from "@/lib/trip-store";
+import { sendNoSpendEvening } from "@/lib/no-spend-send";
 
 export const maxDuration = 60;
 
@@ -45,6 +49,14 @@ export async function GET(request: NextRequest) {
     if (await sendWeeklyCoach(async () => o).catch(() => false)) run.coach = true;
     // Promemoria delle scadenze (bollo, assicurazione…) su Telegram, una volta ciascuno
     run.reminders = await sendDeadlineReminders(calendarFor(o, await listDeadlines(), today), today).catch(() => 0);
+    // Giorni senza spese: la serie, se oggi non hai speso
+    if (await sendNoSpendEvening(o).catch(() => false)) run.noSpend = true;
+    // In viaggio: il conto della giornata
+    if (await sendTripEvening(o.moves).catch(() => false)) run.trip = true;
+    // Il lunedì, se il controllo orario non l'ha già fatto: chi ti deve ancora dei soldi
+    await sendCreditReminder(o.moves).catch(() => false);
+    // Saldo previsto sotto la soglia nei prossimi giorni
+    if (await sendLowBalanceAlert(o).catch(() => false)) run.lowBalance = true;
     // Il 31 dicembre: il riepilogo dell'anno
     run.year = await sendYearReview(o).catch(() => null);
     // Nei primi 5 giorni del mese dei conti (dal 1° o dal giorno scelto in Budget): report del mese appena finito, una volta sola

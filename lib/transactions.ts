@@ -7,6 +7,8 @@ import { recordDeductions } from "./deductions-store";
 import { byYear, LOAD_DAYS, mergeArchive, yearsBetween } from "./move-archive";
 import { notifyNewSpending } from "./spend-alerts";
 import { notifySalary } from "./salary-alerts";
+import { notifyRepayments } from "./credit-store";
+import { tagTripSpends } from "./trip-store";
 
 /**
  * Movimenti di tutti i conti collegati. La banca dà gli ultimi ~4 mesi, riletti al massimo ogni 6 ore
@@ -175,10 +177,14 @@ export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsRe
   await applyLoanPayments(moves).catch(() => 0);
   // Le spese detraibili si salvano per anno: la banca dà solo gli ultimi mesi, il 730 vuole l'anno intero
   await recordDeductions(moves).catch(() => 0);
+  // Modalità viaggio: l'etichetta alle spese nuove, prima del messaggio su Telegram che la mostra
+  if (fresh) await tagTripSpends(moves).catch(() => 0);
   // Spese nuove su Telegram: solo quando qualche conto è stato appena riletto dalla banca
   if (fresh) await notifyNewSpending(moves).catch(() => 0);
   // Lo stipendio appena arrivato: quanto mettere da parte subito
   if (fresh) await notifySalary(moves).catch(() => 0);
+  // Soldi anticipati per qualcuno e appena restituiti
+  if (fresh) await notifyRepayments(moves).catch(() => 0);
   return { moves, errors, fetchedAt: stamps.sort()[0] ?? null };
 }
 
