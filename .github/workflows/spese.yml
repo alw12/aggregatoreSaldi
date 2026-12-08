@@ -21,4 +21,6 @@ jobs:
         env:
           SALDI_URL: ${{ vars.SALDI_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-        run: curl -fsS --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "${SALDI_URL%/}/api/cron/spese"
+        # Blocco "|": su una riga sola "Authorization: Bearer" (due punti e spazio) rende il file YAML non valido
+        run: |
+          curl -fsS --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "${SALDI_URL%/}/api/cron/spese"
