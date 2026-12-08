@@ -6,7 +6,8 @@
 import { changeSince, type Overview } from "./overview";
 import type { Movement } from "./flows";
 import { CATEGORIES, categorize, isCategory, spendingByCategory, type CatOpts, type CategoryKey } from "./categories";
-import { budgetLines, forecastMonth, recurringDue, recurringSpending, runway } from "./budget";
+import { budgetLines, forecastMonth, recurringDue, recurringSpending } from "./budget";
+import { overviewRunway } from "./runway-funds";
 import { computeAlerts } from "./alerts";
 import { moveDetails } from "./move-details";
 import { displayParty } from "./party";
@@ -91,13 +92,13 @@ export function balancesReply(o: Overview, today: string): Reply {
   const t = o.totals;
   const w = changeSince(o.days, 7);
   const m = changeSince(o.days, 30);
-  const rw = runway(t.cash, t.cards, o.moves, today, per(o));
+  const rw = overviewRunway(o, today, per(o));
   const lines = [`💰 <b>Patrimonio netto: ${eur(t.net)}</b>`];
   const parts = [`Liquidità ${eur(t.cash)}`, t.invested ? `Investimenti ${eur(t.invested)}` : null, t.cards ? `Carte −${eur(t.cards)}` : null, t.debts ? `Debiti −${eur(t.debts)}` : null];
   lines.push(parts.filter(Boolean).join(" · "));
   const changes = [w && `7 giorni ${signed(w.delta)}`, m && `30 giorni ${signed(m.delta)}`].filter(Boolean);
   if (changes.length) lines.push(changes.join(" · "));
-  if (rw) lines.push(`Autonomia: ${rw.months.toLocaleString("it-IT", { maximumFractionDigits: 1 })} mesi di spese`);
+  if (rw) lines.push(`Autonomia: ${rw.months.toLocaleString("it-IT", { maximumFractionDigits: 1 })} mesi di spese${rw.account ? ` con ${h(rw.account.name)}` : ""}`);
   if (t.beni) lines.push(`Con i beni: ${eur(t.netWithBeni)}`);
   for (const b of o.banks) {
     lines.push("", `<b>${h(b.bank)}</b>${b.fetchedAt ? ` · letto ${readAt(b.fetchedAt)}` : ""}${b.expired ? " · ⚠️ consenso scaduto" : ""}`);

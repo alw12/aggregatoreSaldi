@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Runway } from "@/lib/budget";
+import type { RunwayOn } from "@/lib/runway-funds";
 
 const eur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
 const months1 = (n: number) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 }).format(n);
@@ -11,12 +11,12 @@ const TARGET = 6;
 export const runwayState = (months: number) => (months >= TARGET ? "ottimo" : months >= MIN ? "buono" : months >= 1 ? "da costruire" : "basso");
 
 /** Mesi di autonomia: cifra grande, barra fino a 6 mesi con le tacche a 3 e 6, quanto manca. */
-export function RunwayCard({ r, link }: { r: Runway; link?: ReactNode }) {
+export function RunwayCard({ r, link, children }: { r: RunwayOn; link?: ReactNode; children?: ReactNode }) {
   const state = runwayState(r.months);
   const to = (m: number) => Math.max(0, m * r.monthly - r.available);
   return (
     <section className="card chart-card runway">
-      <div className="chart-title">Mesi di autonomia</div>
+      <div className="chart-title">Mesi di autonomia{r.account ? <span className="runway-on"> · {r.account.name}</span> : null}</div>
       <div className="runway-figure">
         <span className="runway-value amount">{months1(r.months)}</span>
         <span className="runway-unit">{r.months >= 0.95 && r.months < 1.05 ? "mese" : "mesi"}</span>
@@ -32,7 +32,8 @@ export function RunwayCard({ r, link }: { r: Runway; link?: ReactNode }) {
         <span>6 mesi</span>
       </div>
       <p className="chart-note" style={{ margin: "12px 0 0" }}>
-        Senza nessuna entrata, con <strong>{eur0(Math.max(0, r.available))}</strong> di liquidità (già tolte le carte) copri le spese di{" "}
+        Senza nessuna entrata, con <strong>{eur0(Math.max(0, r.available))}</strong>{" "}
+        {r.account ? <>sul conto {r.account.name}</> : <>di liquidità (già tolte le carte)</>} copri le spese di{" "}
         {months1(r.months)} {r.months >= 0.95 && r.months < 1.05 ? "mese" : "mesi"}: in media <strong>{eur0(r.monthly)} al mese</strong>, rate e affitto compresi, negli ultimi{" "}
         {r.basis === 1 ? "mese intero" : `${r.basis} mesi interi`}.{" "}
         {r.months < MIN
@@ -40,8 +41,10 @@ export function RunwayCard({ r, link }: { r: Runway; link?: ReactNode }) {
           : r.months < TARGET
             ? <>Sopra il minimo di 3 mesi; per arrivare a 6 mancano <strong>{eur0(to(TARGET))}</strong>.</>
             : <>Oltre i 6 mesi consigliati: il di più può lavorare negli investimenti.</>}
+        {r.missing && <> Il conto scelto non si trova più (chiuso o non letto): per ora conto tutta la liquidità.</>}
         {link}
       </p>
+      {children}
     </section>
   );
 }

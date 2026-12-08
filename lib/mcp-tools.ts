@@ -5,7 +5,8 @@ import { todayRome } from "./history";
 import { computeAlerts } from "./alerts";
 import { findOddities } from "./anomalies";
 import { CATEGORIES, categorize, spendingByCategory, type CategoryKey, type CatOpts } from "./categories";
-import { budgetLines, forecastMonth, recurringDue, recurringSpending, runway, displayParty } from "./budget";
+import { budgetLines, forecastMonth, recurringDue, recurringSpending, displayParty } from "./budget";
+import { overviewRunway } from "./runway-funds";
 import { monthReport, reportMonths } from "./report";
 import { averageMonth, monthlyFlows, type Kind, type Movement } from "./flows";
 import { byAssetClass, byInstrument } from "./portfolio";
@@ -83,14 +84,14 @@ export function buildTools(): Tool[] {
       name: "riepilogo",
       title: "Riepilogo del patrimonio",
       description:
-        "Patrimonio netto e sue parti (liquidità, investimenti, buoni, carte, debiti, beni, fondo pensione), variazione a 7 e 30 giorni, mesi di autonomia, avvisi attivi e quando sono stati letti i conti. Il punto di partenza per qualsiasi domanda sui soldi.",
+        "Patrimonio netto e sue parti (liquidità, investimenti, buoni, carte, debiti, beni, fondo pensione), variazione a 7 e 30 giorni, mesi di autonomia (sul conto emergenze, se scelto in Budget, altrimenti su tutta la liquidità), avvisi attivi e quando sono stati letti i conti. Il punto di partenza per qualsiasi domanda sui soldi.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();
         const t = o.totals;
         const w = changeSince(o.days, 7);
         const m = changeSince(o.days, 30);
-        const rw = runway(t.cash, t.cards, o.moves, ctx.today, await ctx.period());
+        const rw = overviewRunway(o, ctx.today, await ctx.period());
         return {
           oggi: ctx.today,
           patrimonio_netto: r2(t.net),
@@ -104,7 +105,7 @@ export function buildTools(): Tool[] {
           altre_valute: o.otherCurrencies.map(([valuta, importo]) => ({ valuta, importo: r2(importo) })),
           variazione_7_giorni: w ? { importo: r2(w.delta), dal: w.from } : null,
           variazione_30_giorni: m ? { importo: r2(m.delta), dal: m.from } : null,
-          mesi_di_autonomia: rw ? { mesi: Math.round(rw.months * 10) / 10, spesa_media_mensile: r2(rw.monthly), liquidita_disponibile: r2(rw.available), mesi_usati: rw.basis } : null,
+          mesi_di_autonomia: rw ? { mesi: Math.round(rw.months * 10) / 10, spesa_media_mensile: r2(rw.monthly), soldi_disponibili: r2(rw.available), calcolata_su: rw.account ? `conto ${rw.account.name}` : "tutta la liquidità meno le carte", mesi_usati: rw.basis } : null,
           avvisi: computeAlerts(o, ctx.today).map((a) => ({ livello: a.level, testo: a.text })),
           conti_letti: o.accountsCount,
           conti_non_letti: o.failed,

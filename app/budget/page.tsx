@@ -2,6 +2,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { RunwayCard } from "@/app/runway";
+import { liquidAccounts, runwayFunds, runwayOn, type FundAccount } from "@/lib/runway-funds";
 import { noSpend } from "@/lib/no-spend";
 import { loadCards } from "@/lib/cards";
 import { listManualAccounts } from "@/lib/manual";
@@ -27,7 +28,6 @@ import {
   recurringSpending,
   usualByCategory,
   BUDGET_WARN,
-  runway,
   displayParty,
   type BudgetSettings,
 } from "@/lib/budget";
@@ -57,6 +57,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
   let cat: CatOpts = {};
   let cash: number | null = null;
   let owed = 0;
+  let accounts: FundAccount[] = [];
   let hasBanks = false;
   let error: string | null = null;
   if (hasStore()) {
@@ -71,6 +72,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
       cash =
         banks.flatMap((b) => b.accounts).reduce((t, a) => t + (a.currency === "EUR" && a.amount !== null ? a.amount : 0), 0) +
         manual.reduce((t, a) => t + (a.currency === "EUR" ? a.amount : 0), 0);
+      accounts = liquidAccounts({ banks, manual });
       owed = cards.reduce((t, c) => t + c.balance, 0);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -97,7 +99,8 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
     .filter((d) => d.installment && d.amount > 0)
     .map((d) => ({ d, plan: payoff(d.amount, d.installment!, d.rate ?? 0) }));
   const hasMoves = moves.length > 0;
-  const autonomy = cash !== null ? runway(cash, owed, moves, today, p) : null;
+  // Sul conto emergenze, se scelto; altrimenti su tutta la liquidità meno le carte
+  const autonomy = cash !== null ? runwayOn(runwayFunds(accounts, cash, owed, budget.runwayAccount), moves, today, p) : null;
   const ns = hasMoves ? noSpend(moves, today, cat) : null;
 
   return (
@@ -180,7 +183,27 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
         </section>
       )}
 
-      {autonomy && <RunwayCard r={autonomy} />}
+      {autonomy && (
+        <RunwayCard r={autonomy}>
+          {accounts.length > 1 && (
+            <form className="runway-pick" method="post" action="/api/budget">
+              <input type="hidden" name="section" value="runway" />
+              <label>
+                Calcola su
+                <select name="runwayAccount" defaultValue={autonomy.account?.id ?? ""}>
+                  <option value="">Tutta la liquidità</option>
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} · {eur0(a.amount)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className="btn btn-ghost" type="submit">Salva</button>
+            </form>
+          )}
+        </RunwayCard>
+      )}
 
       {ns && (
         <section className="card chart-card nospend">

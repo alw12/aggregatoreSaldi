@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { CATEGORIES, type CategoryKey } from "@/lib/categories";
-import { saveBudget } from "@/lib/budget-store";
+import { getBudget, saveBudget } from "@/lib/budget-store";
 import type { BudgetSettings } from "@/lib/budget";
 import { parseNumber } from "@/lib/parse";
 import { MAX_START } from "@/lib/period";
@@ -14,6 +14,12 @@ function back(request: NextRequest, params: Record<string, string> = {}) {
 /** Obiettivo di risparmio, tetti per categoria e giorno d'inizio del mese: campo vuoto o 0 = nessun limite. */
 export async function POST(request: NextRequest) {
   const form = await request.formData();
+  // Solo il conto per i mesi di autonomia (la scheda in Budget): il resto resta com'è
+  if (form.get("section") === "runway") {
+    const account = String(form.get("runwayAccount") ?? "").slice(0, 200) || null;
+    await saveBudget({ ...(await getBudget()), runwayAccount: account });
+    return back(request, { ok: "1" });
+  }
   const goal = parseNumber(form.get("goal"));
   if (Number.isNaN(goal) || (goal !== null && goal < 0)) return back(request, { error: "Obiettivo non valido" });
   const limits: BudgetSettings["limits"] = {};
@@ -26,6 +32,8 @@ export async function POST(request: NextRequest) {
   if (Number.isNaN(start) || (start !== null && (!Number.isInteger(start) || start < 1 || start > MAX_START))) {
     return back(request, { error: `Il mese può cominciare da un giorno tra 1 e ${MAX_START}` });
   }
-  await saveBudget({ goal: goal || null, limits, startDay: start && start > 1 ? start : null, startWeekend: form.get("startWeekend") === "on" });
+  // Il conto dell'autonomia si sceglie da un'altra parte: si tiene quello salvato
+  const { runwayAccount } = await getBudget();
+  await saveBudget({ goal: goal || null, limits, startDay: start && start > 1 ? start : null, startWeekend: form.get("startWeekend") === "on", runwayAccount: runwayAccount ?? null });
   return back(request, { ok: "1" });
 }

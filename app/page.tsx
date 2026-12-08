@@ -7,7 +7,8 @@ import { byAssetClass } from "@/lib/portfolio";
 import { loadIntraday, recordSnapshot, todayRome } from "@/lib/history";
 import { changeSince, loadOverview, type Overview } from "@/lib/overview";
 import { computeAlerts } from "@/lib/alerts";
-import { addMonths, forecastMonth, runway } from "@/lib/budget";
+import { addMonths, forecastMonth } from "@/lib/budget";
+import { overviewRunway } from "@/lib/runway-funds";
 import { reportMonths } from "@/lib/report";
 import { periodCfg, periodDay, periodOf } from "@/lib/period";
 import { loadMovements } from "@/lib/transactions";
@@ -124,7 +125,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const today = todayRome();
   const alerts = computeAlerts(o, today);
   const per = periodCfg(o.budget);
-  const autonomy = runway(t.cash, t.cards, o.moves, today, per);
+  const autonomy = overviewRunway(o, today, per);
   // Come finisce il mese dei conti, se ci sono abbastanza mesi interi di movimenti
   const forecast = o.moves.length ? forecastMonth(o.moves, today, per) : null;
   const lastMoves = o.moves.slice(0, LAST_MOVES);
@@ -253,7 +254,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                   <span className="tile-value">
                     {months1(autonomy.months)} {autonomy.months >= 0.95 && autonomy.months < 1.05 ? "mese" : "mesi"}
                   </span>
-                  <span className="tile-sub">{runwayState(autonomy.months)} · spese medie {eur0(autonomy.monthly)} al mese</span>
+                  <span className="tile-sub">{runwayState(autonomy.months)} · {autonomy.account ? `con ${autonomy.account.name}` : `spese medie ${eur0(autonomy.monthly)} al mese`}</span>
                 </Link>
               )}
             </div>
