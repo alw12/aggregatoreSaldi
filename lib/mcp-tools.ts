@@ -583,7 +583,7 @@ export function buildTools(): Tool[] {
       name: "stipendio",
       title: "Stipendio",
       description:
-        "Cedolini caricati dall'utente (PDF letti, solo i numeri): per mese azienda e sede, data di assunzione, banca dell'accredito, netto, lordo, IRPEF, INPS, addizionali, fondo pensione (tua quota, azienda, TFR), TFR maturato, ferie e permessi residui in ore.",
+        "Cedolini caricati dall'utente (PDF letti, solo i numeri): per mese azienda e sede, data di assunzione, banca dell'accredito, netto, lordo, IRPEF, INPS, addizionali, buoni pasto (importo, numero e valore del singolo buono se indicati), fondo pensione (tua quota, azienda, TFR), TFR maturato, ferie e permessi residui in ore.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const slips = await listPayslips();
@@ -602,6 +602,7 @@ export function buildTools(): Tool[] {
             inps: r2(p.inps),
             addizionali: r2(p.surcharges),
             fondo_pensione: { tua_quota: r2(p.pensionEmployee), azienda: r2n(employerPension(p)), tfr: p.tfrToFund ? r2n(p.tfrMonth) : 0, totale: r2(pensionInflow(p)) },
+            buoni_pasto: p.mealVouchers ? { totale: r2(p.mealVouchers), numero: p.mealVoucherCount ?? null, valore_unitario: r2n(p.mealVoucherValue ?? null) } : null,
             tfr_mese: r2n(p.tfrMonth),
             tfr_maturato_totale: r2((p.tfrPriorYears ?? 0) + (p.tfrYear ?? 0)),
             imponibile_fiscale_anno: r2n(p.taxableYear),

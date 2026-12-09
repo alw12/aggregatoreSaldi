@@ -10,7 +10,9 @@ import { loadMovements } from "@/lib/transactions";
 import type { Movement } from "@/lib/flows";
 import { getPayslipSettings, listPayslipPdfs, listPayslips, type PayslipPdfMeta, type PayslipSettings } from "@/lib/payslip-store";
 import { listPensionFunds, type PensionFund } from "@/lib/pension";
+import { mealVoucherSummary } from "@/lib/meal-vouchers";
 import { OpenPayslip, PayslipViewer, type PayslipDoc } from "./payslip-viewer";
+import { MealChart } from "./meal-chart";
 
 export const dynamic = "force-dynamic";
 
@@ -75,13 +77,14 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
   const docOf = new Map(docs.map((d) => [d.month, d]));
   const lastDoc = docs.at(-1);
   const missingPdf = slips.length - docs.length;
+  const meal = mealVoucherSummary(slips);
 
   return (
     <main className="container">
       <Nav current="/stipendio" />
       <h1 className="page-title">Stipendio</h1>
       <p className="page-lead">
-        Carica i cedolini in PDF: Saldi legge netto, tasse, contributi, TFR, fondo pensione, ferie e permessi, e tiene il PDF
+        Carica i cedolini in PDF: Saldi legge netto, tasse, contributi, buoni pasto, TFR, fondo pensione, ferie e permessi, e tiene il PDF
         per riaprirlo al volo.
       </p>
 
@@ -111,7 +114,13 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
             <Tile label={`Netto di ${monthLabel(last.month)}`} value={eur(last.net)} sub={last.payDate ? `accreditato il ${day(last.payDate)}` : undefined} />
             <Tile label="Lordo" value={eur(last.gross)} sub={`trattenute ${eur(last.deductions)}`} />
             <Tile label="Netto medio" value={eur(avgNet)} sub={recent.length === 1 ? "1 mese" : `ultimi ${recent.length} mesi`} />
-            {last.mealVouchers ? <Tile label="Buoni pasto" value={eur(last.mealVouchers)} sub="nel mese, esenti" /> : null}
+            {last.mealVouchers ? (
+              <Tile
+                label="Buoni pasto"
+                value={eur(last.mealVouchers)}
+                sub={last.mealVoucherCount ? `${last.mealVoucherCount} buoni${last.mealVoucherValue ? ` da ${eur(last.mealVoucherValue)}` : ""}` : "nel mese"}
+              />
+            ) : null}
           </div>
 
           <section className="card chart-card">
@@ -136,6 +145,56 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
             <section className="card chart-card">
               <div className="chart-title">Netto mese per mese</div>
               <TrendChart points={slips.map((p) => ({ date: p.payDate ?? `${p.month}-27`, value: p.net }))} label="Netto" />
+            </section>
+          )}
+
+          {meal && (
+            <section className="card mv-card">
+              <div className="bank-head">
+                <div>
+                  <div className="bank-name">Buoni pasto</div>
+                  <div className="bank-meta">
+                    nel {meal.year}
+                    {meal.yearCount !== null && ` · ${meal.yearCount} buoni`}
+                    {meal.prevYearTotal !== null && ` · nel ${meal.prevYear} ${eur(meal.prevYearTotal)}`}
+                  </div>
+                </div>
+                <div className="bank-sum">{eur(meal.yearTotal)}</div>
+              </div>
+              <div className="mv-facts">
+                <div className="mv-fact">
+                  <span className="tile-label">{monthLabel(meal.latest.month)}</span>
+                  <strong>{eur(meal.latest.total)}</strong>
+                  <span className="account-iban">
+                    {meal.latest.total <= 0
+                      ? "nessun buono nel mese"
+                      : meal.latest.count
+                        ? `${meal.latest.count} × ${meal.latest.value ? eur(meal.latest.value) : "buono"}`
+                        : "numero di buoni non indicato"}
+                  </span>
+                </div>
+                <div className="mv-fact">
+                  <span className="tile-label">Media al mese</span>
+                  <strong>{eur(meal.avgMonth)}</strong>
+                  <span className="account-iban">
+                    {meal.avgCount !== null ? `${num(meal.avgCount)} buoni, ` : ""}
+                    {Math.min(12, meal.months.length) === 1 ? "su 1 mese" : `su ${Math.min(12, meal.months.length)} mesi`}
+                  </span>
+                </div>
+                {last.mealVouchers ? (
+                  <div className="mv-fact">
+                    <span className="tile-label">Netto più buoni</span>
+                    <strong>{eur(last.net + last.mealVouchers)}</strong>
+                    <span className="account-iban">quanto ti arriva davvero a {monthLabel(last.month).split(" ")[0]}</span>
+                  </div>
+                ) : null}
+                <div className="mv-fact">
+                  <span className="tile-label">In tutto</span>
+                  <strong>{eur(meal.allTotal)}</strong>
+                  <span className="account-iban">da {monthLabel(meal.months[0].month)}</span>
+                </div>
+              </div>
+              {meal.months.length >= 2 && <MealChart months={meal.months.slice(-12)} />}
             </section>
           )}
 
@@ -239,7 +298,10 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
                   <div key={p.month} className="account">
                     <div>
                       <div className="account-label">{monthLabel(p.month)}</div>
-                      <div className="account-iban">lordo {eur(p.gross)} · IRPEF {eur(p.irpef ?? 0)} · INPS {eur(p.inps)}</div>
+                      <div className="account-iban">
+                        lordo {eur(p.gross)} · IRPEF {eur(p.irpef ?? 0)} · INPS {eur(p.inps)}
+                        {p.mealVouchers ? ` · buoni pasto ${eur(p.mealVouchers)}` : ""}
+                      </div>
                       {(when || where) && (
                         <div className="account-iban">
                           {when ? `Arrivato il ${fullDay(when)}` : "Arrivato"}
