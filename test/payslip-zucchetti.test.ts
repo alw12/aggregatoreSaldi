@@ -91,6 +91,15 @@ describe("cedolino Zucchetti", () => {
       tfrMonth: 177.78, tfrToFund: false, pensionEmployee: 0, taxableYear: 6516.72, leaveHours: 42, rolHours: 6,
     });
   });
+  it("buoni pasto: valore e quantità dalle colonne, trattenuta dei buoni ignorata", () => {
+    expect(p).toMatchObject({ mealVouchers: null, mealVoucherCount: null, mealVoucherValue: null });
+    const q = parsePayslip([
+      ...zslip,
+      z(2, 39, 470, "Z50100"), z(2, 69, 470, "Buoni pasto elettronici"), z(2, 281, 470, "8,00000"), z(2, 364, 470, "18,00000"), z(2, 537, 470, "144,00"),
+      z(2, 39, 460, "Z50110"), z(2, 69, 460, "Buoni pasto erogati"), z(2, 469, 460, "144,00"),
+    ]);
+    expect(q).toMatchObject({ mealVouchers: 144, mealVoucherCount: 18, mealVoucherValue: 8 });
+  });
   it("senza periodo non è un cedolino", () => {
     expect(() => parsePayslip(zslip.filter((i) => !i.text.startsWith("Marzo 2027")))).toThrow("mese");
   });

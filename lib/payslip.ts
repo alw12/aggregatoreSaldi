@@ -32,7 +32,10 @@ export type Payslip = {
   tfrYear: number | null; // TFR maturato nell'anno
   tfrFundYear: number | null; // di cui versato al fondo pensione nell'anno
   taxableYear: number | null; // imponibile fiscale progressivo dell'anno
-  mealVouchers: number | null; // buoni pasto del mese
+  mealVouchers: number | null; // buoni pasto del mese, in euro
+  /** Quanti buoni e quanto vale ciascuno, se il cedolino lo dice (assenti nei cedolini caricati prima). */
+  mealVoucherCount?: number | null;
+  mealVoucherValue?: number | null;
   leaveHours: number | null; // ferie residue
   rolHours: number | null; // permessi (ROL) residui
   uploadedAt: string;
@@ -118,7 +121,7 @@ function parseZucchetti(all: TextItem[], now: Date): Payslip {
 
   let inps = 0, surcharges = 0, pensionEmployee = 0;
   let irpef: number | null = null, taxable: number | null = null, tfrMonth: number | null = null, tfrToFund = false;
-  let mealVouchers: number | null = null;
+  const meal = mealAcc();
   // Retribuzione pagata in anticipo e poi recuperata: entra nelle competenze e nelle trattenute, ma si annulla
   let recovered = 0;
   for (const r of rows) {
@@ -136,7 +139,12 @@ function parseZucchetti(all: TextItem[], now: Date): Payslip {
       tfrMonth = (tfrMonth ?? 0) + (base(r) ?? 0);
       tfrToFund ||= isFund(d.replace(/t\.?f\.?r/i, ""));
     } else if (isFund(d) && w !== null) pensionEmployee += w;
-    else if (/buon[oi] pasto/i.test(d)) mealVouchers = cell(r, 505, 600) ?? base(r);
+    else if (/buon[oi] pasto/i.test(d)) {
+      // Importo unitario nella colonna base, quantità in quella di riferimento, totale tra le competenze
+      const paid = cell(r, 505, 600);
+      if (paid !== null) meal.add(paid, cell(r, 335, 440), cell(r, 270, 335));
+      else if (w === null) meal.add(base(r) ?? 0, null, null);
+    }
   }
 
   // Totali in fondo: competenze sopra, trattenute sotto, netto nel riquadro
@@ -187,10 +195,42 @@ function parseZucchetti(all: TextItem[], now: Date): Payslip {
     tfrYear: null,
     tfrFundYear: null,
     taxableYear: under(/^imp\.?\s*irpef$/i, 13),
-    mealVouchers,
+    ...meal.result(),
     leaveHours: leave === null ? null : r2(leave),
     rolHours: rol === null ? null : r2(rol),
     uploadedAt: now.toISOString(),
+  };
+}
+
+/**
+ * Buoni pasto: somma delle righe (es. parte esente e parte tassata). Il numero viene dalla quantità
+ * scritta, oppure dal totale diviso il valore del singolo buono quando torna un numero intero;
+ * se una riga non lo dice, resta solo il totale.
+ */
+function mealAcc() {
+  let total: number | null = null;
+  const counts: (number | null)[] = [];
+  return {
+    add(amount: number, qty: number | null, unit: number | null) {
+      if (amount <= 0) return;
+      total = r2((total ?? 0) + amount);
+      // Un buono vale da 1 a 20 euro: oltre, nella colonna c'è altro
+      const u = unit !== null && unit >= 1 && unit <= 20 ? unit : null;
+      let n = qty !== null && Number.isInteger(qty) && qty > 0 && qty <= 31 ? qty : null;
+      if (n === null && u !== null) {
+        const q = amount / u;
+        if (Math.abs(q - Math.round(q)) < 0.01 && Math.round(q) <= 31) n = Math.round(q);
+      }
+      counts.push(n);
+    },
+    result(): Pick<Payslip, "mealVouchers" | "mealVoucherCount" | "mealVoucherValue"> {
+      if (total === null || !counts.length || counts.some((n) => n === null)) return { mealVouchers: total, mealVoucherCount: null, mealVoucherValue: null };
+      const ns = counts as number[];
+      // Stesso numero su ogni riga (parte esente e parte tassata dello stesso buono): sono gli stessi buoni
+      if (ns.every((n) => n === ns[0])) return { mealVouchers: total, mealVoucherCount: ns[0], mealVoucherValue: r2(total / ns[0]) };
+      // Buoni diversi (es. elettronici e cartacei): si contano tutti, il valore non è uno solo
+      return { mealVouchers: total, mealVoucherCount: ns.reduce((a, b) => a + b, 0), mealVoucherValue: null };
+    },
   };
 }
 
@@ -251,7 +291,8 @@ function parseLul(items: TextItem[], now: Date): Payslip {
 
   let inps = 0, surcharges = 0, pensionEmployee = 0;
   let pensionDeductible: number | null = null, pensionFund: string | null = null;
-  let tfrMonth: number | null = null, tfrToFund = false, mealVouchers: number | null = null;
+  let tfrMonth: number | null = null, tfrToFund = false;
+  const meal = mealAcc();
   for (const r of rows) {
     const d = r.desc;
     if (!d) continue;
@@ -266,7 +307,7 @@ function parseLul(items: TextItem[], now: Date): Payslip {
       tfrMonth = (tfrMonth ?? 0) + (value(r, "mid") ?? 0);
       tfrToFund = isFund(d.replace(/tfr/i, ""));
     } else if (/buon[oi] pasto/i.test(d) && value(r, "mid") !== null) {
-      mealVouchers = value(r, "mid");
+      meal.add(value(r, "mid") ?? 0, value(r, "qty"), value(r, "base"));
     }
   }
 
@@ -303,7 +344,7 @@ function parseLul(items: TextItem[], now: Date): Payslip {
     tfrYear: at(169.9, 180, 250),
     tfrFundYear: at(169.5, 250, 330),
     taxableYear: at(121.3, 210, 290),
-    mealVouchers,
+    ...meal.result(),
     leaveHours: balance(/^FERIE$/i),
     rolHours: balance(/^R\.?O\.?L\.?$/i),
     uploadedAt: now.toISOString(),
