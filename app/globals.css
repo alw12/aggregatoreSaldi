@@ -1376,3 +1376,33 @@ html:has(.pv[open]) { overflow: hidden; }
   .pv-pages, .pv-page, .pv-month, .pv-tools, .pv-skel { animation: none; }
   .pv-page canvas { transition: none; }
 }
+
+/* ── Buoni pasto (Stipendio) ─────────────────────────────────────────────── */
+.mv-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0 4px; }
+.mv-fact { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--sunken); }
+.mv-fact .tile-label:first-letter { text-transform: uppercase; }
+.mv-fact strong { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.mv-chart { margin: 14px 0 0; }
+.mv-cols { display: flex; align-items: stretch; gap: 6px; height: 150px; }
+.mv-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.mv-col.is-year { border-left: 1px dashed var(--border); padding-left: 4px; }
+.mv-val { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mv-track { flex: 1; width: 100%; max-width: 34px; display: flex; align-items: flex-end; }
+.mv-bar {
+  display: block; width: 100%; border-radius: 6px 6px 2px 2px; transform-origin: bottom;
+  background: color-mix(in srgb, var(--s3) 45%, transparent); transition: background .2s;
+}
+.mv-col.is-last .mv-bar { background: var(--s3); box-shadow: 0 0 18px color-mix(in srgb, var(--s3) 35%, transparent); }
+.mv-col.is-last .mv-val { color: var(--text); font-weight: 600; }
+.mv-col:hover .mv-bar { background: var(--s3); }
+.mv-lbl { position: relative; font-size: 11px; color: var(--faint); white-space: nowrap; }
+.mv-yr { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); font-size: 10px; color: var(--muted); font-weight: 600; }
+.mv-chart figcaption { margin-top: 18px; }
+@media (prefers-reduced-motion: no-preference) {
+  .mv-bar { animation: grow-up .6s calc(var(--k, 0) * 45ms + .1s) cubic-bezier(.2, .8, .2, 1) backwards; }
+  .mv-val { animation: fade .4s calc(var(--k, 0) * 45ms + .45s) backwards; }
+  .mv-fact { animation: rise-sm .45s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .mv-fact:nth-child(2) { animation-delay: .06s; }
+  .mv-fact:nth-child(3) { animation-delay: .12s; }
+  .mv-fact:nth-child(4) { animation-delay: .18s; }
+}

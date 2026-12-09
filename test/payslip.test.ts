@@ -74,7 +74,7 @@ describe("cedolino", () => {
   });
   it("voci: INPS, addizionali, buoni pasto, fondo pensione e TFR", () => {
     expect(p).toMatchObject({
-      inps: 238.94, surcharges: 30, mealVouchers: 160,
+      inps: 238.94, surcharges: 30, mealVouchers: 160, mealVoucherCount: 20, mealVoucherValue: 8,
       pensionEmployee: 39, pensionDeductible: 91, pensionFund: "FONDO PENSIONE", tfrMonth: 180, tfrToFund: true,
     });
     expect(employerPension(p)).toBe(52);
@@ -84,6 +84,10 @@ describe("cedolino", () => {
     const q = parsePayslip(slip.map((i) => (i.text === "TFR a FONDO PENSIONE" ? { ...i, text: "Vers.TFR a F.Tesor. corr." } : i)));
     expect(q).toMatchObject({ tfrMonth: 180, tfrToFund: false });
     expect(pensionInflow(q)).toBe(91);
+  });
+  it("buoni pasto in due righe (esente e tassata): stessi buoni, valore sommato", () => {
+    const q = parsePayslip([...slip, it_(456, 21.3, "TN0172"), it_(456, 58.2, "Buono Pasto Imponibile"), it_(456, 253.3, "20,00"), it_(456, 314.8, "2,00000"), it_(456, 399.4, "40,00")]);
+    expect(q).toMatchObject({ mealVouchers: 200, mealVoucherCount: 20, mealVoucherValue: 10 });
   });
   it("formato sconosciuto: errore chiaro", () => {
     expect(() => parsePayslip([it_(500, 10, "Fattura n. 12")])).toThrow("mese del cedolino");
