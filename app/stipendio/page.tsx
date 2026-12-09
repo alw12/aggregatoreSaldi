@@ -8,8 +8,9 @@ import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
 import type { Movement } from "@/lib/flows";
-import { getPayslipSettings, listPayslips, type PayslipSettings } from "@/lib/payslip-store";
+import { getPayslipSettings, listPayslipPdfs, listPayslips, type PayslipPdfMeta, type PayslipSettings } from "@/lib/payslip-store";
 import { listPensionFunds, type PensionFund } from "@/lib/pension";
+import { OpenPayslip, PayslipViewer, type PayslipDoc } from "./payslip-viewer";
 
 export const dynamic = "force-dynamic";
 
@@ -39,9 +40,10 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
   let slips: Payslip[] = [];
   let funds: PensionFund[] = [];
   let settings: PayslipSettings = { pensionFundId: null };
+  let pdfs: Record<string, PayslipPdfMeta> = {};
   let loadError: string | null = null;
   try {
-    [slips, funds, settings] = await Promise.all([listPayslips(), listPensionFunds(), getPayslipSettings()]);
+    [slips, funds, settings, pdfs] = await Promise.all([listPayslips(), listPensionFunds(), getPayslipSettings(), listPayslipPdfs()]);
   } catch (e) {
     loadError = e instanceof Error ? e.message : String(e);
   }
@@ -61,14 +63,26 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
   const recent = slips.slice(-12);
   const avgNet = recent.length ? recent.reduce((s, p) => s + p.net, 0) / recent.length : 0;
   const linked = funds.find((f) => f.id === settings.pensionFundId) ?? null;
+  // I cedolini di cui c'è il PDF, dal più vecchio: il visualizzatore li scorre con le frecce
+  const docs: PayslipDoc[] = slips
+    .filter((p) => pdfs[p.month])
+    .map((p) => ({
+      month: p.month,
+      label: monthLabel(p.month),
+      sub: `netto ${eur(p.net)}`,
+      url: `/api/payslip/pdf/${p.month}?v=${encodeURIComponent(pdfs[p.month].uploadedAt)}`,
+    }));
+  const docOf = new Map(docs.map((d) => [d.month, d]));
+  const lastDoc = docs.at(-1);
+  const missingPdf = slips.length - docs.length;
 
   return (
     <main className="container">
       <Nav current="/stipendio" />
       <h1 className="page-title">Stipendio</h1>
       <p className="page-lead">
-        Carica i cedolini in PDF: Saldi legge netto, tasse, contributi, TFR, fondo pensione, ferie e permessi. Il PDF non viene
-        conservato, solo i numeri.
+        Carica i cedolini in PDF: Saldi legge netto, tasse, contributi, TFR, fondo pensione, ferie e permessi, e tiene il PDF
+        per riaprirlo al volo.
       </p>
 
       {error && <div className="notice error">{error}</div>}
@@ -77,6 +91,22 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
 
       {last ? (
         <>
+          {lastDoc && (
+            <div className="pv-open-row">
+              <OpenPayslip month={lastDoc.month} url={lastDoc.url} className="btn pv-open">
+                <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h4" />
+                </svg>
+                Apri il cedolino di {lastDoc.label}
+              </OpenPayslip>
+              {docs.length > 1 && (
+                <span className="chart-note">
+                  {docs.length === 2 ? "c’è anche il mese prima" : `e gli altri ${docs.length - 1} mesi`}: frecce ← → o scorri col dito
+                </span>
+              )}
+            </div>
+          )}
+
           <div className="tiles">
             <Tile label={`Netto di ${monthLabel(last.month)}`} value={eur(last.net)} sub={last.payDate ? `accreditato il ${day(last.payDate)}` : undefined} />
             <Tile label="Lordo" value={eur(last.gross)} sub={`trattenute ${eur(last.deductions)}`} />
@@ -179,6 +209,12 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
           </div>
 
           <h2 className="section-head">Cedolini</h2>
+          {missingPdf > 0 && (
+            <p className="chart-note">
+              {missingPdf === 1 ? "Di un cedolino" : `Di ${missingPdf} cedolini`} ci sono solo i numeri: sono stati caricati quando Saldi
+              non teneva il PDF. Ricaricali qui sotto per poterli riaprire.
+            </p>
+          )}
           {groups.map((g) => (
             <section key={g.last} className="card bank">
               <div className="bank-head">
@@ -214,11 +250,18 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
                     </div>
                     <div style={{ textAlign: "right" }}>
                       <div className="amount">{eur(p.net)}</div>
-                      <form method="post" action="/api/payslip" className="row-actions">
-                        <input type="hidden" name="action" value="delete" />
-                        <input type="hidden" name="month" value={p.month} />
-                        <button className="btn btn-ghost danger" type="submit">Elimina</button>
-                      </form>
+                      <div className="row-actions">
+                        {docOf.has(p.month) && (
+                          <OpenPayslip month={p.month} url={docOf.get(p.month)!.url} label={`Vedi il cedolino di ${monthLabel(p.month)}`}>
+                            Vedi
+                          </OpenPayslip>
+                        )}
+                        <form method="post" action="/api/payslip">
+                          <input type="hidden" name="action" value="delete" />
+                          <input type="hidden" name="month" value={p.month} />
+                          <button className="btn btn-ghost danger" type="submit">Elimina</button>
+                        </form>
+                      </div>
                     </div>
                   </div>
                 );
@@ -247,6 +290,8 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
         </p>
         <button className="btn btn-primary" type="submit">Carica</button>
       </form>
+
+      <PayslipViewer docs={docs} />
     </main>
   );
 }

@@ -1286,3 +1286,93 @@ a.tile-link:hover, .bank.clickable:hover { border-color: var(--faint); }
   .vw-wait, .vw-wait * { animation-play-state: paused !important; }
   .tooltip { transition: left .14s cubic-bezier(.2, .8, .2, 1), top .14s cubic-bezier(.2, .8, .2, 1); }
 }
+
+/* ── Visualizzatore dei cedolini ─────────────────────────────────────────────
+   Un <dialog> a schermo intero: entra salendo e sfumando, esce allo stesso modo (transition-behavior:
+   allow-discrete tiene il dialog visibile finché la chiusura non è finita). Le pagine compaiono una
+   dopo l'altra, cambiando mese scivolano dal lato della freccia premuta. */
+.pv-open-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 14px; }
+.pv-open { display: inline-flex; align-items: center; gap: 8px; }
+.pv-open svg { color: var(--accent); }
+html:has(.pv[open]) { overflow: hidden; }
+
+.pv {
+  position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; background: color-mix(in srgb, var(--bg) 92%, transparent); color: var(--text);
+  display: flex; flex-direction: column; overscroll-behavior: contain;
+  opacity: 0; transform: translateY(18px) scale(.985);
+  transition: opacity .22s ease, transform .34s cubic-bezier(.2, .8, .2, 1), overlay .34s allow-discrete, display .34s allow-discrete;
+}
+.pv:not([open]) { display: none; }
+.pv[open] { opacity: 1; transform: none; }
+@starting-style { .pv[open] { opacity: 0; transform: translateY(18px) scale(.985); } }
+.pv::backdrop {
+  background: rgb(0 0 0 / 0); backdrop-filter: blur(0);
+  transition: background .3s, backdrop-filter .3s, overlay .34s allow-discrete, display .34s allow-discrete;
+}
+.pv[open]::backdrop { background: rgb(0 0 0 / .6); backdrop-filter: blur(8px); }
+@starting-style { .pv[open]::backdrop { background: rgb(0 0 0 / 0); backdrop-filter: blur(0); } }
+@media (min-width: 760px) {
+  .pv { inset: 20px; width: auto; height: auto; max-width: 980px; margin: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 30px 80px rgb(0 0 0 / .55); overflow: hidden; }
+}
+
+.pv-head {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; padding-top: calc(10px + env(safe-area-inset-top));
+  border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(14px);
+}
+@media (min-width: 760px) { .pv-head { padding-top: 10px; } }
+.pv-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.pv-month { font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: rise-sm .3s cubic-bezier(.2, .8, .2, 1); }
+.pv-month:first-letter { text-transform: uppercase; }
+.pv-sub { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pv-arrows { display: flex; gap: 4px; }
+.pv-btn {
+  display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; border: 1px solid transparent;
+  background: transparent; color: var(--text); cursor: pointer; transition: background .15s, color .15s, transform .15s;
+}
+.pv-btn:hover { background: var(--sunken); text-decoration: none; }
+.pv-btn:active { transform: scale(.92); }
+.pv-btn:disabled { color: var(--faint); cursor: default; background: transparent; transform: none; }
+
+.pv-scroll {
+  flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px 16px calc(92px + env(safe-area-inset-bottom));
+  background: var(--sunken); -webkit-overflow-scrolling: touch; cursor: zoom-in;
+}
+.pv-scroll.is-zoomed { cursor: zoom-out; }
+.pv-pages { display: flex; flex-direction: column; align-items: center; gap: 14px; width: max-content; min-width: 100%; animation: pv-swap .36s cubic-bezier(.2, .8, .2, 1); }
+.pv-page {
+  position: relative; flex: none; background: #fff; border-radius: 6px; overflow: hidden;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .3), 0 12px 34px rgb(0 0 0 / .35);
+  animation: rise .45s calc(var(--i, 0) * 70ms) cubic-bezier(.2, .8, .2, 1) backwards;
+}
+.pv-page canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .28s ease; }
+.pv-page canvas.is-drawn { opacity: 1; }
+.pv-skel {
+  position: absolute; inset: 0;
+  background: linear-gradient(100deg, #f1f1f3 30%, #fafafa 50%, #f1f1f3 70%) 0 0 / 300% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+.pv-error { max-width: 420px; margin: 48px auto; text-align: center; color: var(--muted); display: grid; gap: 14px; justify-items: center; }
+@keyframes pv-swap { from { opacity: 0; transform: translateX(calc(var(--pv-dir, 0) * 36px)); } }
+
+.pv-tools {
+  position: absolute; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 999px;
+  background: color-mix(in srgb, var(--raised) 86%, transparent); border: 1px solid var(--border);
+  backdrop-filter: blur(16px); box-shadow: 0 10px 30px rgb(0 0 0 / .45);
+  animation: pv-tools-in .4s .08s cubic-bezier(.2, .8, .2, 1) backwards;
+}
+.pv-tools .pv-btn { border-radius: 999px; }
+.pv-zoom {
+  min-width: 56px; height: 38px; border: 0; border-radius: 999px; background: transparent; color: var(--text);
+  font: inherit; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.pv-zoom:hover { background: var(--sunken); }
+.pv-sep { width: 1px; height: 20px; margin: 0 4px; background: var(--border); }
+@keyframes pv-tools-in { from { opacity: 0; transform: translate(-50%, 12px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pv, .pv::backdrop { transition: none; transform: none; }
+  .pv-pages, .pv-page, .pv-month, .pv-tools, .pv-skel { animation: none; }
+  .pv-page canvas { transition: none; }
+}
