@@ -38,6 +38,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Manifest, icone e service worker devono essere leggibili senza login (il browser li scarica senza cookie)
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|manifest.webmanifest|sw.js|icons/).*)"],
+  // Manifest, icone e service worker devono essere leggibili senza login (il browser li scarica senza cookie);
+  // pdfjs/ sono i file pubblici di pdf.js (worker e font), uguali per tutti
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|manifest.webmanifest|sw.js|icons/|pdfjs/).*)"],
 };

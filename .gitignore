@@ -47,3 +47,6 @@ next-env.d.ts
 
 # report dei test (vitest)
 /.vitest/
+
+# pdf.js copiato da scripts/copy-pdfjs.mjs
+/public/pdfjs/
