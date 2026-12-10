@@ -134,6 +134,8 @@ export default async function AlertsPage() {
               {run.error
                 ? <>Non è andato a buon fine: {run.error}</>
                 : <>{run.snapshot ? "Fotografia del patrimonio salvata" : "Fotografia non salvata (qualche conto non era leggibile)"}; {run.alerts} {run.alerts === 1 ? "avviso" : "avvisi"}, {run.notified} {run.notified === 1 ? "notificato" : "notificati"}.</>}
+              {run.backup && <> Backup su GitHub salvato.</>}
+              {run.backupError && <> Backup su GitHub non riuscito: {run.backupError}</>}
             </>
           ) : (
             "Non ancora eseguito: parte ogni sera verso le 21."

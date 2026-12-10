@@ -16,6 +16,8 @@ import { sendLowBalanceAlert } from "@/lib/forecast-store";
 import { sendCreditReminder } from "@/lib/credit-store";
 import { sendTripEvening } from "@/lib/trip-store";
 import { sendNoSpendEvening } from "@/lib/no-spend-send";
+import { backupToGitHub } from "@/lib/backup";
+import { redis } from "@/lib/store";
 
 export const maxDuration = 60;
 
@@ -69,6 +71,14 @@ export async function GET(request: NextRequest) {
     }
   } catch (e) {
     run.error = e instanceof Error ? e.message.slice(0, 300) : String(e);
+  }
+  // A parte: un backup fallito non deve far perdere il resto, né il resto bloccare il backup
+  try {
+    const r = redis();
+    const done = r ? await backupToGitHub(r, today) : null;
+    if (done) run.backup = done;
+  } catch (e) {
+    run.backupError = e instanceof Error ? e.message.slice(0, 300) : String(e);
   }
   await saveCronRun(run);
   return NextResponse.json(run, { status: run.error ? 500 : 200 });
