@@ -15,3 +15,14 @@ export async function saveCronRun(run: CronRun): Promise<void> {
 export async function lastCronRun(): Promise<CronRun | null> {
   return (await redis()?.get<CronRun>(KEY)) ?? null;
 }
+
+const esc = (s: string) => s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
+
+/** Messaggio Telegram (HTML) quando il controllo serale o il backup non sono andati: null se è andato tutto bene. */
+export function cronFailureMessage(run: CronRun): string | null {
+  const lines = [
+    run.error && `• Controllo serale: ${esc(run.error)}`,
+    run.backupError && `• Backup su GitHub: ${esc(run.backupError)}`,
+  ].filter(Boolean);
+  return lines.length ? `⚠️ <b>Qualcosa non è andato stasera</b>\n${lines.join("\n")}\nDettagli in Avvisi.` : null;
+}

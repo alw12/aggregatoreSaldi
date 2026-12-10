@@ -16,6 +16,9 @@ const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 export const CARD_THRESHOLD = 0.8;
+/** Dopo quanti giorni senza una lettura riuscita un saldo è "vecchio". */
+export const STALE_DAYS = 2;
+const romeDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date(iso));
 
 export function computeAlerts(o: Overview, today: string): Alert[] {
   const out: Alert[] = [];
@@ -29,6 +32,14 @@ export function computeAlerts(o: Overview, today: string): Alert[] {
         text: `Il consenso di ${b.bank} scade ${b.daysLeft === 0 ? "oggi" : `tra ${b.daysLeft} ${b.daysLeft === 1 ? "giorno" : "giorni"}`}: ricollegala per non perdere l’accesso.`,
         href: "/connect",
       });
+  }
+  // Saldi fermi: la banca non risponde da giorni, ma la panoramica mostra ancora l'ultima lettura come se fosse di oggi
+  for (const b of o.banks) {
+    if (b.expired || !b.fetchedAt) continue;
+    const last = romeDay(b.fetchedAt);
+    const days = daysBetween(last, today);
+    if (days >= STALE_DAYS)
+      out.push({ key: `stale:${b.sessionId}:${last}`, level: "warn", text: `I saldi di ${b.bank} sono fermi al ${day(last)}: la banca non risponde da ${days} giorni.`, href: "/" });
   }
   const unread = o.banks.filter((b) => !b.expired).flatMap((b) => b.accounts.filter((a) => a.amount === null).map((a) => `${b.bank} ${a.label}`));
   if (unread.length) out.push({ key: `unread:${today}`, level: "warn", text: `Non riesco a leggere ${unread.join(", ")}: il totale non lo include.`, href: "/" });
