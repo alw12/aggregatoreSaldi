@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getDeadline, removeDeadline, saveDeadline } from "@/lib/deadline-store";
-import { afterDone, type Repeat } from "@/lib/deadlines";
+import { afterDone, DOCUMENT_REMIND_DAYS, DOCUMENTS, MAX_REMIND_DAYS, type Repeat } from "@/lib/deadlines";
 import { parseNumber } from "@/lib/parse";
 import { todayRome } from "@/lib/history";
 
@@ -34,19 +34,25 @@ export async function POST(request: NextRequest) {
 
   // Prova gratuita: "Disdici <servizio>", senza ripetizione, avviso 2 giorni prima del rinnovo
   const trial = form.get("trial") === "1";
-  const raw = String(form.get("name") ?? "").trim();
+  // Documento: nome e durata dal tipo scelto, si ripete ogni N anni, promemoria 90 giorni prima (rinnovo e appuntamenti)
+  const doc = DOCUMENTS.find((x) => x.key === String(form.get("doc") ?? ""));
+  if (form.has("doc") && !doc) return back(request, { error: "Documento non valido" });
+  const raw = String(form.get("name") ?? "").trim() || (doc?.name ?? "");
   const name = (trial && raw && !/^disdici\b/i.test(raw) ? `Disdici ${raw}` : raw).slice(0, 80);
   const date = String(form.get("date") ?? "").trim();
   const amount = parseNumber(form.get("amount"));
-  const repeat = String(form.get("repeat") ?? "none") as Repeat;
-  const remindDays = Number(String(form.get("remindDays") ?? (trial ? "2" : "7")).trim() || (trial ? "2" : "7"));
+  const repeat = (doc ? "yearly" : String(form.get("repeat") ?? "none")) as Repeat;
+  const defRemind = trial ? "2" : doc ? String(DOCUMENT_REMIND_DAYS) : "7";
+  const remindDays = Number(String(form.get("remindDays") ?? defRemind).trim() || defRemind);
+  const years = Number(String(form.get("years") ?? doc?.years ?? "1").trim() || "1");
   const note = String(form.get("note") ?? "").trim().slice(0, 200) || (trial ? "Prova gratuita: se non ti serve, disdici prima del rinnovo." : null);
 
   if (!name) return back(request, { error: trial ? "Scrivi il servizio, es. Disney+" : "Scrivi cosa scade" });
   if (!DATE_RE.test(date) || Number.isNaN(Date.parse(date))) return back(request, { error: "Data non valida" });
   if (Number.isNaN(amount) || (amount !== null && amount < 0)) return back(request, { error: "Importo non valido" });
   if (!REPEATS.includes(repeat)) return back(request, { error: "Ripetizione non valida" });
-  if (!Number.isInteger(remindDays) || remindDays < 0 || remindDays > 60) return back(request, { error: "Preavviso tra 0 e 60 giorni" });
+  if (!Number.isInteger(remindDays) || remindDays < 0 || remindDays > MAX_REMIND_DAYS) return back(request, { error: `Preavviso tra 0 e ${MAX_REMIND_DAYS} giorni` });
+  if (!Number.isInteger(years) || years < 1 || years > 20) return back(request, { error: "Anni tra 1 e 20" });
 
   const existing = id ? await getDeadline(id) : null;
   await saveDeadline({
@@ -58,6 +64,7 @@ export async function POST(request: NextRequest) {
     remindDays,
     note,
     updatedAt: new Date().toISOString(),
+    ...(repeat === "yearly" && years > 1 ? { years } : {}),
   });
   return back(request);
 }
