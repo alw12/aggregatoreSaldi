@@ -5,11 +5,13 @@ import { bearerMatches } from "@/lib/token";
 // /api/portfolio/sync si autentica da sé con SYNC_TOKEN, /api/cron/daily e /api/cron/spese con CRON_SECRET,
 // /api/spese/live con il token mostrato nella pagina Avvisi (automazione del telefono), /api/telegram/webhook
 // con il segreto che Telegram rimanda nell'header X-Telegram-Bot-Api-Secret-Token.
+// /api/passkey/login verifica da sé la firma della passkey.
 // Il connettore di Claude: /api/mcp vuole un token OAuth, registrazione/token/revoca sono il protocollo
 // OAuth stesso, /.well-known sono metadati pubblici. Il consenso (/oauth/authorize) resta dietro il login.
 const PUBLIC_PATHS = [
   "/login",
   "/api/login",
+  "/api/passkey/login",
   "/api/portfolio/sync",
   "/api/cron/daily",
   "/api/cron/spese",

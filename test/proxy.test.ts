@@ -16,6 +16,9 @@ describe("token del backup", () => {
     expect((await proxy(req("GET", "/api/backup", "y".repeat(32)))).status).toBe(401);
     expect((await proxy(req("POST", "/api/backup", T))).status).toBe(401);
     expect((await proxy(req("GET", "/api/cards", T))).status).toBe(401);
+    // Login con passkey pubblico, gestione delle passkey no
+    expect((await proxy(req("POST", "/api/passkey/login"))).status).toBe(200);
+    expect((await proxy(req("POST", "/api/passkey"))).status).toBe(401);
     vi.unstubAllEnvs();
   });
 });
