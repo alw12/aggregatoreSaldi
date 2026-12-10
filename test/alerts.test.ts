@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { computeAlerts } from "@/lib/alerts";
 import type { Overview } from "@/lib/overview";
 
@@ -48,5 +48,31 @@ describe("avvisi", () => {
   });
   it("tutto in ordine: nessun avviso", () => {
     expect(computeAlerts(base({}), "2026-10-18")).toEqual([]);
+  });
+});
+
+describe("saldi fermi", () => {
+  const bank = (fetchedAt: string | null, expired = false) => ({ sessionId: "s", bank: "BBVA", country: "IT", validUntil: "", daysLeft: 90, expired, fetchedAt, accounts: [] });
+  it("avvisa dopo 2 giorni senza lettura, non prima e non per i consensi scaduti", () => {
+    const keys = (b: ReturnType<typeof bank>) => computeAlerts(base({ banks: [b] }), "2026-12-10").map((a) => a.key);
+    expect(keys(bank("2026-12-08T20:00:00Z"))).toContain("stale:s:2026-12-08");
+    // 23:30 UTC del 7 è già l'8 a Roma: 2 giorni
+    expect(keys(bank("2026-12-07T23:30:00Z"))).toContain("stale:s:2026-12-08");
+    expect(keys(bank("2026-12-09T08:00:00Z")).some((k) => k.startsWith("stale"))).toBe(false);
+    expect(keys(bank("2026-12-01T08:00:00Z", true)).some((k) => k.startsWith("stale"))).toBe(false);
+    expect(keys(bank(null)).some((k) => k.startsWith("stale"))).toBe(false);
+  });
+});
+
+vi.mock("server-only", () => ({}));
+const { cronFailureMessage } = await import("@/lib/cron");
+
+describe("errori del controllo serale", () => {
+  it("nessun messaggio se è andato tutto bene, altrimenti gli errori con l'HTML protetto", () => {
+    const run = { at: "", snapshot: true, alerts: 0, notified: 0 };
+    expect(cronFailureMessage(run)).toBeNull();
+    const msg = cronFailureMessage({ ...run, error: "Enable Banking 500: <html>", backupError: "GitHub 401 salvando il backup" })!;
+    expect(msg).toContain("Enable Banking 500: &lt;html&gt;");
+    expect(msg).toContain("Backup su GitHub: GitHub 401");
   });
 });

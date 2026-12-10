@@ -6,7 +6,8 @@ import { notifyAlerts, sendMonthlyReport } from "@/lib/push";
 import { monthReport, reportMessage, reportMonths } from "@/lib/report";
 import { addMonths } from "@/lib/budget";
 import { periodCfg, periodDay, periodOf } from "@/lib/period";
-import { saveCronRun, type CronRun } from "@/lib/cron";
+import { cronFailureMessage, saveCronRun, type CronRun } from "@/lib/cron";
+import { sendTelegram } from "@/lib/telegram";
 import { bearerMatches } from "@/lib/token";
 import { loadMovements } from "@/lib/transactions";
 import { calendarFor, listDeadlines, sendDeadlineReminders } from "@/lib/deadline-store";
@@ -81,5 +82,8 @@ export async function GET(request: NextRequest) {
     run.backupError = e instanceof Error ? e.message.slice(0, 300) : String(e);
   }
   await saveCronRun(run);
+  // Un errore non deve passare inosservato fino alla prossima volta che apri Avvisi
+  const failure = cronFailureMessage(run);
+  if (failure) await sendTelegram(failure).catch(() => false);
   return NextResponse.json(run, { status: run.error ? 500 : 200 });
 }
