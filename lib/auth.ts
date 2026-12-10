@@ -62,25 +62,6 @@ export async function authRole(token: string | undefined): Promise<Role | null> 
   }
 }
 
-export async function verifyAuthToken(token: string | undefined): Promise<boolean> {
-  if (!token) return false;
-  try {
-    await jwtVerify(
-      token,
-      async (header) => {
-        // I token emessi prima dell'utente bot non hanno kid: sono del proprietario
-        const key = secretKey(header.kid === "bot" ? "bot" : "owner");
-        if (!key) throw new Error("ruolo disattivato");
-        return key;
-      },
-      { algorithms: ["HS256"] },
-    );
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Confronto a tempo costante tramite digest SHA-256 di entrambe le stringhe. */
 async function safeEqual(candidate: string, expected: string): Promise<boolean> {
   const enc = new TextEncoder();
