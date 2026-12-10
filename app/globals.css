@@ -408,12 +408,20 @@ a.tile-link:hover { text-decoration: none; background: var(--sunken); }
 
 /* ── Panoramica ──────────────────────────────────────── */
 
-.alerts { list-style: none; margin: -12px 0 20px; padding: 0; display: grid; gap: 6px; }
-.alert { border-radius: var(--radius); background: var(--warn-bg); font-size: 14px; font-weight: 500; }
-.alert a { display: block; padding: 12px 16px; color: var(--warn-text); }
-.alert.error { background: var(--negative-soft); }
-.alert.error a { color: var(--negative); }
-.alert a::after { content: " ›"; }
+/* Avvisi: righe con un pallino del colore del livello, testo normale (leggibile, non un muro rosso) */
+.alerts { list-style: none; margin: -12px 0 20px; padding: 0; display: grid; }
+.alert { --lv: var(--warn-text); font-size: 14px; font-weight: 500; }
+.alert.error { --lv: var(--negative); }
+.alert.report { --lv: var(--accent); }
+.alert + .alert { border-top: 1px solid var(--border); }
+.alert a { display: flex; align-items: flex-start; gap: 12px; padding: 12px 4px; color: var(--text); text-decoration: none; transition: background .15s; }
+.alert a::before {
+  content: ""; flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%;
+  background: var(--lv); box-shadow: 0 0 0 4px color-mix(in srgb, var(--lv) 20%, transparent);
+}
+.alert a::after { content: "›"; margin-left: auto; padding-left: 8px; color: var(--faint); transition: transform .2s cubic-bezier(.2, .8, .2, 1), color .2s; }
+.alert a:hover::after { transform: translateX(3px); color: var(--lv); }
+.alert strong { color: var(--lv); }
 
 .group { padding: 0; }
 .group > summary {
@@ -622,7 +630,10 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 .tx-link { color: inherit; }
 .tx-link:hover { text-decoration: none; background: var(--sunken); }
 .tx-link:hover .tx-meta { color: var(--accent); }
-.tx-cat { color: var(--accent); }
+/* La categoria con il pallino del suo colore, lo stesso dei grafici */
+.tx-cat { color: var(--muted); white-space: nowrap; }
+.tx-cat::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--cat, var(--accent)); vertical-align: 1px; }
+.tx-cat:hover { color: var(--text); }
 .cat-pick { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
 @media (min-width: 560px) { .cat-pick { grid-template-columns: 1fr 1fr; } }
 .form-grid label.cat-opt { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); cursor: pointer; }
@@ -820,10 +831,10 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 .ledger-total .alloc-label { font-weight: 650; }
 .ledger-total .alloc-value { font-size: 16px; font-weight: 650; }
 
-/* Avvisi e report pronto: un solo blocco */
-.container > .alerts { margin: 0 0 14px; }
-.alert.report { background: var(--accent-soft); }
-.alert.report a { color: var(--accent); }
+/* Avvisi e report pronto in Panoramica: un solo riquadro */
+.container > .alerts { margin: 0 0 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.container > .alerts .alert a { padding: 13px 18px; }
+.container > .alerts .alert a:hover { background: var(--sunken); }
 
 /* Schede senza JavaScript: due radio nascosti scelgono il pannello */
 .tabs { position: relative; }
@@ -961,6 +972,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 a.tile-link:hover, .bank.clickable:hover { border-color: var(--faint); }
 .btn { transition: background .15s, filter .15s, transform .15s; }
 :is(.btn, .quick-action, a.tile-link, .tab, .hubtab, .subnav-link, .bank-item):active { transform: scale(.97); }
+.alert a:active { background: var(--sunken); }
 .tx-item > summary, .rep-item > summary, .groups .group > summary { transition: background .15s; }
 .page-title { text-wrap: balance; }
 .page-lead { text-wrap: pretty; }
@@ -1085,7 +1097,8 @@ a.tile-link:hover, .bank.clickable:hover { border-color: var(--faint); }
 
   .live-dot { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); animation: live-ring 2s ease-out infinite; }
   .hubtab[aria-current="page"]::after { animation: underline .35s cubic-bezier(.2, .8, .2, 1) backwards; }
-  .alert { animation: rise .5s cubic-bezier(.2, .8, .2, 1) backwards; }
+  /* Gli avvisi entrano uno dopo l'altro (--r viene da :nth-child, più sotto) */
+  .alert { animation: rise-sm .45s calc(60ms + var(--r, 0) * 45ms) cubic-bezier(.2, .8, .2, 1) backwards; }
 }
 
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }

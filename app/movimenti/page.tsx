@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { ScrollIntoView } from "@/app/scroll-into-view";
@@ -379,7 +380,12 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                             {m.kind === "out" && m.currency === "EUR" && (
                               <>
                                 {" · "}
-                                <Link className="tx-cat" href={`/categorie?p=${encodeURIComponent(m.party)}`} title="Cambia categoria">
+                                <Link
+                                  className="tx-cat"
+                                  href={`/categorie?p=${encodeURIComponent(m.party)}`}
+                                  title="Cambia categoria"
+                                  style={{ "--cat": `var(--c${CATEGORIES[categorize(m, cat)].color})` } as CSSProperties}
+                                >
                                   {CATEGORIES[categorize(m, cat)].label}
                                 </Link>
                               </>

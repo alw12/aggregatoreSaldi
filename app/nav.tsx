@@ -51,7 +51,6 @@ export function Nav({ current }: { current: string }) {
               <span className="tool-label">Aggiorna</span>
             </button>
           </form>
-          <Link className="btn btn-quiet" href="/backup" title="Scarica o ripristina tutti i dati">Backup</Link>
           <form method="post" action="/api/logout">
             <button className="btn btn-quiet icon-btn" type="submit" title="Esci">
               <Icon name="logout" size={20} />
