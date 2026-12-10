@@ -60,6 +60,7 @@ export const NAV: NavGroup[] = [
       { href: "/730", label: "Spese 730" },
       { href: "/avvisi", label: "Avvisi" },
       { href: "/claude", label: "Claude" },
+      { href: "/accesso", label: "Accesso" },
     ],
   },
 ];

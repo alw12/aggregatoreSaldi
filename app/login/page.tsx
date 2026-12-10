@@ -1,3 +1,5 @@
+import { PasskeyLogin } from "./passkey-login";
+
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const sp = await searchParams;
   const error = sp.error === "1";
@@ -13,6 +15,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <input type="hidden" name="next" value={next} />
         <input type="password" name="password" placeholder="Password" autoFocus required autoComplete="current-password" />
         <button className="btn btn-primary" type="submit">Entra</button>
+        <PasskeyLogin next={next} />
       </form>
     </main>
   );

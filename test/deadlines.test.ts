@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMonthsKeepDay, afterDone, buildCalendar, dueReminders, nextOccurrence, reminderMessage, type Deadline } from "@/lib/deadlines";
+import { addMonthsKeepDay, afterDone, buildCalendar, dueReminders, nextOccurrence, reminderMessage, repeatLabel, type Deadline } from "@/lib/deadlines";
 
 const d = (p: Partial<Deadline>): Deadline => ({ id: "x", name: "Bollo auto", date: "2026-03-31", amount: 210, repeat: "yearly", remindDays: 7, note: null, updatedAt: "", ...p });
 const none = { cards: [], debts: [], recurring: [], bonds: [] };
@@ -54,5 +54,27 @@ describe("calendario", () => {
   });
   it("nessuna scadenza", () => {
     expect(buildCalendar([], none, today)).toEqual([]);
+  });
+});
+
+describe("documenti", () => {
+  const doc = (p: Partial<Deadline>) => d({ name: "Patente", amount: null, years: 10, remindDays: 90, ...p });
+  it("si ripetono ogni N anni", () => {
+    expect(nextOccurrence(doc({ date: "2020-05-10" }), "2026-12-06")).toBe("2030-05-10");
+    expect(afterDone(doc({ date: "2027-02-01" }), "2026-12-06")).toBe("2037-02-01");
+    expect(afterDone(doc({ date: "2026-12-20", years: 2 }), "2026-12-06")).toBe("2028-12-20");
+  });
+  it("con preavviso lungo entrano nel calendario e nel promemoria prima dei 90 giorni", () => {
+    const today = "2026-12-06";
+    const items = buildCalendar([doc({ id: "pass", name: "Passaporto", date: "2027-05-01", remindDays: 150 })], none, today);
+    expect(items.map((i) => i.date)).toEqual(["2027-05-01"]);
+    expect(dueReminders(items, today, {}).map((i) => i.name)).toEqual(["Passaporto"]);
+    // Senza preavviso lungo resta fuori come prima
+    expect(buildCalendar([doc({ date: "2027-05-01" })], none, today)).toEqual([]);
+  });
+  it("etichetta della ripetizione", () => {
+    expect(repeatLabel("yearly", 10)).toBe("ogni 10 anni");
+    expect(repeatLabel("yearly")).toBe("ogni anno");
+    expect(repeatLabel("monthly")).toBe("ogni mese");
   });
 });

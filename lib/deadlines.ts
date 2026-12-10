@@ -12,7 +12,28 @@ export type Deadline = {
   remindDays: number; // promemoria quanti giorni prima
   note: string | null;
   updatedAt: string;
+  years?: number; // con repeat "yearly": ogni quanti anni (documenti, revisione); assente = 1
 };
+
+/** Documenti con la loro durata tipica: il modulo "Documento" li propone già compilati, si possono cambiare. */
+export const DOCUMENTS = [
+  { key: "ci", name: "Carta d'identità", years: 10 },
+  { key: "patente", name: "Patente", years: 10 },
+  { key: "passaporto", name: "Passaporto", years: 10 },
+  { key: "tessera", name: "Tessera sanitaria", years: 6 },
+  { key: "revisione", name: "Revisione auto", years: 2 },
+] as const;
+export const DOCUMENT_REMIND_DAYS = 90;
+
+export const MAX_REMIND_DAYS = 180;
+
+const stepMonths = (d: Pick<Deadline, "repeat" | "years">) => (d.repeat === "monthly" ? 1 : 12 * (d.years ?? 1));
+
+export function repeatLabel(repeat: Repeat, years = 1): string {
+  if (repeat === "none") return "una volta";
+  if (repeat === "monthly") return "ogni mese";
+  return years > 1 ? `ogni ${years} anni` : "ogni anno";
+}
 
 export type DeadlineSource = "manuale" | "carta" | "debito" | "ricorrente" | "buono";
 
@@ -27,6 +48,7 @@ export type DueItem = {
   href: string;
   remindDays: number;
   repeat: Repeat;
+  years?: number;
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -42,9 +64,9 @@ export function addMonthsKeepDay(iso: string, n: number, day = Number(iso.slice(
 }
 
 /** Prima occorrenza da `today` in poi; per una scadenza singola, la sua data (anche se passata). */
-export function nextOccurrence(d: Pick<Deadline, "date" | "repeat">, today: string): string {
+export function nextOccurrence(d: Pick<Deadline, "date" | "repeat" | "years">, today: string): string {
   if (d.repeat === "none" || d.date >= today) return d.date;
-  const step = d.repeat === "monthly" ? 1 : 12;
+  const step = stepMonths(d);
   const day = Number(d.date.slice(8, 10));
   let n = step;
   while (addMonthsKeepDay(d.date, n, day) < today) n += step;
@@ -52,10 +74,10 @@ export function nextOccurrence(d: Pick<Deadline, "date" | "repeat">, today: stri
 }
 
 /** La data da salvare quando la segni come fatta: la ripetizione dopo quella attuale. */
-export function afterDone(d: Pick<Deadline, "date" | "repeat">, today: string): string | null {
+export function afterDone(d: Pick<Deadline, "date" | "repeat" | "years">, today: string): string | null {
   if (d.repeat === "none") return null;
   const current = nextOccurrence(d, today);
-  return addMonthsKeepDay(current, d.repeat === "monthly" ? 1 : 12, Number(d.date.slice(8, 10)));
+  return addMonthsKeepDay(current, stepMonths(d), Number(d.date.slice(8, 10)));
 }
 
 export const daysUntil = (today: string, date: string) => Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
@@ -67,14 +89,17 @@ export type AutoInputs = {
   bonds: { id: string; name: string; subscribedAt: string; maturityYears: number | null; matured: boolean }[];
 };
 
-/** Il calendario da oggi a `horizon` giorni: le manuali (anche quelle singole già passate, finché non le togli) e quelle automatiche. */
+/**
+ * Il calendario da oggi a `horizon` giorni: le manuali (anche quelle singole già passate, finché non le togli) e quelle automatiche.
+ * Una manuale con un preavviso più lungo dell'orizzonte (es. passaporto, 90+ giorni) entra prima: così parte anche il promemoria.
+ */
 export function buildCalendar(manual: Deadline[], auto: AutoInputs, today: string, horizon = 90, displayParty: (p: string) => string = (p) => p): DueItem[] {
   const inRange = (date: string) => daysUntil(today, date) <= horizon;
   const out: DueItem[] = [];
   for (const d of manual) {
     const date = nextOccurrence(d, today);
-    if (!inRange(date)) continue;
-    out.push({ key: `m:${d.id}:${date}`, id: d.id, name: d.name, date, amount: d.amount, source: "manuale", href: "/scadenze", remindDays: d.remindDays, repeat: d.repeat });
+    if (daysUntil(today, date) > Math.max(horizon, d.remindDays)) continue;
+    out.push({ key: `m:${d.id}:${date}`, id: d.id, name: d.name, date, amount: d.amount, source: "manuale", href: "/scadenze", remindDays: d.remindDays, repeat: d.repeat, years: d.years });
   }
   for (const c of auto.cards) {
     if (!c.nextCharge || c.balance <= 0 || c.nextCharge < today || !inRange(c.nextCharge)) continue;

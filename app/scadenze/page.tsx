@@ -7,7 +7,7 @@ import { hasStore } from "@/lib/store";
 import { loadOverview } from "@/lib/overview";
 import { todayRome } from "@/lib/history";
 import { calendarFor, listDeadlines, type Deadline } from "@/lib/deadline-store";
-import { daysUntil, type DueItem, type Repeat } from "@/lib/deadlines";
+import { daysUntil, DOCUMENT_REMIND_DAYS, DOCUMENTS, MAX_REMIND_DAYS, repeatLabel, type DueItem } from "@/lib/deadlines";
 import { telegramChat, telegramConfigured } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,6 @@ const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", c
 const it = (n: number | null) => (n !== null ? String(n).replace(".", ",") : undefined);
 const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", timeZone: "UTC" });
 const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" });
-const REPEAT_LABEL: Record<Repeat, string> = { none: "una volta", monthly: "ogni mese", yearly: "ogni anno" };
 const SOURCE_LABEL: Record<DueItem["source"], string> = { manuale: "", carta: "carta", debito: "debito", ricorrente: "spesa fissa", buono: "buono postale" };
 
 function left(today: string, date: string) {
@@ -93,7 +92,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
                 </div>
                 <div className="account-iban">
                   {dayLabel(i.date)}
-                  {i.source === "manuale" ? ` · ${REPEAT_LABEL[i.repeat]}` : ` · ${SOURCE_LABEL[i.source]}`}
+                  {i.source === "manuale" ? ` · ${repeatLabel(i.repeat, i.years)}` : ` · ${SOURCE_LABEL[i.source]}`}
                   {daysUntil(today, i.date) > 7 && ` · ${left(today, i.date)}`}
                 </div>
               </div>
@@ -125,7 +124,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
                 <div>
                   <div className="account-label">{d.name}</div>
                   <div className="account-iban">
-                    {new Date(`${d.date}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })} · {REPEAT_LABEL[d.repeat]} · promemoria{" "}
+                    {new Date(`${d.date}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })} · {repeatLabel(d.repeat, d.years)} · promemoria{" "}
                     {d.remindDays === 0 ? "il giorno stesso" : `${d.remindDays} giorni prima`}
                     {d.note && ` · ${d.note}`}
                   </div>
@@ -152,7 +151,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
           {editing && <input type="hidden" name="id" value={editing.id} />}
           <label>
             Cosa
-            <input name="name" required maxLength={80} placeholder="es. Bollo auto, RC auto, revisione" defaultValue={editing?.name} />
+            <input name="name" required maxLength={80} placeholder="es. Bollo auto, RC auto, patente" defaultValue={editing?.name} />
           </label>
           <label>
             Quando
@@ -171,8 +170,12 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
             </select>
           </label>
           <label>
+            Ogni quanti anni (se si ripete ogni anno)
+            <input name="years" type="number" min={1} max={20} defaultValue={editing?.years ?? 1} />
+          </label>
+          <label>
             Promemoria, giorni prima
-            <input name="remindDays" type="number" min={0} max={60} defaultValue={editing?.remindDays ?? 7} />
+            <input name="remindDays" type="number" min={0} max={MAX_REMIND_DAYS} defaultValue={editing?.remindDays ?? 7} />
           </label>
           <label>
             Nota (facoltativo)
@@ -182,6 +185,39 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
           {editing && <Link className="btn btn-ghost" href="/scadenze">Annulla</Link>}
         </form>
       </AddFold>
+
+      {/* Stesso aspetto di AddFold, senza id: in pagina ce n'è già uno */}
+      <details className="card add-fold">
+        <summary>
+          <span className="add-plus" aria-hidden />
+          <span className="form-title">Documento</span>
+        </summary>
+        <div className="add-body">
+          <p className="chart-note" style={{ marginTop: 0 }}>
+            Carta d’identità, patente, passaporto, tessera sanitaria, revisione: scrivi quando scade e {DOCUMENT_REMIND_DAYS} giorni prima te lo ricordo su Telegram,
+            il tempo di prendere un appuntamento. Quando l’hai rinnovato premi “Fatto”: passa alla scadenza successiva.
+          </p>
+          <form className="form-grid" method="post" action="/api/deadlines">
+            <label>
+              Documento
+              <select name="doc" defaultValue="ci">
+                {DOCUMENTS.map((x) => (
+                  <option key={x.key} value={x.key}>{x.name} (dura {x.years} anni)</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Scade il
+              <input name="date" type="date" required />
+            </label>
+            <label>
+              Nota (facoltativo)
+              <input name="note" maxLength={200} placeholder="es. di chi è, dove rinnovarlo" />
+            </label>
+            <button className="btn btn-primary" type="submit">Ricordamelo</button>
+          </form>
+        </div>
+      </details>
 
       {/* Stesso aspetto di AddFold, senza id: in pagina ce n'è già uno */}
       <details className="card add-fold">

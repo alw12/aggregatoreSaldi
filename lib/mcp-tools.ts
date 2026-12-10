@@ -23,7 +23,7 @@ import { listPayslips } from "./payslip-store";
 import { employerPension, pensionInflow } from "./payslip";
 import { subscriptions } from "./subscriptions";
 import { calendarFor, listDeadlines } from "./deadline-store";
-import { daysUntil } from "./deadlines";
+import { daysUntil, repeatLabel } from "./deadlines";
 import { goalAccounts, goalCurrent, listGoals } from "./goal-store";
 import { goalProgress } from "./goals";
 import { INFLATION, PAYOUT_YEARS, projectPension, retirementMonth } from "./pension-projection";
@@ -329,7 +329,6 @@ export function buildTools(): Tool[] {
         const [o, manual] = await Promise.all([ctx.overview(), listDeadlines()]);
         const items = calendarFor(o, manual, ctx.today, giorni);
         const within = (n: number) => items.filter((i) => daysUntil(ctx.today, i.date) <= n).reduce((s, i) => s + (i.amount ?? 0), 0);
-        const REPEAT = { none: "una volta", monthly: "ogni mese", yearly: "ogni anno" } as const;
         return {
           oggi: ctx.today,
           fino_al: shift(ctx.today, giorni),
@@ -341,9 +340,9 @@ export function buildTools(): Tool[] {
             cosa: i.name,
             importo: r2n(i.amount),
             origine: i.source,
-            si_ripete: REPEAT[i.repeat],
+            si_ripete: repeatLabel(i.repeat, i.years),
           })),
-          inserite_dall_utente: manual.map((d) => ({ cosa: d.name, data: d.date, importo: r2n(d.amount), si_ripete: REPEAT[d.repeat], promemoria_giorni_prima: d.remindDays, nota: d.note })),
+          inserite_dall_utente: manual.map((d) => ({ cosa: d.name, data: d.date, importo: r2n(d.amount), si_ripete: repeatLabel(d.repeat, d.years), promemoria_giorni_prima: d.remindDays, nota: d.note })),
           nota: "Le scadenze singole già passate restano finché l'utente non le segna come fatte (tra_giorni negativo).",
         };
       },

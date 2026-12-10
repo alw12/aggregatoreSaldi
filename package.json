@@ -12,6 +12,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.0",
     "@upstash/redis": "^1.39.0",
     "jose": "^6.2.12",
     "next": "16.3.8",

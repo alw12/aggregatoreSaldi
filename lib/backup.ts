@@ -5,8 +5,8 @@ export type BackupEntry = { type: "string" | "hash" | "list" | "set" | "zset"; v
 export type Backup = { exportedAt: string; data: Record<string, BackupEntry> };
 
 const TYPES = new Set(["string", "hash", "list", "set", "zset"]);
-/** Lock e prezzi in cache si ricreano da soli: non servono nel backup. */
-const SKIP = [/^saldi:bal:lock:/, /^saldi:px:/];
+/** Lock, prezzi in cache e sfide delle passkey (5 minuti) si ricreano da soli: non servono nel backup. */
+const SKIP = [/^saldi:bal:lock:/, /^saldi:px:/, /^saldi:passkey:ch:/];
 
 /** Tutte le chiavi `saldi:*` con tipo, valore e scadenza (le cache dei movimenti ne hanno una). */
 export async function exportAll(r: Redis): Promise<Backup> {
