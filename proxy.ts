@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_COOKIE, authRole } from "@/lib/auth";
+import { bearerMatches } from "@/lib/token";
 
 // /api/portfolio/sync si autentica da sé con SYNC_TOKEN, /api/cron/daily e /api/cron/spese con CRON_SECRET,
 // /api/spese/live con il token mostrato nella pagina Avvisi (automazione del telefono), /api/telegram/webhook
@@ -35,6 +36,14 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (PUBLIC_PATHS.includes(pathname) || pathname.startsWith("/.well-known/")) return NextResponse.next();
+
+  // Backup automatico (scripts/backup-locale.ps1): solo download, con il suo token BACKUP_TOKEN
+  if (
+    pathname === "/api/backup" &&
+    request.method === "GET" &&
+    (await bearerMatches(request.headers.get("authorization"), process.env.BACKUP_TOKEN))
+  )
+    return NextResponse.next();
 
   const role = await authRole(request.cookies.get(AUTH_COOKIE)?.value);
   if (role === "owner") return NextResponse.next();
