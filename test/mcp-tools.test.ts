@@ -198,3 +198,16 @@ describe("salute_finanziaria", () => {
     expect(r.pesi).toMatchObject({ autonomia: 25, pensione: 10 });
   });
 });
+
+describe("funzioni minori", () => {
+  it("buoni_pasto e risparmi_ottenuti rispondono anche senza dati salvati", async () => {
+    expect((await run("buoni_pasto")).buoni_pasto).toBeNull();
+    expect(await run("risparmi_ottenuti")).toMatchObject({ totale_annuo: 0, azioni: [] });
+  });
+  it("budget e spese_ricorrenti hanno i campi nuovi", async () => {
+    const b = await run("budget");
+    expect(b.spese_programmate).toEqual([]);
+    const r = await run("spese_ricorrenti");
+    for (const x of r.spese as Record<string, unknown>[]) expect(x).toHaveProperty("stato");
+  });
+});

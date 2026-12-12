@@ -55,6 +55,7 @@ export type Forecast = {
   spending: { sofar: number; expected: number };
   invested: number; // messo da parte finora (broker, buoni…): non è una spesa
   saved: number; // entrate previste − uscite previste
+  planned: number; // spese programmate da oggi a fine mese, già dentro le uscite previste
 };
 
 /**
@@ -62,7 +63,7 @@ export type Forecast = {
  * arrivate dopo questo giorno del mese (affitto il 1°, carta il 15… contano al loro posto).
  * Entrate: almeno la media dei mesi interi, così lo stipendio non ancora arrivato conta.
  */
-export function forecastMonth(moves: Movement[], today: string, p: PeriodCfg = CALENDAR): Forecast {
+export function forecastMonth(moves: Movement[], today: string, p: PeriodCfg = CALENDAR, planned: { amount: number }[] = []): Forecast {
   const month = periodOf(today, p);
   const d = periodDay(today, p);
   const full = completeMonths(moves, month, p).slice(-3);
@@ -82,7 +83,9 @@ export function forecastMonth(moves: Movement[], today: string, p: PeriodCfg = C
   const avgIncome = avg((ym) => sums(ym, Infinity).income);
   const restSpending = avg((ym) => sums(ym, Infinity, true).spending - sums(ym, Math.min(d, periodDays(ym, p)), true).spending);
   const income = { sofar: now.income, expected: Math.max(now.income, avgIncome) };
-  const spending = { sofar: now.spending, expected: now.spending + Math.max(0, restSpending) };
+  // Le spese programmate (un regalo, il bollo) si aggiungono: nei mesi passati di solito non c'erano
+  const plannedSum = planned.reduce((t, x) => t + x.amount, 0);
+  const spending = { sofar: now.spending, expected: now.spending + Math.max(0, restSpending) + plannedSum };
   return {
     month,
     daysLeft: periodDays(month, p) - d + 1,
@@ -91,6 +94,7 @@ export function forecastMonth(moves: Movement[], today: string, p: PeriodCfg = C
     spending,
     invested: now.invested,
     saved: income.expected - spending.expected,
+    planned: plannedSum,
   };
 }
 
@@ -173,6 +177,7 @@ export type BudgetLine = {
   spent: number; // senza le spese una tantum: è quello che si confronta con il tetto
   oneOff: number; // spese una tantum del mese, mostrate a parte
   usual: number | null; // media dei mesi interi
+  planned: number; // spese programmate da oggi a fine mese in questa categoria
 };
 
 /** Spesa per categoria del mese in corso fino a oggi (con `oneOff` solo le spese una tantum, altrimenti tutte le altre). */
@@ -201,13 +206,20 @@ export function usualByCategory(moves: Movement[], today: string, cat: CatOpts =
 }
 
 /** Categorie con un tetto: speso finora, tetto e spesa abituale. Dalla più vicina al limite. */
-export function budgetLines(moves: Movement[], limits: BudgetSettings["limits"], today: string, cat: CatOpts = {}, p: PeriodCfg = CALENDAR): BudgetLine[] {
+export function budgetLines(
+  moves: Movement[],
+  limits: BudgetSettings["limits"],
+  today: string,
+  cat: CatOpts = {},
+  p: PeriodCfg = CALENDAR,
+  planned: { amount: number; category: CategoryKey }[] = [],
+): BudgetLine[] {
   const spent = spentThisMonth(moves, today, cat, p);
   const once = spentThisMonth(moves, today, cat, p, true);
   const usual = usualByCategory(moves, today, cat, p);
   return (Object.entries(limits) as [CategoryKey, number][])
     .filter(([key, limit]) => limit > 0 && key in CATEGORIES)
-    .map(([key, limit]) => ({ key, ...CATEGORIES[key], limit, spent: spent.get(key) ?? 0, oneOff: once.get(key) ?? 0, usual: usual.has(key) ? usual.get(key)! : null }))
+    .map(([key, limit]) => ({ key, ...CATEGORIES[key], limit, spent: spent.get(key) ?? 0, oneOff: once.get(key) ?? 0, usual: usual.has(key) ? usual.get(key)! : null, planned: planned.filter((x) => x.category === key).reduce((t, x) => t + x.amount, 0) }))
     .sort((a, b) => b.spent / b.limit - a.spent / a.limit);
 }
 

@@ -38,6 +38,11 @@ import { listCredits } from "./credit-store";
 import { creditStatuses, ledgerByPerson } from "./credits";
 import { getWeights, healthHistory, healthInput } from "./health-store";
 import { healthScore } from "./health";
+import { getMealSettings, listMealUses, listSavings, listSubMarks } from "./extras-store";
+import { mealWallet } from "./meal-wallet";
+import { savingsSummary } from "./savings-log";
+import { SUB_STATUS_LABELS, subMarkKey } from "./sub-reminders";
+import { plannedInPeriod } from "./planned";
 
 /**
  * Gli strumenti del connettore di Claude: solo lettura, solo dati già salvati (mai una lettura dalle
@@ -268,13 +273,14 @@ export function buildTools(): Tool[] {
       name: "budget",
       title: "Budget del mese",
       description:
-        "Tetti di spesa per categoria con lo speso del mese e la spesa abituale, l'obiettivo di risparmio, la previsione di fine mese (entrate, uscite, risparmio) e gli addebiti ricorrenti ancora attesi questo mese. `speso` e `netto` sono la quota dell'utente senza le spese una tantum (quelle confrontate con il tetto), `lordo` quanto è uscito dal conto in quella categoria, `una_tantum` le spese una tantum del mese, fuori dal tetto e dalla spesa abituale.",
+        "Tetti di spesa per categoria con lo speso del mese e la spesa abituale, l'obiettivo di risparmio, la previsione di fine mese (entrate, uscite, risparmio) e gli addebiti ricorrenti ancora attesi questo mese. `speso` e `netto` sono la quota dell'utente senza le spese una tantum (quelle confrontate con il tetto), `lordo` quanto è uscito dal conto in quella categoria, `una_tantum` le spese una tantum del mese, fuori dal tetto e dalla spesa abituale. `spese_programmate` sono le scadenze con importo e categoria che cadono da oggi a fine mese: sono già dentro le uscite previste e, per categoria, in `programmate`.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
-        const o = await ctx.overview();
+        const [o, deadlines] = await Promise.all([ctx.overview(), listDeadlines().catch(() => [])]);
         const cat = await ctx.catOpts();
         const p = await ctx.period();
-        const f = forecastMonth(o.moves, ctx.today, p);
+        const planned = plannedInPeriod(deadlines, ctx.today, p);
+        const f = forecastMonth(o.moves, ctx.today, p, planned);
         const due = recurringDue(recurringSpending(o.moves, ctx.today, cat), ctx.today, p);
         const mese = periodOf(ctx.today, p);
         return {
@@ -283,7 +289,7 @@ export function buildTools(): Tool[] {
           al: periodEnd(mese, p),
           tetti: (() => {
             const gross = new Map(spendingByCategory(o.moves, periodStart(mese, p), ctx.today, cat).map((c) => [c.key, c.gross]));
-            return budgetLines(o.moves, o.budget.limits, ctx.today, cat, p).map((l) => ({
+            return budgetLines(o.moves, o.budget.limits, ctx.today, cat, p, planned).map((l) => ({
               categoria: l.label,
               tetto: r2(l.limit),
               speso: r2(l.spent),
@@ -292,6 +298,7 @@ export function buildTools(): Tool[] {
               una_tantum: r2(l.oneOff),
               percentuale: Math.round((l.spent / l.limit) * 100),
               abituale_al_mese: r2n(l.usual),
+              programmate: r2(l.planned),
             }));
           })(),
           obiettivo_risparmio_mensile: r2n(o.budget.goal),
@@ -303,10 +310,12 @@ export function buildTools(): Tool[] {
                   uscite: { finora: r2(f.spending.sofar), previste: r2(f.spending.expected) },
                   messo_da_parte_finora: r2(f.invested),
                   risparmio_previsto: r2(f.saved),
+                  di_cui_spese_programmate: r2(f.planned),
                   mesi_usati_per_la_stima: f.basis,
                 }
               : null,
           ricorrenti_ancora_attesi: due.map((d) => ({ controparte: displayParty(d.party), importo: r2(d.amount), previsto_il: d.next, categoria: catLabel(d.category) })),
+          spese_programmate: planned.map((x) => ({ cosa: x.name, data: x.date, importo: r2(x.amount), categoria: catLabel(x.category) })),
         };
       },
     },
@@ -349,10 +358,10 @@ export function buildTools(): Tool[] {
       name: "spese_ricorrenti",
       title: "Abbonamenti e spese fisse",
       description:
-        "Abbonamenti, bollette e altre spese che tornano ogni mese, riconosciute dai movimenti: importo al mese e all'anno, prossimo addebito, da quando, cambi di prezzo e quelli comparsi da poco. Le rate dei prestiti sono a parte (vedi anche `debiti_e_carte`).",
+        "Abbonamenti, bollette e altre spese che tornano ogni mese, riconosciute dai movimenti: importo al mese e all'anno, prossimo addebito, da quando, cambi di prezzo e quelli comparsi da poco. `stato` è \"da disdire\" o \"da rivedere\" se l'utente l'ha segnato (con promemoria su Telegram `promemoria_giorni_prima` del rinnovo), altrimenti null. Le rate dei prestiti sono a parte (vedi anche `debiti_e_carte`).",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
-        const o = await ctx.overview();
+        const [o, marks] = await Promise.all([ctx.overview(), listSubMarks()]);
         const cat = await ctx.catOpts();
         const s = subscriptions(o.moves, ctx.today, cat);
         const rate = recurringSpending(o.moves, ctx.today, cat).filter((r) => r.category === "rate");
@@ -372,6 +381,8 @@ export function buildTools(): Tool[] {
             prezzo_precedente: r2n(x.previous),
             prezzo_cambiato_il: x.changedAt,
             nuova: x.isNew,
+            stato: marks[subMarkKey(x)] ? SUB_STATUS_LABELS[marks[subMarkKey(x)].status] : null,
+            promemoria_giorni_prima: marks[subMarkKey(x)]?.remindDays ?? null,
           })),
           aumenti_ultimi_90_giorni: s.raised.map((x) => ({ controparte: displayParty(x.party), prima: r2(x.previous ?? 0), adesso: r2(x.amount), dal: x.changedAt })),
           rate_mensili: rate.map((x) => ({ controparte: displayParty(x.party), importo: r2(x.amount), prossima_prevista: x.next })),
@@ -382,7 +393,7 @@ export function buildTools(): Tool[] {
       name: "scadenze",
       title: "Scadenze",
       description:
-        "Calendario dei prossimi giorni: scadenze inserite dall'utente (bollo, assicurazione, revisione, tasse; con ripetizione e promemoria su Telegram) e quelle che Saldi conosce già (addebiti delle carte, debiti in scadenza, spese ricorrenti, buoni postali che scadono).",
+        "Calendario dei prossimi giorni: scadenze inserite dall'utente (bollo, assicurazione, revisione, tasse; con ripetizione e promemoria su Telegram; con importo e categoria sono spese programmate, che entrano nella previsione di fine mese e nel budget) e quelle che Saldi conosce già (addebiti delle carte, debiti in scadenza, spese ricorrenti, buoni postali che scadono).",
       inputSchema: {
         type: "object",
         properties: { giorni: { type: "integer", description: "Quanti giorni avanti (default 90)", minimum: 1, maximum: 365 } },
@@ -406,7 +417,7 @@ export function buildTools(): Tool[] {
             origine: i.source,
             si_ripete: repeatLabel(i.repeat, i.years),
           })),
-          inserite_dall_utente: manual.map((d) => ({ cosa: d.name, data: d.date, importo: r2n(d.amount), si_ripete: repeatLabel(d.repeat, d.years), promemoria_giorni_prima: d.remindDays, nota: d.note })),
+          inserite_dall_utente: manual.map((d) => ({ cosa: d.name, data: d.date, importo: r2n(d.amount), si_ripete: repeatLabel(d.repeat, d.years), promemoria_giorni_prima: d.remindDays, nota: d.note, spesa_programmata: !!(d.category && d.amount), categoria: d.category ? catLabel(d.category) : null })),
           nota: "Le scadenze singole già passate restano finché l'utente non le segna come fatte (tra_giorni negativo).",
         };
       },
@@ -702,6 +713,49 @@ export function buildTools(): Tool[] {
           cosa_ti_porta_al_prossimo_punto: h.next.map((n) => ({ componente: n.key, azione: n.text })),
           andamento: history.slice(-12).map((m) => ({ mese: m.month, voto: m.score })),
           pesi: weights,
+        };
+      },
+    },
+    {
+      name: "buoni_pasto",
+      title: "Buoni pasto",
+      description:
+        "Il conto dei buoni pasto, tenuto a mano: quanti ne ha l'utente adesso e quanto valgono, quanti ne arrivano al mese e quando, quanti ne ha usati dall'ultimo accredito e in media al mese, per quanti mesi bastano e gli ultimi usati. Non entrano in liquidità e patrimonio. null se il conto non è stato aperto (quelli arrivati dai cedolini sono in `stipendio`).",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      run: async () => {
+        const [s, uses] = await Promise.all([getMealSettings(), listMealUses()]);
+        if (!s) return { buoni_pasto: null, nota: "Conto dei buoni pasto non ancora aperto (pagina Buoni pasto)." };
+        const w = mealWallet(s, uses, ctx.today);
+        return {
+          ne_hai: w.count,
+          valore: r2(w.amount),
+          valore_unitario: r2(s.value),
+          al_mese: s.perMonth,
+          arrivano_il_giorno: s.day,
+          prossimo_accredito: w.nextCredit,
+          usati_dall_ultimo_accredito: w.usedThisMonth,
+          usati_in_media_al_mese: w.avgUse,
+          bastano_mesi: w.monthsLeft,
+          saldo_scritto_il: s.since,
+          mesi: w.months.map((m) => ({ mese: m.month, arrivati: m.credited, usati: m.used })),
+          ultimi_usati: uses.slice(0, 10).map((u) => ({ data: u.date, quanti: u.count, nota: u.note })),
+        };
+      },
+    },
+    {
+      name: "risparmi_ottenuti",
+      title: "Registro dei risparmi ottenuti",
+      description:
+        "Le azioni fatte dall'utente per spendere meno (es. \"Netflix Premium → Standard\", da dicembre 2026, 84 € l'anno): per ognuna il risparmio all'anno e al mese e quanto ha già fatto risparmiare; in totale il risparmio annuo di tutte le azioni, quello già ottenuto e quello dell'anno in corso.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      run: async () => {
+        const s = savingsSummary(await listSavings(), ctx.today);
+        return {
+          totale_annuo: s.yearly,
+          totale_mensile: s.monthly,
+          gia_risparmiato: s.realized,
+          risparmiato_quest_anno: s.thisYear,
+          azioni: s.items.map((a) => ({ azione: a.action, dal: a.date, all_anno: a.yearly, al_mese: a.monthly, gia_risparmiato: a.realized, nota: a.note })),
         };
       },
     },

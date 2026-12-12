@@ -1,4 +1,5 @@
 /** Scadenze: quelle inserite a mano (bollo, assicurazione…) e quelle che Saldi conosce già. Logica pura. */
+import type { CategoryKey } from "./categories";
 
 export type Repeat = "none" | "monthly" | "yearly";
 
@@ -13,6 +14,8 @@ export type Deadline = {
   note: string | null;
   updatedAt: string;
   years?: number; // con repeat "yearly": ogni quanti anni (documenti, revisione); assente = 1
+  /** Con importo e categoria è una spesa programmata: entra nella previsione di fine mese e nel budget. */
+  category?: CategoryKey | null;
 };
 
 /** Documenti con la loro durata tipica: il modulo "Documento" li propone già compilati, si possono cambiare. */

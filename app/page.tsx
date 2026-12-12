@@ -8,6 +8,8 @@ import { loadIntraday, recordSnapshot, todayRome } from "@/lib/history";
 import { changeSince, loadOverview, type Overview } from "@/lib/overview";
 import { computeAlerts } from "@/lib/alerts";
 import { addMonths, forecastMonth } from "@/lib/budget";
+import { listDeadlines } from "@/lib/deadline-store";
+import { plannedInPeriod } from "@/lib/planned";
 import { overviewRunway } from "@/lib/runway-funds";
 import { reportMonths } from "@/lib/report";
 import { periodCfg, periodDay, periodOf } from "@/lib/period";
@@ -101,6 +103,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const inflationP = loadInflation();
   // I punti della giornata (uno ogni 5 minuti mentre l'app è aperta): la scheda "Oggi" del grafico
   const intradayP = loadIntraday(24).catch(() => []);
+  const deadlinesP = listDeadlines().catch(() => []);
   let o: Overview;
   try {
     o = await loadOverview(psuHeadersFrom(await headers()));
@@ -117,7 +120,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     );
   }
 
-  const [inflation, intraday] = await Promise.all([inflationP, intradayP]);
+  const [inflation, intraday, deadlines] = await Promise.all([inflationP, intradayP, deadlinesP]);
   const { banks, manual: manualAccounts, holdings, portfolioError, bonds, cards, debts, pensionFunds, publicPension: pub, totals: t } = o;
   const classes = byAssetClass(holdings);
   const withCost = holdings.filter((h) => h.gain !== null);
@@ -127,7 +130,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const per = periodCfg(o.budget);
   const autonomy = overviewRunway(o, today, per);
   // Come finisce il mese dei conti, se ci sono abbastanza mesi interi di movimenti
-  const forecast = o.moves.length ? forecastMonth(o.moves, today, per) : null;
+  const forecast = o.moves.length ? forecastMonth(o.moves, today, per, plannedInPeriod(deadlines, today, per)) : null;
   const lastMoves = (o.rawMoves ?? o.moves).slice(0, LAST_MOVES);
   const todayPoints = intraday.map((p) => ({ date: p.at, value: p.total }));
   // Ultimo mese di ogni conto dalle fotografie giornaliere, per la linea accanto al saldo

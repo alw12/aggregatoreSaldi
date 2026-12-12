@@ -88,6 +88,14 @@ export const HUBS: NavItem[][] = [
     { href: "/scadenze", label: "Prossime" },
     { href: "/abbonamenti", label: "Abbonamenti" },
   ],
+  [
+    { href: "/stipendio", label: "Stipendio" },
+    { href: "/buoni-pasto", label: "Buoni pasto" },
+  ],
+  [
+    { href: "/obiettivi", label: "Obiettivi" },
+    { href: "/risparmi", label: "Risparmi ottenuti" },
+  ],
 ];
 
 const top = (path: string) => `/${path.split("/")[1] ?? ""}`;

@@ -21,6 +21,7 @@ import { sendNoSpendEvening } from "@/lib/no-spend-send";
 import { backupToGitHub } from "@/lib/backup";
 import { redis } from "@/lib/store";
 import { computeAndStoreHealth } from "@/lib/health-store";
+import { sendSubReminders } from "@/lib/extras-store";
 
 export const maxDuration = 60;
 
@@ -54,6 +55,8 @@ export async function GET(request: NextRequest) {
     if (await sendWeeklyCoach(async () => o).catch(() => false)) run.coach = true;
     // Promemoria delle scadenze (bollo, assicurazione…) su Telegram, una volta ciascuno
     run.reminders = await sendDeadlineReminders(calendarFor(o, await listDeadlines(), today), today).catch(() => 0);
+    // Abbonamenti segnati "da disdire" o "da rivedere": promemoria N giorni prima del rinnovo
+    run.subs = await sendSubReminders(o, today).catch(() => 0);
     // Giorni senza spese: la serie, se oggi non hai speso
     if (await sendNoSpendEvening(o).catch(() => false)) run.noSpend = true;
     // In viaggio: il conto della giornata

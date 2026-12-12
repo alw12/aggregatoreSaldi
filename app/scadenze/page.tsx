@@ -9,6 +9,8 @@ import { todayRome } from "@/lib/history";
 import { calendarFor, listDeadlines, type Deadline } from "@/lib/deadline-store";
 import { daysUntil, DOCUMENT_REMIND_DAYS, DOCUMENTS, MAX_REMIND_DAYS, repeatLabel, type DueItem } from "@/lib/deadlines";
 import { telegramChat, telegramConfigured } from "@/lib/telegram";
+import { CATEGORIES, categoryKeys } from "@/lib/categories";
+import { listCustomCategories } from "@/lib/cat-store";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +38,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
   let loadError: string | null = null;
   if (hasStore()) {
     try {
-      const [o, list] = await Promise.all([loadOverview(psuHeadersFrom(await headers())), listDeadlines()]);
+      const [o, list] = await Promise.all([loadOverview(psuHeadersFrom(await headers())), listDeadlines(), listCustomCategories().catch(() => null)]);
       manual = list;
       items = calendarFor(o, manual, today);
       tg = telegramConfigured() && !!(await telegramChat());
@@ -122,7 +124,10 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
             {manual.map((d) => (
               <div key={d.id} className="account">
                 <div>
-                  <div className="account-label">{d.name}</div>
+                  <div className="account-label">
+                    {d.name}
+                    {d.category && d.amount ? <span className="badge">spesa programmata · {CATEGORIES[d.category]?.label ?? d.category}</span> : null}
+                  </div>
                   <div className="account-iban">
                     {new Date(`${d.date}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })} · {repeatLabel(d.repeat, d.years)} · promemoria{" "}
                     {d.remindDays === 0 ? "il giorno stesso" : `${d.remindDays} giorni prima`}
@@ -161,6 +166,16 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
             Importo in € (facoltativo)
             <input name="amount" inputMode="decimal" placeholder="es. 210" defaultValue={it(editing?.amount ?? null)} />
           </label>
+          <label>
+            Spesa programmata: categoria (facoltativo)
+            <select name="category" defaultValue={editing?.category ?? ""}>
+              <option value="">— solo promemoria —</option>
+              {categoryKeys().map((k) => (
+                <option key={k} value={k}>{CATEGORIES[k].label}</option>
+              ))}
+            </select>
+          </label>
+          <p className="form-hint">Con importo e categoria entra nella previsione di fine mese e nel budget di quella categoria, nel mese in cui cade.</p>
           <label>
             Si ripete
             <select name="repeat" defaultValue={editing?.repeat ?? "yearly"}>
