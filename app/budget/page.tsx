@@ -10,6 +10,7 @@ import { loadDashboard } from "@/lib/data";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
+import { analysisMoves } from "@/lib/analysis-store";
 import { listDebts, type Debt } from "@/lib/debts";
 import { getBudget } from "@/lib/budget-store";
 import { listCatRules, loadCatOpts } from "@/lib/cat-store";
@@ -64,7 +65,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
     try {
       const psu = psuHeadersFrom(await headers());
       // Prima i movimenti: scalano le rate passate, poi i debiti sono aggiornati
-      const movesP = listSessions().then((s) => (s.length ? loadMovements(psu).then((r) => r.moves) : []));
+      const movesP = listSessions().then((s) => (s.length ? loadMovements(psu).then((r) => analysisMoves(r.moves)) : []));
       // Liquidità come in Panoramica (conti in EUR letti + conti manuali) e quanto addebiteranno le carte
       let banks, manual, cards;
       [hasBanks, moves, debts, budget, banks, manual, cards] = await Promise.all([

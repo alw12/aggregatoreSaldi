@@ -32,8 +32,10 @@ export type ForecastView = { forecast: BalanceForecast; accountName: string; acc
  * conto deposito toglie soldi da qui) e i soldi messi da parte; per tutta la liquidità i giroconti no.
  */
 function movesFor(o: Overview, accountName: string | null): Movement[] {
-  if (!accountName) return o.moves.filter((m) => m.kind !== "internal").map((m) => (m.kind === "invest" ? { ...m, kind: "out" as const } : m));
-  return o.moves.filter((m) => m.account === accountName).map((m) => (m.kind === "internal" || m.kind === "invest" ? { ...m, kind: m.amount < 0 ? ("out" as const) : ("in" as const) } : m));
+  // Il saldo segue i soldi veri: spese per intero e restituzioni comprese
+  const moves = o.rawMoves ?? o.moves;
+  if (!accountName) return moves.filter((m) => m.kind !== "internal").map((m) => (m.kind === "invest" ? { ...m, kind: "out" as const } : m));
+  return moves.filter((m) => m.account === accountName).map((m) => (m.kind === "internal" || m.kind === "invest" ? { ...m, kind: m.amount < 0 ? ("out" as const) : ("in" as const) } : m));
 }
 
 /** La previsione con le impostazioni salvate (o `override`). Se il conto scelto non c'è più si segue tutta la liquidità. */

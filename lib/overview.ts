@@ -11,6 +11,7 @@ import { getPublicPension, listPensionFunds, type PensionFund, type PublicPensio
 import { fundView, summarizeFunds, type PensionFundView } from "./pension-calc";
 import { loadHistory, todayRome, type Snapshot } from "./history";
 import { loadMovements } from "./transactions";
+import { analysisMoves } from "./analysis-store";
 import type { Movement } from "./flows";
 import { getBudget } from "./budget-store";
 import { listCatRules } from "./cat-store";
@@ -31,8 +32,12 @@ export type Overview = {
   /** Con i versamenti mensili arrivati dopo l'ultimo aggiornamento già sommati. */
   pensionFunds: PensionFundView[];
   publicPension: PublicPension | null;
-  /** Movimenti dalla cache (vuoto se scaduta) e impostazioni del budget, per gli avvisi sul budget. */
+  /**
+   * Movimenti dalla cache (vuoto se scaduta) per budget, medie e avvisi: spese divise alla tua quota netta,
+   * senza le restituzioni, con le spese una tantum segnate (analysis.ts). Quelli della banca in `rawMoves`.
+   */
   moves: Movement[];
+  rawMoves: Movement[];
   budget: BudgetSettings;
   catRules: CatRules;
   history: Snapshot[];
@@ -86,6 +91,7 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
     getPublicPension().catch(() => null),
   ]);
 
+  const adjusted = await analysisMoves(moves).catch(() => moves);
   const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
   const eurAccounts = banks.flatMap((b) => b.accounts).filter((a) => a.currency === "EUR" && a.amount !== null);
   const cash = sum(eurAccounts, (a) => a.amount ?? 0) + sum(manual.filter((a) => a.currency === "EUR"), (a) => a.amount);
@@ -131,7 +137,8 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
     beni,
     pensionFunds: funds,
     publicPension,
-    moves,
+    moves: adjusted,
+    rawMoves: moves,
     budget,
     catRules,
     history,

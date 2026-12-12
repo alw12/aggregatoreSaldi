@@ -41,7 +41,7 @@ async function setTarget(t: Target): Promise<void> {
 }
 async function getTarget(kind: Target["kind"], o: Overview): Promise<Movement | null> {
   const t = await redis()?.get<Target>(TARGET).catch(() => null);
-  return t && t.kind === kind ? (o.moves.find((m) => m.id === t.moveId) ?? null) : null;
+  return t && t.kind === kind ? ((o.rawMoves ?? o.moves).find((m) => m.id === t.moveId) ?? null) : null;
 }
 
 /** Le etichette da proporre: quella del viaggio in corso, poi le più recenti. */
@@ -122,11 +122,11 @@ async function tripReply(arg: string, o: Overview, today: string): Promise<Reply
   if (/^(fine|stop|basta|chiudi|termina)$/i.test(a)) {
     const t = await endTrip(today);
     if (!t) return { text: tripStatusMessage(null, null), buttons: [BACK] };
-    return { text: tripStatusMessage(t, tripSummary(o.moves, t, today)) + "\n\nViaggio chiuso. Le spese con la carta che arrivano nei prossimi giorni prendono ancora l’etichetta.", buttons: [BACK] };
+    return { text: tripStatusMessage(t, tripSummary((o.rawMoves ?? o.moves), t, today)) + "\n\nViaggio chiuso. Le spese con la carta che arrivano nei prossimi giorni prendono ancora l’etichetta.", buttons: [BACK] };
   }
   if (a) {
     const t = await startTrip(a, today);
-    const n = await tagTripSpends(o.moves, today).catch(() => 0);
+    const n = await tagTripSpends((o.rawMoves ?? o.moves), today).catch(() => 0);
     return {
       text: `🧳 <b>Buon viaggio!</b>\nDa oggi ogni spesa prende l’etichetta <b>${h(t.name)}</b>${n ? ` (già ${n} di oggi)` : ""} e la sera ti mando il conto.\nPer chiudere: <code>/viaggio fine</code>.`,
       buttons: [[{ text: "🏁 Fine viaggio", data: "c:viaggiofine" }, ...BACK]],
@@ -134,7 +134,7 @@ async function tripReply(arg: string, o: Overview, today: string): Promise<Reply
   }
   const t = await getTrip();
   const active = !!t && !t.until;
-  return { text: tripStatusMessage(t, t ? tripSummary(o.moves, t, today) : null), buttons: active ? [[{ text: "🏁 Fine viaggio", data: "c:viaggiofine" }, ...BACK]] : [BACK] };
+  return { text: tripStatusMessage(t, t ? tripSummary((o.rawMoves ?? o.moves), t, today) : null), buttons: active ? [[{ text: "🏁 Fine viaggio", data: "c:viaggiofine" }, ...BACK]] : [BACK] };
 }
 
 /** "Marco Bianchi 20" → persona e importo (facoltativo, alla fine). */
@@ -145,7 +145,7 @@ function parseCredit(arg: string): { person: string; amount: number | null } {
 
 export async function botAction(input: string, o: Overview, today: string): Promise<Reply | null> {
   const raw = input.trim();
-  const byKey = (k: string) => o.moves.find((x) => moveKey(x.id) === k) ?? null;
+  const byKey = (k: string) => (o.rawMoves ?? o.moves).find((x) => moveKey(x.id) === k) ?? null;
   const [prefix, k, extra] = raw.split(":");
   switch (prefix) {
     case "tm": {
@@ -211,7 +211,7 @@ export async function botAction(input: string, o: Overview, today: string): Prom
     }
     case "daricevere":
     case "crediti": {
-      const text = owedMessage(await loadCreditStatuses(o.moves, today));
+      const text = owedMessage(await loadCreditStatuses((o.rawMoves ?? o.moves), today));
       return { text: text ?? "💸 Nessuno ti deve soldi. Per segnarne una tocca 💸 Anticipata sotto la spesa.", buttons: [BACK] };
     }
   }

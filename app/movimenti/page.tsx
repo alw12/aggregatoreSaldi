@@ -77,8 +77,13 @@ function MoveInfoList({ m, tags, back, credits }: { m: Movement; tags: string[];
     <dl className="tx-details">
       {m.kind === "out" && m.currency === "EUR" && (
         <>
-          <dt>Da ricevere</dt>
+          <dt>Divisa / da ricevere</dt>
           <dd className="tag-edit">
+            {credits.length > 0 && (
+              <span className="tx-dim">
+                Tua quota {eur(Math.max(0, -m.amount - credits.reduce((s, c) => s + c.amount, 0)))} su {eur(-m.amount)}
+              </span>
+            )}
             {credits.map((c) => (
               <Link key={c.id} className="tag-chip credit-chip" href="/crediti">
                 💸 {c.person}, {eur(c.amount)}
@@ -96,6 +101,23 @@ function MoveInfoList({ m, tags, back, credits }: { m: Movement; tags: string[];
                 <button className="btn btn-ghost" type="submit">Segna</button>
               </form>
             </details>
+            {credits.length === 0 && (
+              <details className="credit-fold">
+                <summary>Divisa con altri?</summary>
+                <form className="tag-add credit-add" method="post" action="/api/credits">
+                  <input type="hidden" name="action" value="split" />
+                  <input type="hidden" name="moveId" value={m.id} />
+                  <input type="hidden" name="back" value={back} />
+                  <input name="people" placeholder="es. Domenico, Antonio (o Domenico 30, Antonio 30)" aria-label="Con chi" maxLength={200} required />
+                  <select name="mode" defaultValue="uguale" aria-label="Come">
+                    <option value="uguale">in parti uguali</option>
+                    <option value="percentuale">in percentuale</option>
+                    <option value="importo">a importi fissi</option>
+                  </select>
+                  <button className="btn btn-ghost" type="submit">Dividi</button>
+                </form>
+              </details>
+            )}
           </dd>
         </>
       )}

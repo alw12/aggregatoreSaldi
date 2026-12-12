@@ -62,7 +62,7 @@ export function findOddities(moves: Movement[], today: string, cat: CatOpts = {}
         out.push({ key: `odd:doppio:${m.id}`, kind: "doppio", party: m.party, date: m.date, text: `${name}: due addebiti uguali da ${eur(amount)} (${twin.date === m.date ? "lo stesso giorno" : "a pochi giorni"}). Controlla che non sia un doppione.` });
         continue;
       }
-      if (isRate(m)) continue;
+      if (isRate(m) || m.oneOff) continue;
       const before = list.slice(0, i).map((p) => -p.amount);
       // Spesa insolita: molto più del solito con la stessa controparte
       if (before.length >= 3) {

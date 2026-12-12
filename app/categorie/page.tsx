@@ -4,6 +4,7 @@ import { Nav } from "@/app/nav";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
+import { analysisMoves } from "@/lib/analysis-store";
 import { listDebts } from "@/lib/debts";
 import { loadCatOpts } from "@/lib/cat-store";
 import { CATEGORIES, autoCategory, categorize, type CatOpts, type CategoryKey } from "@/lib/categories";
@@ -30,7 +31,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/categ
     try {
       const psu = psuHeadersFrom(await headers());
       [moves, cat] = await Promise.all([
-        listSessions().then((s) => (s.length ? loadMovements(psu).then((r) => r.moves) : [])),
+        listSessions().then((s) => (s.length ? loadMovements(psu).then((r) => analysisMoves(r.moves)) : [])),
         listDebts().then(loadCatOpts),
       ]);
     } catch (e) {

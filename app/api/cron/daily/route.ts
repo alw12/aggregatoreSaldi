@@ -55,9 +55,9 @@ export async function GET(request: NextRequest) {
     // Giorni senza spese: la serie, se oggi non hai speso
     if (await sendNoSpendEvening(o).catch(() => false)) run.noSpend = true;
     // In viaggio: il conto della giornata
-    if (await sendTripEvening(o.moves).catch(() => false)) run.trip = true;
+    if (await sendTripEvening(o.rawMoves ?? o.moves).catch(() => false)) run.trip = true;
     // Il lunedì, se il controllo orario non l'ha già fatto: chi ti deve ancora dei soldi
-    await sendCreditReminder(o.moves).catch(() => false);
+    await sendCreditReminder(o.rawMoves ?? o.moves).catch(() => false);
     // Saldo previsto sotto la soglia nei prossimi giorni
     if (await sendLowBalanceAlert(o).catch(() => false)) run.lowBalance = true;
     // Il 31 dicembre: il riepilogo dell'anno

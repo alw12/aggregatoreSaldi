@@ -31,6 +31,9 @@ import { fundPayoutTax } from "./pension-tax";
 import { getPensionSettings } from "./pension";
 import { compareAlternatives, compareSentence, debtFigures, loanCosts, loanStatus, simulatePrepayment, type Simulation } from "./loan";
 import { getAlternatives } from "./debts";
+import { loadTags } from "./tag-store";
+import { listCredits } from "./credit-store";
+import { creditStatuses, ledgerByPerson } from "./credits";
 
 /**
  * Gli strumenti del connettore di Claude: solo lettura, solo dati già salvati (mai una lettura dalle
@@ -147,7 +150,7 @@ export function buildTools(): Tool[] {
       name: "movimenti",
       title: "Movimenti",
       description:
-        "Elenco dei movimenti dei conti con filtri: periodo, categoria di spesa, tipo, testo nella controparte, conto. Importi con segno (− uscita, + entrata). Tipi: in = entrata, out = spesa, invest = soldi messi da parte (broker, buoni, salvadanai), internal = giroconti tra conti propri. Restituisce anche i totali del filtro.",
+        "Elenco dei movimenti dei conti con filtri: periodo, categoria di spesa, tipo, testo nella controparte, conto. Importi con segno (− uscita, + entrata), come sul conto; `quota_mia` è la parte dell'utente se la spesa è divisa con altri (null se non è divisa, 0 se l'entrata è solo una restituzione), `etichette` le etichette date al movimento e `una_tantum` se è una spesa una tantum (fuori da medie e avvisi del budget). Tipi: in = entrata, out = spesa, invest = soldi messi da parte (broker, buoni, salvadanai), internal = giroconti tra conti propri. Restituisce anche i totali del filtro.",
       inputSchema: {
         type: "object",
         properties: {
@@ -170,7 +173,11 @@ export function buildTools(): Tool[] {
         const acc = typeof args.conto === "string" ? args.conto.toLowerCase() : null;
         const kind = args.tipo as Kind | undefined;
         const category = args.categoria as CategoryKey | undefined;
-        const found = o.moves.filter((m) => {
+        // Importi veri della banca; accanto la quota dell'utente se la spesa è divisa
+        const raw = o.rawMoves ?? o.moves;
+        const adjusted = new Map(o.moves.map((m) => [m.id, m]));
+        const tagged = await loadTags(raw).catch(() => new Map<string, string[]>());
+        const found = raw.filter((m) => {
           if (m.date < dal || m.date > al) return false;
           if (kind && m.kind !== kind) return false;
           if (q && !m.party.toLowerCase().includes(q) && !displayParty(m.party).toLowerCase().includes(q)) return false;
@@ -195,6 +202,9 @@ export function buildTools(): Tool[] {
             conto: m.account,
             tipo: m.kind,
             categoria: m.kind === "out" ? catLabel(categorize(m, cat)) : null,
+            etichette: tagged.get(m.id) ?? [],
+            una_tantum: !!adjusted.get(m.id)?.oneOff,
+            quota_mia: adjusted.get(m.id)?.gross !== undefined ? r2(adjusted.get(m.id)!.amount) : adjusted.has(m.id) ? null : 0,
           })),
         };
       },
@@ -203,7 +213,7 @@ export function buildTools(): Tool[] {
       name: "spese_per_categoria",
       title: "Spese per categoria",
       description:
-        "Spese di un periodo divise per categoria (casa e bollette, spesa, ristoranti, trasporti, abbonamenti, salute, shopping, rate, altro), con le controparti principali e il confronto con il periodo precedente della stessa durata. Default: mese in corso fino a oggi (il mese dei conti: dal 1° o dal giorno scelto in Budget, es. dal 27).",
+        "Spese di un periodo divise per categoria (casa e bollette, spesa, ristoranti, trasporti, abbonamenti, salute, shopping, rate, altro), con le controparti principali e il confronto con il periodo precedente della stessa durata. `totale` e `netto` sono la quota dell'utente (le spese divise con altri contano solo per la sua parte), `lordo` quanto è uscito dal conto, `una_tantum` la parte di spese una tantum (regali, viaggi…), che conta nei totali ma non nelle medie. Default: mese in corso fino a oggi (il mese dei conti: dal 1° o dal giorno scelto in Budget, es. dal 27).",
       inputSchema: {
         type: "object",
         properties: {
@@ -226,6 +236,9 @@ export function buildTools(): Tool[] {
           periodo: { dal, al, giorni: len },
           periodo_precedente: covered ? { dal: prevDal, al: prevAl } : null,
           totale: r2(now.reduce((s, c) => s + c.total, 0)),
+          lordo: r2(now.reduce((s, c) => s + c.gross, 0)),
+          netto: r2(now.reduce((s, c) => s + c.total, 0)),
+          una_tantum: r2(now.reduce((s, c) => s + c.oneOff, 0)),
           totale_precedente: before ? r2([...before.values()].reduce((s, v) => s + v, 0)) : null,
           categorie: now.map((c) => {
             const parties = new Map<string, number>();
@@ -234,6 +247,9 @@ export function buildTools(): Tool[] {
               categoria: c.label,
               chiave: c.key,
               totale: r2(c.total),
+              lordo: r2(c.gross),
+              netto: r2(c.total),
+              una_tantum: r2(c.oneOff),
               movimenti: c.moves.length,
               periodo_precedente: before ? r2(before.get(c.key) ?? 0) : null,
               principali: [...parties.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p, v]) => ({ controparte: p, totale: r2(v) })),
@@ -247,7 +263,7 @@ export function buildTools(): Tool[] {
       name: "budget",
       title: "Budget del mese",
       description:
-        "Tetti di spesa per categoria con lo speso del mese e la spesa abituale, l'obiettivo di risparmio, la previsione di fine mese (entrate, uscite, risparmio) e gli addebiti ricorrenti ancora attesi questo mese.",
+        "Tetti di spesa per categoria con lo speso del mese e la spesa abituale, l'obiettivo di risparmio, la previsione di fine mese (entrate, uscite, risparmio) e gli addebiti ricorrenti ancora attesi questo mese. `speso` e `netto` sono la quota dell'utente senza le spese una tantum (quelle confrontate con il tetto), `lordo` quanto è uscito dal conto in quella categoria, `una_tantum` le spese una tantum del mese, fuori dal tetto e dalla spesa abituale.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();
@@ -260,13 +276,19 @@ export function buildTools(): Tool[] {
           mese,
           dal: periodStart(mese, p),
           al: periodEnd(mese, p),
-          tetti: budgetLines(o.moves, o.budget.limits, ctx.today, cat, p).map((l) => ({
-            categoria: l.label,
-            tetto: r2(l.limit),
-            speso: r2(l.spent),
-            percentuale: Math.round((l.spent / l.limit) * 100),
-            abituale_al_mese: r2n(l.usual),
-          })),
+          tetti: (() => {
+            const gross = new Map(spendingByCategory(o.moves, periodStart(mese, p), ctx.today, cat).map((c) => [c.key, c.gross]));
+            return budgetLines(o.moves, o.budget.limits, ctx.today, cat, p).map((l) => ({
+              categoria: l.label,
+              tetto: r2(l.limit),
+              speso: r2(l.spent),
+              lordo: r2(gross.get(l.key) ?? 0),
+              netto: r2(l.spent),
+              una_tantum: r2(l.oneOff),
+              percentuale: Math.round((l.spent / l.limit) * 100),
+              abituale_al_mese: r2n(l.usual),
+            }));
+          })(),
           obiettivo_risparmio_mensile: r2n(o.budget.goal),
           previsione_fine_mese:
             f.basis > 0
@@ -280,6 +302,41 @@ export function buildTools(): Tool[] {
                 }
               : null,
           ricorrenti_ancora_attesi: due.map((d) => ({ controparte: displayParty(d.party), importo: r2(d.amount), previsto_il: d.next, categoria: catLabel(d.category) })),
+        };
+      },
+    },
+    {
+      name: "crediti_persone",
+      title: "Soldi da ricevere, per persona",
+      description:
+        "Registro dei crediti verso altre persone (spese anticipate o divise, per esempio con i coinquilini): per ognuno quanto ha avuto in tutto, quanto ha già restituito (bonifici riconosciuti dal nome e rimborsi registrati a mano, anche in contanti) e quanto manca, con l'elenco dei crediti aperti e la spesa da cui nascono.",
+      inputSchema: {
+        type: "object",
+        properties: { persona: { type: "string", description: "Solo questa persona (parte del nome)" } },
+        additionalProperties: false,
+      },
+      run: async (args) => {
+        const o = await ctx.overview();
+        const statuses = creditStatuses(await listCredits().catch(() => []), o.rawMoves ?? o.moves, ctx.today);
+        const q = typeof args.persona === "string" ? args.persona.toLowerCase() : null;
+        const keep = statuses.filter((s) => !q || s.credit.person.toLowerCase().includes(q));
+        const ledger = ledgerByPerson(keep);
+        return {
+          totale_da_ricevere: r2(ledger.reduce((s, p) => s + p.remaining, 0)),
+          persone: ledger.map((p) => ({ persona: p.person, anticipato: r2(p.lent), restituito: r2(p.returned), di_cui_a_mano: r2(p.cash), manca: r2(p.remaining), crediti_aperti: p.open, giorni_del_piu_vecchio: p.oldest, ultimo_anticipo: p.last })),
+          crediti: keep.slice(0, 100).map((s) => ({
+            persona: s.credit.person,
+            data: s.credit.date,
+            importo: r2(s.credit.amount),
+            restituito: r2(s.received),
+            manca: r2(s.remaining),
+            chiuso: s.settled,
+            spesa: s.credit.party ? displayParty(s.credit.party) : null,
+            divisa: s.credit.split ? { modo: s.credit.split.mode, persone: s.credit.split.with } : null,
+            rimborsi_a_mano: (s.credit.payments ?? []).map((p) => ({ data: p.date, importo: r2(p.amount), come: p.how })),
+            bonifici: s.repaid.map((m, i) => ({ data: m.date, importo: r2(s.repaidParts[i] ?? 0) })),
+            nota: s.credit.note,
+          })),
         };
       },
     },

@@ -7,9 +7,10 @@ import { CALENDAR, addMonths, periodName, periodOf, type PeriodCfg } from "./per
 import { previousPeriod } from "./compare";
 import { displayParty } from "./party";
 
-export type MonthTotals = { income: number; spending: number; invested: number; saved: number; rate: number | null };
+export type MonthTotals = { income: number; spending: number; invested: number; saved: number; rate: number | null; oneOff?: number };
 
-export type CategoryRow = { key: CategoryKey; label: string; color: number; total: number; prev: number | null; count: number };
+/** `oneOff`: di cui spese una tantum (regali, viaggi…), mostrate a parte. */
+export type CategoryRow = { key: CategoryKey; label: string; color: number; total: number; prev: number | null; count: number; oneOff?: number };
 
 export type MonthReport = {
   month: string;
@@ -27,24 +28,28 @@ const counts = (m: Movement) => m.currency === "EUR" && m.kind !== "internal";
 
 /** Le somme dei movimenti che `keep` accetta (un mese dei conti, o un tratto di date). */
 function totalsOf(moves: Movement[], keep: (m: Movement) => boolean): MonthTotals {
-  let income = 0, spending = 0, invested = 0;
+  let income = 0, spending = 0, invested = 0, oneOff = 0;
   for (const m of moves) {
     if (!counts(m) || !keep(m)) continue;
     if (m.kind === "in") income += m.amount;
     else if (m.kind === "invest") invested -= m.amount;
-    else spending -= m.amount;
+    else {
+      spending -= m.amount;
+      if (m.oneOff) oneOff -= m.amount;
+    }
   }
   const saved = income - spending;
-  return { income, spending, invested, saved, rate: income > 0 ? saved / income : null };
+  return { income, spending, invested, saved, rate: income > 0 ? saved / income : null, ...(oneOff ? { oneOff } : {}) };
 }
 
 function byCategory(moves: Movement[], keep: (m: Movement) => boolean, cat: CatOpts) {
-  const map = new Map<CategoryKey, { total: number; count: number }>();
+  const map = new Map<CategoryKey, { total: number; count: number; oneOff: number }>();
   for (const m of moves) {
     if (m.kind !== "out" || m.currency !== "EUR" || !keep(m)) continue;
     const k = categorize(m, cat);
-    const cur = map.get(k) ?? { total: 0, count: 0 };
+    const cur = map.get(k) ?? { total: 0, count: 0, oneOff: 0 };
     cur.total -= m.amount;
+    if (m.oneOff) cur.oneOff -= m.amount;
     cur.count++;
     map.set(k, cur);
   }
@@ -80,7 +85,7 @@ export function monthReport(moves: Movement[], month: string, today: string, cat
   const now = byCategory(moves, inMonth, cat);
   const before = prevKeep ? byCategory(moves, prevKeep, cat) : null;
   const categories = [...now.entries()]
-    .map(([key, v]) => ({ key, ...CATEGORIES[key], total: v.total, count: v.count, prev: before ? (before.get(key)?.total ?? 0) : null }))
+    .map(([key, v]) => ({ key, ...CATEGORIES[key], total: v.total, count: v.count, prev: before ? (before.get(key)?.total ?? 0) : null, ...(v.oneOff ? { oneOff: v.oneOff } : {}) }))
     .sort((a, b) => (a.key === "altro" ? 1 : b.key === "altro" ? -1 : b.total - a.total));
   const biggest = moves
     .filter((m) => m.kind === "out" && m.currency === "EUR" && inMonth(m))

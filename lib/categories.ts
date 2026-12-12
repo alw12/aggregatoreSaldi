@@ -50,7 +50,8 @@ export function categorize(m: Pick<Movement, "party" | "amount" | "currency">, o
 /** Categoria che darebbero le sole regole automatiche, per mostrare cosa cambia una correzione. */
 export const autoCategory = (m: Pick<Movement, "party" | "amount" | "currency">, opts: CatOpts = {}) => categorize(m, { ...opts, rules: undefined });
 
-export type CategoryTotal = { key: CategoryKey; label: string; color: number; total: number; moves: Movement[] };
+/** `total` è quello che hai speso tu (quota netta), `gross` quanto è uscito dal conto, `oneOff` la parte una tantum. */
+export type CategoryTotal = { key: CategoryKey; label: string; color: number; total: number; gross: number; oneOff: number; moves: Movement[] };
 
 /** Uscite (solo EUR, senza giroconti né soldi messi da parte) per categoria tra `since` e `until` inclusi, dalla più grande. */
 export function spendingByCategory(moves: Movement[], since: string, until: string, cat: CatOpts = {}): CategoryTotal[] {
@@ -58,8 +59,10 @@ export function spendingByCategory(moves: Movement[], since: string, until: stri
   for (const m of moves) {
     if (m.kind !== "out" || m.currency !== "EUR" || m.date < since || m.date > until) continue;
     const key = categorize(m, cat);
-    const cur = map.get(key) ?? { key, ...CATEGORIES[key], total: 0, moves: [] };
+    const cur = map.get(key) ?? { key, ...CATEGORIES[key], total: 0, gross: 0, oneOff: 0, moves: [] };
     cur.total -= m.amount;
+    cur.gross -= m.gross ?? m.amount;
+    if (m.oneOff) cur.oneOff -= m.amount;
     cur.moves.push(m);
     map.set(key, cur);
   }

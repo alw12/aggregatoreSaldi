@@ -208,7 +208,7 @@ export function monthReply(o: Overview, today: string): Reply {
 }
 
 export function movesReply(o: Overview): Reply {
-  const list = o.moves.filter((m) => m.kind !== "internal").slice(0, 12);
+  const list = (o.rawMoves ?? o.moves).filter((m) => m.kind !== "internal").slice(0, 12);
   const lines = ["📋 <b>Ultimi movimenti</b> (tocca per i dettagli)"];
   if (!list.length) lines.push("Nessun movimento salvato.");
   return { text: lines.join("\n") + movesNote(o), buttons: [...list.map(moveButton), BACK] };
@@ -216,7 +216,7 @@ export function movesReply(o: Overview): Reply {
 
 /** Scheda di un movimento: tutto quello che dice la banca. */
 export function moveDetailReply(o: Overview, key: string): Reply {
-  const m = o.moves.find((x) => moveKey(x.id) === key);
+  const m = (o.rawMoves ?? o.moves).find((x) => moveKey(x.id) === key);
   if (!m) return { text: "Movimento non più tra quelli salvati.", buttons: [BACK] };
   const d = moveDetails(m);
   const cat = categorize(m, catOpts(o));
@@ -244,7 +244,7 @@ export function moveDetailReply(o: Overview, key: string): Reply {
 export function searchReply(o: Overview, query: string, today: string): Reply {
   const q = query.trim().toLowerCase();
   if (q.length < 2) return { text: "Scrivi almeno 2 lettere, es. <code>/cerca esselunga</code>.", buttons: [BACK] };
-  const hits = o.moves.filter((m) => m.kind !== "internal" && (m.party.toLowerCase().includes(q) || m.info?.text?.toLowerCase().includes(q)));
+  const hits = (o.rawMoves ?? o.moves).filter((m) => m.kind !== "internal" && (m.party.toLowerCase().includes(q) || m.info?.text?.toLowerCase().includes(q)));
   if (!hits.length) return { text: `Nessun movimento con «${h(query)}».`, buttons: MENU };
   const spent = hits.filter((m) => m.amount < 0).reduce((s, m) => s - m.amount, 0);
   const cur = periodOf(today, per(o));

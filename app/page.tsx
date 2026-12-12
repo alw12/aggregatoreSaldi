@@ -128,7 +128,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const autonomy = overviewRunway(o, today, per);
   // Come finisce il mese dei conti, se ci sono abbastanza mesi interi di movimenti
   const forecast = o.moves.length ? forecastMonth(o.moves, today, per) : null;
-  const lastMoves = o.moves.slice(0, LAST_MOVES);
+  const lastMoves = (o.rawMoves ?? o.moves).slice(0, LAST_MOVES);
   const todayPoints = intraday.map((p) => ({ date: p.at, value: p.total }));
   // Ultimo mese di ogni conto dalle fotografie giornaliere, per la linea accanto al saldo
   const recentDays = o.days.slice(-30);

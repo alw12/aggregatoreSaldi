@@ -3,13 +3,14 @@ import type { Overview } from "@/lib/overview";
 import type { Movement } from "@/lib/flows";
 
 const TODAY = "2026-12-06";
-const state: { overview: Partial<Overview>; deadlines: unknown[]; goals: unknown[]; slips: unknown[] } = { overview: {}, deadlines: [], goals: [], slips: [] };
+const state: { overview: Partial<Overview>; deadlines: unknown[]; goals: unknown[]; slips: unknown[]; credits: unknown[] } = { overview: {}, deadlines: [], goals: [], slips: [], credits: [] };
 
 vi.mock("@/lib/history", async (orig) => ({ ...(await orig<object>()), todayRome: () => TODAY }));
 vi.mock("@/lib/overview", async (orig) => ({ ...(await orig<object>()), loadOverview: async () => state.overview }));
 vi.mock("@/lib/deadline-store", async (orig) => ({ ...(await orig<object>()), listDeadlines: async () => state.deadlines }));
 vi.mock("@/lib/goal-store", async (orig) => ({ ...(await orig<object>()), listGoals: async () => state.goals }));
 vi.mock("@/lib/pension", async (orig) => ({ ...(await orig<object>()), getPensionSettings: async () => ({ birthDate: null, retireAge: 67 }) }));
+vi.mock("@/lib/credit-store", async (orig) => ({ ...(await orig<object>()), listCredits: async () => state.credits }));
 vi.mock("@/lib/payslip-store", async (orig) => ({ ...(await orig<object>()), listPayslips: async () => state.slips }));
 
 const { buildTools, INSTRUCTIONS } = await import("@/lib/mcp-tools");
@@ -141,5 +142,27 @@ describe("debiti con il contratto", () => {
     const solo = await run("simula_estinzione", { debito: "Compass", importo: 2000, modalita: "durata" });
     expect(solo.rata).toBeUndefined();
     await expect(run("simula_estinzione", { debito: "marco", importo: 100 })).rejects.toThrow(/Prestiti con il contratto: Prestito Compass/);
+  });
+});
+
+describe("spese divise nel connettore", () => {
+  const cena: Movement = { id: "cena", date: "2026-12-03", amount: -60, currency: "EUR", party: "Pizzeria Da Gino", account: "Banca, conto", kind: "out" };
+  const back: Movement = { id: "back", date: "2026-12-05", amount: 20, currency: "EUR", party: "BONIFICO DA DOMENICO ROSSI", account: "Banca, conto", kind: "in" };
+  const credit = { id: "c1", person: "Domenico Rossi", amount: 20, date: "2026-12-03", note: null, moveId: "cena", party: "Pizzeria Da Gino", createdAt: "", closed: null, payments: [{ date: "2026-12-04", amount: 5, how: "contanti" }] };
+
+  it("crediti_persone, movimenti con la quota e spese_per_categoria lordo/netto", async () => {
+    state.credits = [credit];
+    const raw = [back, cena];
+    state.overview = { ...state.overview, rawMoves: raw, moves: [{ ...back, amount: 5, gross: 20 }, { ...cena, amount: -40, gross: -60 }], budget: { limits: { ristoranti: 100 }, goal: null } as never };
+    const c = await run("crediti_persone");
+    expect(c.persone).toEqual([expect.objectContaining({ persona: "Domenico Rossi", anticipato: 20, restituito: 20, di_cui_a_mano: 5, manca: 0 })]);
+    const m = await run("movimenti", { dal: "2026-12-01" });
+    const list = m.movimenti as Record<string, unknown>[];
+    expect(list.find((x) => x.controparte === "Pizzeria Da Gino")).toMatchObject({ importo: -60, quota_mia: -40, etichette: [], una_tantum: false });
+    const s = await run("spese_per_categoria", { dal: "2026-12-01", al: "2026-12-06" });
+    expect(s).toMatchObject({ totale: 40, lordo: 60, netto: 40, una_tantum: 0 });
+    const b = await run("budget");
+    expect((b.tetti as Record<string, unknown>[])[0]).toMatchObject({ categoria: "Ristoranti e bar", speso: 40, lordo: 60, netto: 40, una_tantum: 0 });
+    state.credits = [];
   });
 });
