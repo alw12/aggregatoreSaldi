@@ -15,6 +15,7 @@ export const NAV: NavGroup[] = [
       { href: "/", label: "Panoramica" },
       { href: "/andamento", label: "Andamento" },
       { href: "/previsione", label: "Previsione" },
+      { href: "/salute", label: "Salute finanziaria" },
       { href: "/anno", label: "Il tuo anno" },
     ],
   },

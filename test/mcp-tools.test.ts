@@ -184,3 +184,17 @@ describe("costo_conti", () => {
     expect((r.suggerimenti as { voce: string; a: string }[]).find((x) => x.voce === "bonifico")).toMatchObject({ a: "BBVA" });
   });
 });
+
+describe("salute_finanziaria", () => {
+  it("voto da 1 a 10 con le sei componenti e cosa porta al punto dopo", async () => {
+    const r = await run("salute_finanziaria");
+    expect(r.voto).toBeGreaterThanOrEqual(1);
+    expect(r.voto).toBeLessThanOrEqual(10);
+    const comp = r.componenti as { componente: string; voto: number; peso: number; obiettivo: string }[];
+    expect(comp.map((c) => c.componente)).toEqual(["autonomia", "risparmio", "rata", "tasso", "patrimonio", "pensione"]);
+    for (const c of comp) expect(c.voto).toBeGreaterThanOrEqual(0);
+    expect(Array.isArray(r.cosa_ti_porta_al_prossimo_punto)).toBe(true);
+    expect(r.andamento).toEqual([]); // senza storage nessuno storico
+    expect(r.pesi).toMatchObject({ autonomia: 25, pensione: 10 });
+  });
+});

@@ -36,6 +36,8 @@ import { bankCosts } from "./bank-costs";
 import { loadTags } from "./tag-store";
 import { listCredits } from "./credit-store";
 import { creditStatuses, ledgerByPerson } from "./credits";
+import { getWeights, healthHistory, healthInput } from "./health-store";
+import { healthScore } from "./health";
 
 /**
  * Gli strumenti del connettore di Claude: solo lettura, solo dati già salvati (mai una lettura dalle
@@ -672,6 +674,34 @@ export function buildTools(): Tool[] {
             voci: b.lines.map((l) => ({ voce: l.label, chiave: l.item, addebiti: l.count, totale_periodo: r2(l.total), stima_annua: r2(l.yearly), ultimo: l.last })),
           })),
           suggerimenti: c.suggestions.map((x) => ({ da: x.from, a: x.to, voce: x.item, risparmio_annuo: r2(x.yearly), testo: x.text })),
+        };
+      },
+    },
+    {
+      name: "salute_finanziaria",
+      title: "Voto della salute finanziaria",
+      description:
+        "Voto da 1 a 10 della salute finanziaria di oggi, con le sei componenti pesate (mesi di autonomia, tasso di risparmio, rate sul reddito, tasso medio dei debiti, patrimonio netto con e senza beni, fondo pensione): per ognuna voto 0-10, peso, valore misurato e obiettivo. In più l'andamento mese per mese (mese dei conti) e cosa porterebbe il voto al punto successivo. Spese e risparmio sono al netto delle spese divise e senza le spese una tantum.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      run: async () => {
+        const o = await ctx.overview();
+        const [weights, history] = await Promise.all([getWeights(), healthHistory()]);
+        const h = healthScore(healthInput(o, ctx.today), weights);
+        return {
+          voto: h.score,
+          prossimo_punto: h.nextScore,
+          componenti: h.parts.map((p) => ({
+            componente: p.key,
+            nome: p.label,
+            voto: p.score,
+            peso: p.weight,
+            valore: p.value === null ? null : Math.round(p.value * 1000) / 1000,
+            valore_in_parole: p.display,
+            obiettivo: p.target,
+          })),
+          cosa_ti_porta_al_prossimo_punto: h.next.map((n) => ({ componente: n.key, azione: n.text })),
+          andamento: history.slice(-12).map((m) => ({ mese: m.month, voto: m.score })),
+          pesi: weights,
         };
       },
     },

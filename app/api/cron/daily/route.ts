@@ -20,6 +20,7 @@ import { sendTripEvening } from "@/lib/trip-store";
 import { sendNoSpendEvening } from "@/lib/no-spend-send";
 import { backupToGitHub } from "@/lib/backup";
 import { redis } from "@/lib/store";
+import { computeAndStoreHealth } from "@/lib/health-store";
 
 export const maxDuration = 60;
 
@@ -61,6 +62,8 @@ export async function GET(request: NextRequest) {
     await sendCreditReminder(o.rawMoves ?? o.moves).catch(() => false);
     // Saldo previsto sotto la soglia nei prossimi giorni
     if (await sendLowBalanceAlert(o).catch(() => false)) run.lowBalance = true;
+    // Voto della salute finanziaria del mese dei conti, per l'andamento anche senza aprire la pagina
+    run.health = await computeAndStoreHealth(o, today).then((h) => h.health.score).catch(() => null);
     // Il 31 dicembre: il riepilogo dell'anno
     run.year = await sendYearReview(o).catch(() => null);
     // Nei primi 5 giorni del mese dei conti (dal 1° o dal giorno scelto in Budget): report del mese appena finito, una volta sola
