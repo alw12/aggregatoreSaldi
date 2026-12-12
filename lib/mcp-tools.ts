@@ -4,7 +4,7 @@ import type { Tool } from "./mcp";
 import { loadOverview, changeSince, type Overview } from "./overview";
 import { todayRome } from "./history";
 import { computeAlerts } from "./alerts";
-import { findOddities } from "./anomalies";
+import { findOddities, microCfg } from "./anomalies";
 import { CATEGORIES, categorize, isCategory, spendingByCategory, type CategoryKey, type CatOpts } from "./categories";
 import { budgetLines, forecastMonth, recurringDue, recurringSpending, displayParty } from "./budget";
 import { overviewRunway } from "./runway-funds";
@@ -810,13 +810,22 @@ export function buildTools(): Tool[] {
     {
       name: "cose_strane",
       title: "Avvisi e spese strane",
-      description: "Cose da sistemare (consensi in scadenza, budget superati, carte vicine al plafond…) e spese strane degli ultimi giorni: addebiti doppi, importi insoliti, nuove spese ricorrenti, aumenti. Le spese una tantum (etichette segnate come tali: regali, viaggi…) non fanno scattare gli avvisi di budget né quelli di spesa insolita.",
+      description: "Cose da sistemare (consensi in scadenza, budget superati, carte vicine al plafond…) e spese strane degli ultimi giorni: addebiti doppi, importi insoliti, nuove spese ricorrenti, aumenti e micro-spese (tipo `micro`: tanti piccoli acquisti in pochi giorni nella stessa categoria o allo stesso negozio, di default 4 sotto 15 € in 7 giorni, con conteggio e totale). Le spese una tantum (etichette segnate come tali: regali, viaggi…) non fanno scattare gli avvisi di budget né quelli di spesa insolita.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();
         return {
           avvisi: computeAlerts(o, ctx.today).map((a) => ({ livello: a.level, testo: a.text })),
-          spese_strane: findOddities(o.moves, ctx.today, await ctx.catOpts()).map((x) => ({ tipo: x.kind, testo: x.text, data: x.date })),
+          spese_strane: findOddities(o.moves, ctx.today, await ctx.catOpts(), microCfg(o.budget.micro)).map((x) => ({
+            tipo: x.kind,
+            testo: x.text,
+            data: x.date,
+            ...(x.kind === "micro" ? { conteggio: x.count, totale: r2(x.total ?? 0), categoria: x.category ? catLabel(x.category) : null } : {}),
+          })),
+          soglie_micro_spese: (() => {
+            const m = microCfg(o.budget.micro);
+            return { acquisti: m.count, sotto_euro: m.max, giorni: m.days };
+          })(),
         };
       },
     },

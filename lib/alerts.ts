@@ -2,7 +2,7 @@ import { catOptsOf } from "./categories";
 import type { Overview } from "./overview";
 import { BUDGET_WARN, budgetLines } from "./budget";
 import { periodCfg, periodName, periodOf } from "./period";
-import { findOddities } from "./anomalies";
+import { findOddities, microCfg } from "./anomalies";
 
 /** Qualcosa da sistemare: mostrato in panoramica e inviato come notifica dal job giornaliero. */
 export type Alert = {
@@ -93,7 +93,7 @@ export function computeAlerts(o: Overview, today: string): Alert[] {
   }
 
   // Cose strane tra le spese degli ultimi giorni: il link apre i movimenti di quella controparte
-  for (const odd of findOddities(o.moves ?? [], today, catOptsOf(o))) {
+  for (const odd of findOddities(o.moves ?? [], today, catOptsOf(o), microCfg(o.budget?.micro))) {
     out.push({ key: odd.key, level: "warn", text: odd.text, href: `/categorie?p=${encodeURIComponent(odd.party)}` });
   }
 

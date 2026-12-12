@@ -11,6 +11,7 @@ import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
 import { analysisMoves } from "@/lib/analysis-store";
+import { microCfg } from "@/lib/anomalies";
 import { listDebts, type Debt } from "@/lib/debts";
 import { getBudget } from "@/lib/budget-store";
 import { listCatRules, loadCatOpts } from "@/lib/cat-store";
@@ -101,6 +102,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
   const dueTotal = due.reduce((s, r) => s + r.amount, 0);
   const recTotal = rec.reduce((s, r) => s + r.amount, 0);
   const lines = budgetLines(moves, budget.limits, today, cat, p);
+  const micro = microCfg(budget.micro);
   const usual = usualByCategory(moves, today, cat, p);
   const goal = budget.goal;
   const history = goal ? goalHistory(moves, goal, today, p) : [];
@@ -423,6 +425,23 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
               );
             })}
           </div>
+          <div className="form-title" style={{ fontSize: 15, marginTop: 6 }}>Micro-spese</div>
+          <p className="form-hint">
+            Avviso quando in pochi giorni ci sono tanti piccoli acquisti nella stessa categoria o allo stesso negozio (il caffè, la spesina sotto casa). Le
+            spese una tantum, le commissioni e le bollette non contano.
+          </p>
+          <label>
+            Almeno quanti acquisti
+            <input name="microCount" type="number" inputMode="numeric" min={2} max={50} defaultValue={micro.count} />
+          </label>
+          <label>
+            Ognuno sotto (€)
+            <input name="microMax" inputMode="decimal" defaultValue={it(micro.max)} />
+          </label>
+          <label>
+            In quanti giorni
+            <input name="microDays" type="number" inputMode="numeric" min={1} max={31} defaultValue={micro.days} />
+          </label>
           <button className="btn btn-primary" type="submit">Salva</button>
         </form>
       )}

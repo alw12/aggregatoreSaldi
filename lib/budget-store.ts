@@ -9,7 +9,7 @@ export const getBudget = cache(async function getBudget(): Promise<BudgetSetting
   const r = redis();
   if (!r) return EMPTY_BUDGET;
   const b = await r.get<BudgetSettings>(KEY);
-  return b ? { goal: b.goal ?? null, limits: b.limits ?? {}, startDay: b.startDay ?? null, startWeekend: b.startWeekend ?? null, runwayAccount: b.runwayAccount ?? null } : EMPTY_BUDGET;
+  return b ? { goal: b.goal ?? null, limits: b.limits ?? {}, startDay: b.startDay ?? null, startWeekend: b.startWeekend ?? null, runwayAccount: b.runwayAccount ?? null, micro: b.micro ?? null } : EMPTY_BUDGET;
 });
 
 export async function saveBudget(b: BudgetSettings): Promise<void> {

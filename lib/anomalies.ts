@@ -1,17 +1,81 @@
 /** Cose strane tra le spese recenti: addebiti doppi, spese insolite, nuove ricorrenti, aumenti. Logica pura (anomalies.test.ts). */
 
 import type { Movement } from "./flows";
-import type { CatOpts } from "./categories";
+import { CATEGORIES, categorize, type CatOpts, type CategoryKey } from "./categories";
 import { recurringSpending } from "./budget";
 import { displayParty, partyKey } from "./party";
 
 export type Oddity = {
   key: string; // stabile: la stessa cosa non si notifica due volte
-  kind: "doppio" | "insolita" | "nuova" | "ricorrente" | "aumento";
+  kind: "doppio" | "insolita" | "nuova" | "ricorrente" | "aumento" | "micro";
   text: string;
   party: string; // per il link alla controparte
   date: string;
+  /** Solo per le micro-spese: quante e quanto in tutto. */
+  count?: number;
+  total?: number;
+  category?: CategoryKey;
 };
+
+/** Micro-spese: almeno `count` acquisti sotto `max` € negli ultimi `days` giorni, nella stessa categoria o allo stesso negozio. */
+export type MicroCfg = { count: number; max: number; days: number };
+export const MICRO_DEFAULT: MicroCfg = { count: 4, max: 15, days: 7 };
+// Commissioni, rate, bollette e abbonamenti sono piccoli e frequenti per natura
+const MICRO_SKIP = new Set<string>(["banca", "rate", "casa", "abbonamenti"]);
+
+/** Configurazione salvata → valida (i valori fuori misura tornano ai predefiniti). */
+export function microCfg(c?: Partial<MicroCfg> | null): MicroCfg {
+  const ok = (v: unknown, min: number, max: number, d: number) => (typeof v === "number" && v >= min && v <= max ? v : d);
+  return { count: Math.round(ok(c?.count, 2, 50, MICRO_DEFAULT.count)), max: ok(c?.max, 1, 500, MICRO_DEFAULT.max), days: Math.round(ok(c?.days, 1, 31, MICRO_DEFAULT.days)) };
+}
+
+/**
+ * Tante piccole spese in pochi giorni: per categoria e, se la sua categoria non è già segnalata, per negozio.
+ * La chiave cambia ogni settimana, così l'avviso torna al massimo una volta a settimana.
+ */
+export function microSpending(moves: Movement[], today: string, cat: CatOpts = {}, cfg: MicroCfg = MICRO_DEFAULT): Oddity[] {
+  const small = moves.filter(
+    (m) => m.kind === "out" && m.currency === "EUR" && m.amount < 0 && -m.amount < cfg.max && m.date <= today && days(m.date, today) < cfg.days && !m.oneOff,
+  );
+  const week = Math.floor(Date.parse(`${today}T00:00:00Z`) / (7 * 86_400_000));
+  const out: Oddity[] = [];
+  const byCat = new Map<CategoryKey, Movement[]>();
+  const byShop = new Map<string, Movement[]>();
+  for (const m of small) {
+    const c = categorize(m, cat);
+    if (MICRO_SKIP.has(c)) continue;
+    byCat.set(c, [...(byCat.get(c) ?? []), m]);
+    const k = partyKey(m.party);
+    if (k) byShop.set(k, [...(byShop.get(k) ?? []), m]);
+  }
+  const flagged = new Set<CategoryKey>();
+  const make = (list: Movement[], key: string, what: string, category: CategoryKey) => {
+    const total = list.reduce((s, m) => s - m.amount, 0);
+    const last = list.reduce((a, m) => (m.date > a.date ? m : a));
+    const shops = [...new Set(list.map((m) => displayParty(m.party)))];
+    out.push({
+      key: `odd:micro:${key}:${week}`,
+      kind: "micro",
+      party: last.party,
+      date: last.date,
+      count: list.length,
+      total: Math.round(total * 100) / 100,
+      category,
+      text: `${what}: ${list.length} acquisti sotto ${eur(cfg.max)} in ${cfg.days} giorni, ${eur(total)} in tutto${shops.length > 1 ? ` (${shops.slice(0, 3).join(", ")}${shops.length > 3 ? "…" : ""})` : ""}.`,
+    });
+  };
+  for (const [c, list] of byCat) {
+    if (list.length < cfg.count) continue;
+    flagged.add(c);
+    make(list, `cat:${c}`, CATEGORIES[c]?.label ?? c, c);
+  }
+  for (const [k, list] of byShop) {
+    const c = categorize(list[0], cat);
+    if (list.length < cfg.count || flagged.has(c)) continue;
+    make(list, `shop:${k}`, displayParty(list[0].party), c);
+  }
+  return out;
+}
 
 /** Si segnalano solo i movimenti degli ultimi giorni: dopo una settimana non è più una novità. */
 export const ODD_DAYS = 6;
@@ -28,8 +92,8 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
-export function findOddities(moves: Movement[], today: string, cat: CatOpts = {}): Oddity[] {
-  const out: Oddity[] = [];
+export function findOddities(moves: Movement[], today: string, cat: CatOpts = {}, micro: MicroCfg | null = MICRO_DEFAULT): Oddity[] {
+  const out: Oddity[] = micro ? microSpending(moves, today, cat, micro) : [];
   const spend = moves.filter((m) => m.kind === "out" && m.currency === "EUR" && m.amount < 0 && m.date <= today).sort((a, b) => a.date.localeCompare(b.date));
   if (!spend.length) return out;
   const firstData = moves.reduce((a, m) => (m.date < a ? m.date : a), today);

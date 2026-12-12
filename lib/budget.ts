@@ -13,6 +13,7 @@ export type BudgetSettings = {
   startDay?: number | null; // giorno in cui comincia il mese dei conti (es. 27, lo stipendio); vuoto = il 1°
   startWeekend?: boolean | null; // se cade di sabato o domenica, il mese parte dal venerdì prima
   runwayAccount?: string | null; // conto su cui calcolare i mesi di autonomia (es. il conto emergenze); vuoto = tutta la liquidità
+  micro?: { count: number; max: number; days: number } | null; // soglie del rilevatore di micro-spese; vuoto = 4 sotto 15 € in 7 giorni
 };
 
 export const EMPTY_BUDGET: BudgetSettings = { goal: null, limits: {} };
