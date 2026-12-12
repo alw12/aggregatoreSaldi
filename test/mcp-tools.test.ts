@@ -95,3 +95,51 @@ describe("strumenti del connettore", () => {
     expect((r.proiezione_fondo as { scenari: unknown[] }).scenari).toHaveLength(3);
   });
 });
+
+describe("debiti con il contratto", () => {
+  const compass = {
+    id: "compass",
+    name: "Prestito Compass",
+    amount: 6481.86,
+    dueDate: null,
+    note: null,
+    rate: null,
+    installment: 281.82,
+    updatedAt: "",
+    loan: { capital: 10_200, months: 48, installment: 276.82, collectionFee: 5, firstDue: "2024-11-30", dueDay: 30, insurancePremium: 612, insuranceFee: 271.67, insuranceRefundCost: 40 },
+  };
+  const old = { id: "marco", name: "Prestito da Marco", amount: 600, dueDate: null, note: null, rate: null, installment: 100, updatedAt: "" };
+
+  it("debiti_e_carte: TAEG, mesi e interessi dal piano, capitale residuo accanto al residuo", async () => {
+    state.overview = { ...state.overview, debts: [compass, old] as never, totals: { debts: 7081.86 } as never };
+    const r = await run("debiti_e_carte");
+    const [c, m] = r.debiti as Record<string, unknown>[];
+    expect(c.residuo).toBe(6481.86);
+    expect(Math.abs((c.capitale_residuo as number) - 5575.7)).toBeLessThan(0.05);
+    expect(Math.abs((c.taeg as number) - 15.62)).toBeLessThan(0.05);
+    expect(Math.abs((c.tan as number) - 13.63)).toBeLessThan(0.05);
+    expect(c.mesi_rimasti_stimati).toBe(23);
+    expect(c.rate_pagate).toBe(25);
+    expect(c.interessi_rimasti_stimati).toBeGreaterThan(700);
+    expect(c.ultima_rata).toBe("2028-10-30");
+    // Senza contratto né TAEG: mesi dal residuo diviso la rata, niente interessi
+    expect(m.taeg).toBeNull();
+    expect(m.mesi_rimasti_stimati).toBe(6);
+    expect(m.capitale_residuo).toBeNull();
+  });
+
+  it("simula_estinzione: le due modalità, il confronto e gli errori", async () => {
+    state.overview = { ...state.overview, debts: [compass, old] as never };
+    const r = await run("simula_estinzione", { debito: "compass", importo: 2000 });
+    expect(r.data).toBe(TODAY);
+    const rata = r.rata as Record<string, number>;
+    const durata = r.durata as Record<string, unknown>;
+    expect(rata.nuova_rata).toBeLessThan(276.82);
+    expect(durata.rate_in_meno).toBeGreaterThan(5);
+    expect(rata.penale).toBe(0);
+    expect((r.estinguere_o_investire as { in_breve: string }).in_breve).toContain("garantito");
+    const solo = await run("simula_estinzione", { debito: "Compass", importo: 2000, modalita: "durata" });
+    expect(solo.rata).toBeUndefined();
+    await expect(run("simula_estinzione", { debito: "marco", importo: 100 })).rejects.toThrow(/Prestiti con il contratto: Prestito Compass/);
+  });
+});

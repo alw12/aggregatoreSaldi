@@ -2,7 +2,10 @@ import Link from "next/link";
 import { AddFold } from "@/app/add-fold";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
-import { listDebts, type Debt } from "@/lib/debts";
+import { getAlternatives, listDebts, type Debt } from "@/lib/debts";
+import { DEFAULT_ALTERNATIVES, debtFigures, type Alternative } from "@/lib/loan";
+import { todayRome } from "@/lib/history";
+import { LoanContractView } from "./loan-contract";
 import { psuHeadersFrom } from "@/lib/data";
 import { loadMovements } from "@/lib/transactions";
 import { LoanPlan } from "./loan-plan";
@@ -20,11 +23,13 @@ export default async function DebtsPage({ searchParams }: PageProps<"/debiti">) 
   const editId = typeof sp.edit === "string" ? sp.edit : null;
 
   let debts: Debt[] = [];
+  let alternatives: Alternative[] = DEFAULT_ALTERNATIVES;
   let loadError: string | null = null;
+  const today = todayRome();
   try {
     // Legge i movimenti (cache di 6 ore) per scalare le rate passate prima di mostrare gli importi
     await loadMovements(psuHeadersFrom(await headers())).catch(() => null);
-    debts = await listDebts();
+    [debts, alternatives] = await Promise.all([listDebts(), getAlternatives()]);
   } catch (e) {
     loadError = e instanceof Error ? e.message : String(e);
   }
@@ -57,6 +62,15 @@ export default async function DebtsPage({ searchParams }: PageProps<"/debiti">) 
                   {d.note && <>{d.dueDate || d.installment ? ". " : ""}{d.note}</>}
                 </div>
               )}
+              {d.loan && (() => {
+                const f = debtFigures(d, today);
+                return (
+                  <div className="account-iban">
+                    Capitale residuo {eur(f.capitalLeft ?? 0)}, {f.paid} rate pagate e {f.monthsLeft} da pagare
+                    {f.taeg != null ? `, costo effettivo ${it(f.taeg)}%` : ""}
+                  </div>
+                );
+              })()}
               {d.autoPay && (
                 <div className="account-iban">
                   Rata scalata in automatico{d.autoPay.last ? `, ultima il ${day(d.autoPay.last)}` : ` quando passa sul conto (dal ${day(d.autoPay.since)})`}
@@ -79,7 +93,13 @@ export default async function DebtsPage({ searchParams }: PageProps<"/debiti">) 
       </section>
 
       {debts
-        .filter((d) => d.installment && d.amount > 0)
+        .filter((d) => d.loan)
+        .map((d) => (
+          <LoanContractView key={d.id} id={d.id} name={d.name} loan={d.loan!} today={today} alternatives={alternatives} />
+        ))}
+
+      {debts
+        .filter((d) => !d.loan && d.installment && d.amount > 0)
         .map((d) => (
           <LoanPlan key={d.id} name={d.name} balance={d.amount} installment={d.installment!} rate={d.rate ?? null} />
         ))}
@@ -93,7 +113,7 @@ export default async function DebtsPage({ searchParams }: PageProps<"/debiti">) 
           </label>
           <label>
             Importo da restituire in €
-            <input name="amount" required inputMode="decimal" placeholder="es. 500" defaultValue={editing ? it(editing.amount) : undefined} />
+            <input name="amount" inputMode="decimal" placeholder="es. 500 (vuoto: lo calcolo dal contratto)" defaultValue={editing ? it(editing.amount) : undefined} />
           </label>
           <label>
             Da restituire entro (facoltativo)
@@ -113,6 +133,52 @@ export default async function DebtsPage({ searchParams }: PageProps<"/debiti">) 
             Scala la rata dal debito quando passa sul conto
           </label>
           <p className="form-hint">Riconosco l’addebito dall’importo esatto della rata, una volta al mese. Contano le rate da oggi: scrivi l’importo che resta adesso.</p>
+          <details className="group" open={!!editing?.loan}>
+            <summary>Numeri del contratto (per piano d’ammortamento, TAN e TAEG veri)</summary>
+            <div className="form-grid" style={{ marginTop: 8 }}>
+              <p className="form-hint">Li trovi nel SECCI o nel contratto. Con questi calcolo il piano rata per rata, il capitale residuo vero e il costo effettivo; l’importo sopra può restare la somma delle rate (se lo lasci vuoto lo calcolo io).</p>
+              <label>
+                Capitale finanziato in € (compresa la polizza)
+                <input name="loanCapital" inputMode="decimal" placeholder="es. 10.200" defaultValue={editing?.loan ? it(editing.loan.capital) : undefined} />
+              </label>
+              <label>
+                Durata in mesi
+                <input name="loanMonths" inputMode="numeric" placeholder="es. 48" defaultValue={editing?.loan?.months} />
+              </label>
+              <label>
+                Rata base in € (capitale + interessi)
+                <input name="loanInstallment" inputMode="decimal" placeholder="es. 276,82" defaultValue={editing?.loan ? it(editing.loan.installment) : undefined} />
+              </label>
+              <label>
+                Spese d’incasso per rata in €
+                <input name="loanFee" inputMode="decimal" placeholder="es. 5" defaultValue={editing?.loan ? it(editing.loan.collectionFee) : undefined} />
+              </label>
+              <label>
+                Data della prima rata
+                <input name="loanFirstDue" type="date" defaultValue={editing?.loan?.firstDue} />
+              </label>
+              <label>
+                Giorno dell’addebito (facoltativo)
+                <input name="loanDueDay" inputMode="numeric" placeholder="es. 30" defaultValue={editing?.loan?.dueDay ?? undefined} />
+              </label>
+              <label>
+                TAEG dichiarato in % (facoltativo)
+                <input name="loanTaeg" inputMode="decimal" placeholder="es. 15,62" defaultValue={editing?.loan?.declaredTaeg != null ? it(editing.loan.declaredTaeg) : undefined} />
+              </label>
+              <label>
+                Premio della polizza in € (facoltativo, se finanziato)
+                <input name="loanPremium" inputMode="decimal" placeholder="es. 612" defaultValue={editing?.loan?.insurancePremium != null ? it(editing.loan.insurancePremium) : undefined} />
+              </label>
+              <label>
+                Di cui commissione dell’intermediario in € (facoltativo)
+                <input name="loanPremiumFee" inputMode="decimal" placeholder="es. 271,67" defaultValue={editing?.loan?.insuranceFee != null ? it(editing.loan.insuranceFee) : undefined} />
+              </label>
+              <label>
+                Spese di rimborso del premio in € (facoltativo)
+                <input name="loanRefundCost" inputMode="decimal" placeholder="es. 40" defaultValue={editing?.loan?.insuranceRefundCost != null ? it(editing.loan.insuranceRefundCost) : undefined} />
+              </label>
+            </div>
+          </details>
           <label>
             Nota (facoltativo)
             <input name="note" maxLength={300} placeholder="es. 50 € al mese" defaultValue={editing?.note ?? undefined} />
@@ -121,6 +187,26 @@ export default async function DebtsPage({ searchParams }: PageProps<"/debiti">) 
           {editing && <Link className="btn btn-ghost" href="/debiti">Annulla</Link>}
         </form>
       </AddFold>
+
+      {debts.some((d) => d.loan) && (
+        <details className="card add-fold">
+          <summary>
+            <span className="add-plus" aria-hidden />
+            <span className="form-title">Rendimenti attesi (estinguere o investire)</span>
+          </summary>
+          <form className="form-grid add-body" method="post" action="/api/debts">
+            <input type="hidden" name="action" value="alternatives" />
+            <p className="form-hint">Rendimento lordo annuo che ti aspetti da ogni alternativa; le tasse (26% o 12,5% per i buoni) le tolgo io.</p>
+            {alternatives.map((a) => (
+              <label key={a.key}>
+                {a.label} (% lordo)
+                <input name={`gross:${a.key}`} inputMode="decimal" defaultValue={it(a.gross)} />
+              </label>
+            ))}
+            <button className="btn btn-primary" type="submit">Salva</button>
+          </form>
+        </details>
+      )}
     </main>
   );
 }

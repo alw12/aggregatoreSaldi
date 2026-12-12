@@ -29,6 +29,8 @@ import { goalProgress } from "./goals";
 import { INFLATION, PAYOUT_YEARS, projectPension, retirementMonth } from "./pension-projection";
 import { fundPayoutTax } from "./pension-tax";
 import { getPensionSettings } from "./pension";
+import { compareAlternatives, compareSentence, debtFigures, loanCosts, loanStatus, simulatePrepayment, type Simulation } from "./loan";
+import { getAlternatives } from "./debts";
 
 /**
  * Gli strumenti del connettore di Claude: solo lettura, solo dati già salvati (mai una lettura dalle
@@ -473,28 +475,115 @@ export function buildTools(): Tool[] {
     {
       name: "debiti_e_carte",
       title: "Debiti e carte",
-      description: "Debiti e prestiti (importo residuo, rata, TAEG, mesi e interessi che restano) e carte di credito (speso da addebitare, plafond, data di addebito).",
+      description:
+        "Debiti e prestiti e carte di credito. Per ogni debito: `residuo` è l'importo registrato (per i prestiti di solito la somma delle rate che restano, spese d'incasso comprese), `capitale_residuo` il capitale vero da restituire estinguendo oggi (solo se ci sono i numeri del contratto), rata, TAEG effettivo (calcolato dal contratto con le spese d'incasso, altrimenti quello inserito), TAN, costo reale senza la polizza finanziata, mesi e interessi che restano. Carte: speso da addebitare, plafond, data di addebito.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();
         return {
           totale_debiti: r2(o.totals.debts),
           debiti: o.debts.map((d) => {
-            const p = d.installment && d.rate !== null && d.rate !== undefined ? payoff(d.amount, d.installment, d.rate) : null;
+            const f = debtFigures(d, ctx.today, payoff);
             return {
+              id: d.id,
               nome: d.name,
               residuo: r2(d.amount),
+              capitale_residuo: r2n(f.capitalLeft),
               rata_mensile: r2n(d.installment),
-              taeg: d.rate ?? null,
+              taeg: f.taeg === null ? null : Math.round(f.taeg * 100) / 100,
+              tan: f.tan,
+              taeg_sulla_rata_base: f.taegBase,
+              taeg_dichiarato: f.declaredTaeg,
+              taeg_non_torna: f.taegMismatch,
+              costo_reale_senza_polizza: f.realCost,
               scadenza: d.dueDate,
               rata_scalata_in_automatico: !!d.autoPay,
-              mesi_rimasti_stimati: p?.months ?? null,
-              interessi_rimasti_stimati: p ? r2(p.interest) : null,
+              rate_pagate: f.paid,
+              mesi_rimasti_stimati: f.monthsLeft,
+              interessi_rimasti_stimati: r2n(f.interestLeft),
+              somma_rate_rimanenti: r2n(f.installmentsLeft),
+              ultima_rata: f.lastDue,
+              calcolato_da: f.source === "contratto" ? "piano d'ammortamento del contratto" : f.source === "stima" ? "stima da residuo, rata e TAEG" : null,
+              contratto: d.loan
+                ? {
+                    capitale_iniziale: r2(d.loan.capital),
+                    durata_mesi: d.loan.months,
+                    rata_base: r2(d.loan.installment),
+                    spese_incasso_mensili: r2(d.loan.collectionFee),
+                    data_prima_rata: d.loan.firstDue,
+                    giorno_addebito: d.loan.dueDay ?? null,
+                    polizza_premio: r2n(d.loan.insurancePremium),
+                    polizza_commissione: r2n(d.loan.insuranceFee),
+                    estinzioni_parziali: (d.loan.prepayments ?? []).map((p) => ({ data: p.date, importo: r2(p.amount), modalita: p.mode })),
+                  }
+                : null,
               nota: d.note,
             };
           }),
           totale_carte: r2(o.totals.cards),
           carte: o.cards.map((c) => ({ nome: c.name, ultime_cifre: c.last4, da_addebitare: r2(c.balance), plafond: r2n(c.limit), disponibile: r2n(c.available), prossimo_addebito: c.nextCharge })),
+        };
+      },
+    },
+    {
+      name: "simula_estinzione",
+      title: "Simula un'estinzione anticipata",
+      description:
+        "Cosa succede restituendo prima una parte (o tutto) di un prestito con i numeri del contratto: per `rata` (riduci la rata) e `durata` (riduci la durata) la nuova rata o la nuova data di fine, le rate in meno, gli interessi e le spese risparmiati, la penale massima (art. 125-sexies TUB), il rimborso della polizza non goduta, il guadagno netto e il rendimento annuo dei soldi messi nell'estinzione, confrontato con conto, buoni postali ed ETF.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          debito: { type: "string", description: "Nome (o parte del nome) o id del debito, come in `debiti_e_carte`" },
+          importo: { type: "number", description: "Euro da restituire (oltre il capitale residuo vale come estinzione totale)", minimum: 1 },
+          data: { type: "string", description: "Giorno dell'estinzione YYYY-MM-DD (default: oggi)", pattern: DATE },
+          modalita: { type: "string", description: "rata = riduci la rata, durata = riduci la durata (default: entrambe)", enum: ["rata", "durata"] },
+        },
+        required: ["debito", "importo"],
+        additionalProperties: false,
+      },
+      run: async (args) => {
+        const o = await ctx.overview();
+        const q = String(args.debito).toLowerCase().trim();
+        const withLoan = o.debts.filter((d) => d.loan);
+        const d = withLoan.find((x) => x.id === args.debito) ?? withLoan.find((x) => x.name.toLowerCase().includes(q));
+        if (!d) {
+          const names = withLoan.map((x) => x.name);
+          throw new Error(names.length ? `Debito non trovato. Prestiti con il contratto: ${names.join(", ")}.` : "Nessun debito ha i numeri del contratto: inseriscili in Debiti su Saldi.");
+        }
+        const date = (args.data as string) ?? ctx.today;
+        const amount = args.importo as number;
+        const modes = args.modalita ? [args.modalita as "rata" | "durata"] : (["rata", "durata"] as const);
+        const costs = loanCosts(d.loan!)!;
+        const st = loanStatus(d.loan!, date);
+        const show = (s: Simulation | null) =>
+          s && {
+            importo_rimborsato: r2(s.amount),
+            estinzione_totale: s.full,
+            penale: r2(s.penalty),
+            rimborso_polizza: r2(s.insuranceRefund),
+            esborso: r2(s.cashOut),
+            nuova_rata: r2n(s.newInstallment),
+            nuova_data_fine: s.newEnd,
+            rate_in_meno: s.installmentsSaved,
+            interessi_risparmiati: r2(s.interestSaved),
+            spese_incasso_risparmiate: r2(s.feesSaved),
+            guadagno_netto: r2(s.netSaving),
+            rendimento_annuo: s.annualReturn === null ? null : Math.round(s.annualReturn * 100) / 100,
+          };
+        const sims = Object.fromEntries(modes.map((m) => [m, show(simulatePrepayment(d.loan!, amount, date, m))]));
+        if (Object.values(sims).every((x) => !x)) throw new Error("Niente da simulare: il prestito è già finito in quella data.");
+        const alts = compareAlternatives(costs.taeg, await getAlternatives());
+        return {
+          debito: d.name,
+          data: date,
+          prima: { capitale_residuo: r2(st.capitalLeft), rate_restanti: st.left, interessi_restanti: r2(st.interestLeft), ultima_rata: st.lastDue, rata_base: r2(d.loan!.installment) },
+          ...sims,
+          estinguere_o_investire: {
+            tasso_del_debito: Math.round(costs.taeg * 100) / 100,
+            alternative_nette: alts.map((a) => ({ alternativa: a.label, rendimento_netto: a.net, con_rischio: a.risky, rende_di_piu: a.better })),
+            in_breve: compareSentence(costs.taeg, alts),
+          },
+          nota: "Penale massima di legge: il contratto può prevederne una più bassa. Il rimborso della polizza è pro rata dei mesi non goduti meno le spese indicate; per le estinzioni parziali in proporzione al capitale rimborsato.",
         };
       },
     },

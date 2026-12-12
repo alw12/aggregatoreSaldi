@@ -9,7 +9,7 @@ export const SERVER_INFO = { name: "saldi", title: "Saldi", version: "1.0.0" };
 
 type Prop =
   | { type: "string"; description: string; enum?: readonly string[]; pattern?: string }
-  | { type: "integer"; description: string; minimum?: number; maximum?: number };
+  | { type: "integer" | "number"; description: string; minimum?: number; maximum?: number };
 
 export type InputSchema = { type: "object"; properties: Record<string, Prop>; required?: string[]; additionalProperties: false };
 
@@ -51,7 +51,8 @@ export function validateArgs(schema: InputSchema, args: unknown): string | null 
       if (p.pattern && !new RegExp(p.pattern).test(v)) return `"${k}" non ha il formato giusto`;
       if (v.length > 200) return `"${k}" è troppo lungo`;
     } else {
-      if (typeof v !== "number" || !Number.isInteger(v)) return `"${k}" deve essere un numero intero`;
+      if (typeof v !== "number" || !Number.isFinite(v)) return `"${k}" deve essere un numero${p.type === "integer" ? " intero" : ""}`;
+      if (p.type === "integer" && !Number.isInteger(v)) return `"${k}" deve essere un numero intero`;
       if (p.minimum !== undefined && v < p.minimum) return `"${k}" deve essere almeno ${p.minimum}`;
       if (p.maximum !== undefined && v > p.maximum) return `"${k}" deve essere al massimo ${p.maximum}`;
     }

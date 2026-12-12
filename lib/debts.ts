@@ -2,6 +2,7 @@ import "server-only";
 import { redis } from "./store";
 import type { Movement } from "./flows";
 import { applyInstallments, type AutoPay } from "./loan-payments";
+import { DEFAULT_ALTERNATIVES, type Alternative, type LoanContract } from "./loan";
 
 /** Debito registrato a mano: sottratto dal patrimonio netto, con un contatore separato in panoramica. */
 export type Debt = {
@@ -13,6 +14,8 @@ export type Debt = {
   rate?: number | null; // TAEG annuo in %, per i prestiti
   installment?: number | null; // rata mensile in EUR
   autoPay?: AutoPay | null; // scala la rata dall'importo quando passa sul conto
+  /** Numeri del contratto (facoltativi): con questi Saldi calcola piano d'ammortamento, TAN, TAEG e capitale residuo vero. */
+  loan?: LoanContract | null;
   updatedAt: string;
 };
 
@@ -67,4 +70,18 @@ export async function applyLoanPayments(moves: Movement[]): Promise<number> {
   } finally {
     await r.del(LOCK);
   }
+}
+
+const ALT_KEY = "saldi:debts:alternatives";
+
+/** Rendimenti attesi delle alternative all'estinzione (conto emergenza, buoni, ETF): configurabili da Debiti. */
+export async function getAlternatives(): Promise<Alternative[]> {
+  const saved = await redis()?.get<Alternative[]>(ALT_KEY).catch(() => null);
+  return Array.isArray(saved) && saved.length ? saved : DEFAULT_ALTERNATIVES;
+}
+
+export async function saveAlternatives(alts: Alternative[]): Promise<void> {
+  const r = redis();
+  if (!r) throw new Error("Storage non configurato");
+  await r.set(ALT_KEY, alts);
 }

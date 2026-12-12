@@ -70,6 +70,10 @@ describe("validazione argomenti", () => {
   it("tipi, enum, pattern, limiti, extra", () => {
     expect(validateArgs(s, { testo: "x" })).toBeNull();
     expect(validateArgs(s, { testo: "x", tipo: "a", data: "2026-11-22", n: 5 })).toBeNull();
+    const dec = { type: "object" as const, properties: { x: { type: "number" as const, description: "x", minimum: 1 } }, additionalProperties: false as const };
+    expect(validateArgs(dec, { x: 2.5 })).toBeNull();
+    expect(validateArgs(dec, { x: 0.5 })).toMatch(/almeno 1/);
+    expect(validateArgs(dec, { x: "2" })).toMatch(/numero/);
     expect(validateArgs(s, { testo: 3 })).toMatch(/testo/);
     expect(validateArgs(s, { testo: "x", tipo: "c" })).toMatch(/tipo/);
     expect(validateArgs(s, { testo: "x", data: "22/11/2026" })).toMatch(/formato/);
