@@ -87,7 +87,7 @@ describe("regole per nome e categorie personalizzate", () => {
     // Con "since" vale solo dai movimenti di quel giorno in poi
     expect(patternMatches(rule("Bim*", "controparte", "2026-12-05"), m("Bim Firenze", "2026-12-01"))).toBe(false);
     expect(compilePattern("/[/")).toBeNull();
-    expect(compilePattern("a.b(c)*").test("a.b(c)xyz")).toBe(true);
+    expect(compilePattern("a.b(c)*")!.test("a.b(c)xyz")).toBe(true);
   });
 
   it("ordine: correzione della controparte, poi regole, poi rate e regole automatiche", async () => {

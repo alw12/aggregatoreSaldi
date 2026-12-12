@@ -70,6 +70,7 @@ export const NAV: NavGroup[] = [
 export const HUBS: NavItem[][] = [
   [
     { href: "/conti", label: "Conti manuali" },
+    { href: "/costo-conti", label: "Costo dei conti" },
     { href: "/connect", label: "Collega banca" },
   ],
   [

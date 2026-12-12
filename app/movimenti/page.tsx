@@ -9,7 +9,7 @@ import { loadMovements, type MovementsResult } from "@/lib/transactions";
 import type { Kind, Movement } from "@/lib/flows";
 import { todayRome } from "@/lib/history";
 import { listDebts } from "@/lib/debts";
-import { loadCatOpts } from "@/lib/cat-store";
+import { listCustomCategories, loadCatOpts } from "@/lib/cat-store";
 import { CATEGORIES, categorize, isCategory, type CatOpts, type CategoryKey } from "@/lib/categories";
 import { displayParty } from "@/lib/party";
 import { moveDetails } from "@/lib/move-details";
@@ -214,6 +214,8 @@ function MoveInfoList({ m, tags, back, credits }: { m: Movement; tags: string[];
 export default async function MovementsPage({ searchParams }: PageProps<"/movimenti">) {
   const sp = await searchParams;
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).trim() : "");
+  // Le categorie personalizzate si registrano leggendole: servono già per il filtro
+  if (str("cat").startsWith("x_") && hasStore()) await listCustomCategories().catch(() => ({}));
   const f: Filters = {
     q: str("q").slice(0, 60),
     mese: /^\d{4}-\d{2}$/.test(str("mese")) ? str("mese") : "",

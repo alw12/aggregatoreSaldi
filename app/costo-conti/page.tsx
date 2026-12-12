@@ -1,0 +1,109 @@
+import Link from "next/link";
+import { headers } from "next/headers";
+import { Nav } from "@/app/nav";
+import { psuHeadersFrom } from "@/lib/data";
+import { hasStore, listSessions } from "@/lib/store";
+import { loadMovements } from "@/lib/transactions";
+import { bankCosts, type BankCosts } from "@/lib/bank-costs";
+import { todayRome } from "@/lib/history";
+
+export const dynamic = "force-dynamic";
+
+const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(n);
+const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** Quanto ti costano i conti: canoni, commissioni, bolli e prelievi, per banca e voce, con cosa spostare dove. */
+export default async function BankCostsPage() {
+  const today = todayRome();
+  let costs: BankCosts | null = null;
+  let error: string | null = null;
+  if (hasStore()) {
+    try {
+      const sessions = await listSessions();
+      if (sessions.length) {
+        const { moves } = await loadMovements(psuHeadersFrom(await headers()));
+        costs = bankCosts(moves, today, sessions.map((s) => s.aspsp.name));
+      }
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  return (
+    <main className="container">
+      <Nav current="/costo-conti" />
+      <h1 className="page-title">Costo dei conti</h1>
+      <p className="page-lead">
+        Canoni, commissioni sui bonifici e sugli addebiti SEPA, bolli e prelievi, riconosciuti dalle descrizioni della banca (categoria <strong>Costi bancari</strong>), con
+        cashback e rimborsi del canone già tolti. La stima annua parte dai mesi letti.
+      </p>
+      {error && <div className="notice error">{error}</div>}
+      {!costs && !error && (
+        <div className="card empty">
+          <p>Collega una banca per vedere quanto ti costa.</p>
+          <Link className="btn btn-primary" href="/connect">Collega una banca</Link>
+        </div>
+      )}
+      {costs && (
+        <>
+          <div className="tiles">
+            <div className="tile">
+              <span className="tile-label">All’anno</span>
+              <span className="tile-value">{eur(costs.yearly)}</span>
+              <span className="tile-sub">stima su {String(costs.months).replace(".", ",")} mesi letti</span>
+            </div>
+            <div className="tile">
+              <span className="tile-label">Nel periodo</span>
+              <span className="tile-value">{eur(costs.total)}</span>
+              <span className="tile-sub">
+                dal {day(costs.from)} al {day(costs.to)}
+              </span>
+            </div>
+            <div className="tile">
+              <span className="tile-label">Risparmiabili</span>
+              <span className="tile-value">{eur(costs.suggestions.filter((s) => s.item !== "canone").reduce((s, x) => s + x.yearly, 0))}</span>
+              <span className="tile-sub">l’anno, spostando operazioni</span>
+            </div>
+          </div>
+
+          {costs.suggestions.length > 0 && (
+            <section className="card chart-card">
+              <div className="chart-title">Cosa puoi spostare</div>
+              <ul className="claude-list">
+                {costs.suggestions.map((s) => (
+                  <li key={`${s.from}-${s.item}`}>{s.text}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {costs.banks.map((b) => (
+            <section key={b.bank} className="card bank">
+              <div className="bank-head">
+                <div className="bank-name">{b.bank}</div>
+                <div className="bank-sum">{b.yearly > 0 ? `${eur(b.yearly)} l’anno` : "gratis"}</div>
+              </div>
+              {b.lines.length === 0 && <p className="bank-meta">Nessun costo nei movimenti letti.</p>}
+              {b.lines.map((l) => (
+                <div key={l.item} className="account">
+                  <div>
+                    <div className="account-label">{l.label}</div>
+                    <div className="account-iban">
+                      {l.count} {l.count === 1 ? "addebito" : "addebiti"}, {eur(l.total)} nel periodo, l’ultimo il {day(l.last)}
+                      {l.item === "canone" && b.refunds > 0 ? ` (già tolti ${eur(b.refunds)} di cashback)` : ""}
+                    </div>
+                  </div>
+                  <div className="amount">{eur(l.yearly)}</div>
+                </div>
+              ))}
+            </section>
+          ))}
+          <p className="chart-note">
+            Le voci si vedono anche in <Link href="/movimenti?cat=banca">Movimenti</Link>. Se una commissione finisce altrove, correggila da{" "}
+            <Link href="/categorie">Categorie</Link>.
+          </p>
+        </>
+      )}
+    </main>
+  );
+}

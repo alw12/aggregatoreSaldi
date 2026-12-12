@@ -32,6 +32,7 @@ import { fundPayoutTax } from "./pension-tax";
 import { getPensionSettings } from "./pension";
 import { compareAlternatives, compareSentence, debtFigures, loanCosts, loanStatus, simulatePrepayment, type Simulation } from "./loan";
 import { getAlternatives } from "./debts";
+import { bankCosts } from "./bank-costs";
 import { loadTags } from "./tag-store";
 import { listCredits } from "./credit-store";
 import { creditStatuses, ledgerByPerson } from "./credits";
@@ -643,6 +644,34 @@ export function buildTools(): Tool[] {
             in_breve: compareSentence(costs.taeg, alts),
           },
           nota: "Penale massima di legge: il contratto può prevederne una più bassa. Il rimborso della polizza è pro rata dei mesi non goduti meno le spese indicate; per le estinzioni parziali in proporzione al capitale rimborsato.",
+        };
+      },
+    },
+    {
+      name: "costo_conti",
+      title: "Quanto costano i conti correnti",
+      description:
+        "Costo dei conti correnti negli ultimi 12 mesi letti (o di quelli che ci sono): canoni, commissioni sui bonifici e sugli addebiti SEPA, bolli, prelievi e altre spese, riconosciuti dalle descrizioni (categoria Costi bancari), con cashback e rimborsi del canone tolti. Per banca e per voce, stima annua, e suggerimenti quando un servizio che si paga su un conto è gratis su un altro conto dell'utente.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      run: async () => {
+        const o = await ctx.overview();
+        const c = bankCosts(o.rawMoves ?? o.moves, ctx.today, o.banks.map((b) => b.bank));
+        return {
+          dati_disponibili: coverage(o.rawMoves ?? o.moves),
+          dal: c.from,
+          al: c.to,
+          mesi_letti: c.months,
+          totale_periodo: r2(c.total),
+          stima_annua: r2(c.yearly),
+          banche: c.banks.map((b) => ({
+            banca: b.bank,
+            totale_periodo: r2(b.total),
+            stima_annua: r2(b.yearly),
+            al_mese: r2(b.monthly),
+            cashback_e_rimborsi: r2(b.refunds),
+            voci: b.lines.map((l) => ({ voce: l.label, chiave: l.item, addebiti: l.count, totale_periodo: r2(l.total), stima_annua: r2(l.yearly), ultimo: l.last })),
+          })),
+          suggerimenti: c.suggestions.map((x) => ({ da: x.from, a: x.to, voce: x.item, risparmio_annuo: r2(x.yearly), testo: x.text })),
         };
       },
     },

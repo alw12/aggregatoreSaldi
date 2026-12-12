@@ -166,3 +166,21 @@ describe("spese divise nel connettore", () => {
     state.credits = [];
   });
 });
+
+describe("costo_conti", () => {
+  it("costi per banca dai movimenti della banca, con i suggerimenti", async () => {
+    const bp = (date: string, amount: number, party: string): Movement => ({ id: `${party}${date}`, date, amount, currency: "EUR", party, account: "BancoPosta, Conto", kind: amount < 0 ? "out" : "in" });
+    const raw = [
+      bp("2026-11-28", -1, "COMMISSIONI BONIFICO A Alessandro Stapane"),
+      bp("2026-11-21", -2, "CANONE CONTO Relativo a Ottobre 2026"),
+      bp("2026-11-21", 1, "Cashback Sconti Canone Conto Relativo A Ottobre 2026"),
+      { ...bp("2026-11-10", -40, "Bonifico a Mario Rossi"), account: "BBVA, Cuenta" },
+    ];
+    state.overview = { ...state.overview, rawMoves: raw, banks: [{ bank: "BancoPosta", accounts: [] }, { bank: "BBVA", accounts: [] }] as never };
+    const r = await run("costo_conti");
+    const banche = r.banche as { banca: string; totale_periodo: number; voci: { chiave: string }[] }[];
+    expect(banche[0]).toMatchObject({ banca: "BancoPosta", totale_periodo: 2 });
+    expect(banche[0].voci.map((v) => v.chiave).sort()).toEqual(["bonifico", "canone"]);
+    expect((r.suggerimenti as { voce: string; a: string }[]).find((x) => x.voce === "bonifico")).toMatchObject({ a: "BBVA" });
+  });
+});
