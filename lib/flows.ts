@@ -14,6 +14,10 @@ export type Movement = {
   counterIban?: string | null;
   kind: Kind;
   info?: MoveInfo;
+  /** Solo nei movimenti per le analisi (analysis.ts): importo vero sul conto, quando `amount` è la tua quota netta. */
+  gross?: number;
+  /** Solo nei movimenti per le analisi: spesa una tantum (regali, viaggi…), fuori da medie, spesa abituale e avvisi. */
+  oneOff?: boolean;
 };
 
 /** Il resto di quello che dice la banca sul movimento, per la scheda di dettaglio (campi solo se presenti). */
@@ -55,7 +59,7 @@ export function classify(amount: number, party: string, counterIban: string | nu
   return amount >= 0 ? "in" : "out";
 }
 
-export type MonthFlow = { month: string; income: number; spending: number; invested: number; saved: number; rate: number | null };
+export type MonthFlow = { month: string; income: number; spending: number; invested: number; saved: number; rate: number | null; oneOff?: number };
 
 /** Somme per mese (solo EUR, senza giroconti), dal più vecchio. Con `p` i mesi sono quelli dei conti (es. dal 27 al 26). */
 export function monthlyFlows(moves: Movement[], p: PeriodCfg = CALENDAR): MonthFlow[] {
@@ -66,7 +70,10 @@ export function monthlyFlows(moves: Movement[], p: PeriodCfg = CALENDAR): MonthF
     const f = map.get(key) ?? { month: key, income: 0, spending: 0, invested: 0, saved: 0, rate: null };
     if (m.kind === "in") f.income += m.amount;
     else if (m.kind === "invest") f.invested -= m.amount;
-    else f.spending -= m.amount;
+    else {
+      f.spending -= m.amount;
+      if (m.oneOff) f.oneOff = (f.oneOff ?? 0) - m.amount;
+    }
     map.set(key, f);
   }
   return [...map.values()]
@@ -74,10 +81,10 @@ export function monthlyFlows(moves: Movement[], p: PeriodCfg = CALENDAR): MonthF
     .sort((a, b) => a.month.localeCompare(b.month));
 }
 
-/** Media sui mesi completi (escluso quello in corso e il primo, spesso parziale). */
+/** Media sui mesi completi (escluso quello in corso e il primo, spesso parziale), senza le spese una tantum. */
 export function averageMonth(flows: MonthFlow[], currentMonth: string): { income: number; spending: number; saved: number; months: number } | null {
   const full = flows.filter((f) => f.month < currentMonth).slice(1).slice(-3);
-  const use = full.length ? full : flows.filter((f) => f.month < currentMonth).slice(-3);
+  const use = (full.length ? full : flows.filter((f) => f.month < currentMonth).slice(-3)).map((f) => (f.oneOff ? { ...f, spending: f.spending - f.oneOff, saved: f.saved + f.oneOff } : f));
   if (!use.length) return null;
   const avg = (k: "income" | "spending" | "saved") => use.reduce((s, f) => s + f[k], 0) / use.length;
   return { income: avg("income"), spending: avg("spending"), saved: avg("saved"), months: use.length };

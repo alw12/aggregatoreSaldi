@@ -5,6 +5,7 @@ import { hasStore } from "@/lib/store";
 import { byAssetClass, byInstrument } from "@/lib/portfolio";
 import { loadOverview, type Overview } from "@/lib/overview";
 import { loadMovements } from "@/lib/transactions";
+import { analysisMoves } from "@/lib/analysis-store";
 import { averageMonth, monthlyFlows, type Movement } from "@/lib/flows";
 import { periodCfg, periodOf } from "@/lib/period";
 import { todayRome } from "@/lib/history";
@@ -63,7 +64,7 @@ export default async function TipsPage() {
   if (hasStore()) {
     try {
       const psu = psuHeadersFrom(await headers());
-      const [o, mv] = await Promise.all([loadOverview(psu), loadMovements(psu).catch(() => ({ moves: [] as Movement[] }))]);
+      const [o, mv] = await Promise.all([loadOverview(psu), loadMovements(psu).then(async (r) => ({ ...r, moves: await analysisMoves(r.moves) })).catch(() => ({ moves: [] as Movement[] }))]);
       data = facts(o, mv.moves);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);

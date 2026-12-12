@@ -14,6 +14,8 @@ import type { Movement } from "@/lib/flows";
 import { subscriptions, type Subscription } from "@/lib/subscriptions";
 import { listDeadlines } from "@/lib/deadline-store";
 import type { Deadline } from "@/lib/deadlines";
+import { listSubMarks } from "@/lib/extras-store";
+import { SUB_REMIND_DEFAULT, SUB_STATUS_LABELS, subMarkKey, type SubMark } from "@/lib/sub-reminders";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +24,27 @@ const pct = (n: number) => new Intl.NumberFormat("it-IT", { style: "percent", ma
 const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
 const monthYear = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { month: "short", year: "numeric", timeZone: "UTC" });
 
-function Row({ s, reminder }: { s: Subscription; reminder?: Deadline }) {
+/** Segna l'abbonamento da disdire o da rivedere: promemoria su Telegram N giorni prima del rinnovo. */
+function MarkForm({ s, mark }: { s: Subscription; mark?: SubMark }) {
+  return (
+    <form className="sub-cancel sub-mark" method="post" action="/api/subs">
+      <input type="hidden" name="party" value={s.party} />
+      <select name="status" defaultValue={mark?.status ?? ""} aria-label="Stato">
+        <option value="">lo tengo</option>
+        <option value="disdire">da disdire</option>
+        <option value="rivedere">da rivedere</option>
+      </select>
+      <label className="sub-mark-days">
+        avvisami
+        <input name="remindDays" type="number" inputMode="numeric" min={0} max={30} defaultValue={mark?.remindDays ?? SUB_REMIND_DEFAULT} aria-label="Giorni prima" />
+        giorni prima
+      </label>
+      <button className="link-btn" type="submit">Salva</button>
+    </form>
+  );
+}
+
+function Row({ s, reminder, mark }: { s: Subscription; reminder?: Deadline; mark?: SubMark }) {
   return (
     <div className="account">
       <div>
@@ -30,6 +52,7 @@ function Row({ s, reminder }: { s: Subscription; reminder?: Deadline }) {
           {displayParty(s.party)}
           {s.isNew && <span className="badge">nuovo</span>}
           {s.previous !== null && s.previous < s.amount && <span className="badge">aumentato</span>}
+          {mark && <span className="badge">{SUB_STATUS_LABELS[mark.status]}</span>}
         </div>
         <div className="account-iban">
           {eur(s.yearly)} l’anno · prossimo il {shortDate(s.next)} · dal {monthYear(s.first)}
@@ -51,6 +74,7 @@ function Row({ s, reminder }: { s: Subscription; reminder?: Deadline }) {
             <button className="link-btn" type="submit">⏰ Ricordami di disdirlo prima del {shortDate(s.next)}</button>
           </form>
         )}
+        <MarkForm s={s} mark={mark} />
       </div>
       <div className="amount">{eur(s.amount)}<span className="muted-sum"> /mese</span></div>
     </div>
@@ -64,14 +88,16 @@ export default async function SubscriptionsPage() {
   let hasBanks = false;
   let error: string | null = null;
   let deadlines: Deadline[] = [];
+  let marks: Record<string, SubMark> = {};
   if (hasStore()) {
     try {
       const psu = psuHeadersFrom(await headers());
-      [hasBanks, moves, cat, deadlines] = await Promise.all([
+      [hasBanks, moves, cat, deadlines, marks] = await Promise.all([
         listSessions().then((s) => s.length > 0),
         listSessions().then((s) => (s.length ? loadMovements(psu).then((r) => r.moves) : [])),
         listDebts().then(loadCatOpts),
         listDeadlines().catch(() => []),
+        listSubMarks(),
       ]);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -131,11 +157,15 @@ export default async function SubscriptionsPage() {
                 <div className="bank-sum">{eur(g.monthly)}</div>
               </div>
               {g.items.map((i) => (
-                <Row key={i.key} s={i} reminder={deadlines.find((d) => d.date >= today && d.name.toLowerCase() === `disdici ${displayParty(i.party).slice(0, 70)}`.toLowerCase())} />
+                <Row key={i.key} s={i} mark={marks[subMarkKey(i)]} reminder={deadlines.find((d) => d.date >= today && d.name.toLowerCase() === `disdici ${displayParty(i.party).slice(0, 70)}`.toLowerCase())} />
               ))}
             </section>
           ))}
 
+          <p className="fineprint">
+            Segna un abbonamento “da disdire” o “da rivedere” e qualche giorno prima del rinnovo arriva un promemoria su Telegram. Quando lo tagli,
+            scrivilo in <Link href="/risparmi">Risparmi ottenuti</Link>.
+          </p>
           <p className="fineprint">
             Una spesa entra qui quando la stessa controparte addebita un importo simile una volta al mese, per almeno due mesi; esce se si ferma per più
             di 40 giorni. Gli abbonamenti annuali non si vedono. Quando una spesa fissa aumenta o ne compare una nuova arriva anche un avviso

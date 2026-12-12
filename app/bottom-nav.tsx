@@ -8,7 +8,7 @@ const ICONS: Record<NavGroup["key"], IconName> = {
   spese: "arrows",
   patrimonio: "chart",
   futuro: "target",
-  strumenti: "grid",
+  impostazioni: "grid",
 };
 
 /** Barra in basso su telefono: i gruppi; le pagine del gruppo sono nella riga sotto la testata. */

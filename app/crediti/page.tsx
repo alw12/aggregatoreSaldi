@@ -4,7 +4,7 @@ import { AddFold } from "@/app/add-fold";
 import { hasStore } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
 import { loadCreditStatuses } from "@/lib/credit-store";
-import { owedByPerson, type CreditStatus } from "@/lib/credits";
+import { ledgerByPerson, owedByPerson, type CreditStatus } from "@/lib/credits";
 import { displayParty } from "@/lib/party";
 import { todayRome } from "@/lib/history";
 
@@ -27,7 +27,37 @@ function Row({ s }: { s: CreditStatus }) {
           {c.note && ` · ${c.note}`}
           {s.received > 0 && !s.settled && ` · già tornati ${eur(s.received)}`}
           {s.settled && (c.closed?.how === "manual" ? " · segnato come restituito" : s.repaid.length ? ` · restituiti il ${day(s.repaid.at(-1)!.date)}` : "")}
+          {c.split && ` · spesa divisa ${c.split.mode === "uguale" ? "in parti uguali" : c.split.mode === "percentuale" ? "in percentuale" : "a importi fissi"} con ${c.split.with} ${c.split.with === 1 ? "persona" : "persone"}`}
         </span>
+        {(c.payments ?? []).map((p, i) => (
+          <form key={`${p.date}-${i}`} className="tag-chip" method="post" action="/api/credits">
+            <span>
+              {p.how === "contanti" ? "💶" : "📱"} {eur(p.amount)} il {day(p.date)}
+              {p.note ? ` (${p.note})` : ""}
+            </span>
+            <input type="hidden" name="action" value="unpayment" />
+            <input type="hidden" name="id" value={c.id} />
+            <input type="hidden" name="index" value={i} />
+            <button type="submit" aria-label="Togli il rimborso" title="Togli">×</button>
+          </form>
+        ))}
+        {!s.settled && (
+          <details className="credit-fold">
+            <summary>Ti ha dato qualcosa a mano?</summary>
+            <form className="tag-add credit-add" method="post" action="/api/credits">
+              <input type="hidden" name="action" value="payment" />
+              <input type="hidden" name="id" value={c.id} />
+              <input name="amount" inputMode="decimal" required placeholder={`${s.remaining.toFixed(2).replace(".", ",")} €`} aria-label="Quanto" className="credit-amount" />
+              <select name="how" defaultValue="contanti" aria-label="Come">
+                <option value="contanti">contanti</option>
+                <option value="app">app (Satispay, PayPal…)</option>
+                <option value="altro">altro</option>
+              </select>
+              <input name="date" type="date" aria-label="Quando (vuoto: oggi)" />
+              <button className="btn btn-ghost" type="submit">Registra</button>
+            </form>
+          </details>
+        )}
       </span>
       <span className={`due-amt${s.settled ? " credit-done" : ""}`}>{eur(s.settled ? c.amount : s.remaining)}</span>
       <form className="credit-actions" method="post" action="/api/credits">
@@ -71,6 +101,7 @@ export default async function CreditsPage({ searchParams }: PageProps<"/crediti"
   const open = statuses.filter((s) => !s.settled);
   const done = statuses.filter((s) => s.settled).slice(0, 15);
   const people = owedByPerson(statuses);
+  const ledger = ledgerByPerson(statuses);
   const total = people.reduce((s, p) => s + p.remaining, 0);
 
   return (
@@ -78,7 +109,7 @@ export default async function CreditsPage({ searchParams }: PageProps<"/crediti"
       <Nav current="/crediti" />
       <h1 className="page-title">Da ricevere</h1>
       <p className="page-lead">
-        La cena pagata per tutti, il biglietto per un amico: segna chi ti deve dei soldi. Quando arriva un bonifico con il suo nome lo segno come restituito da solo e
+        La cena pagata per tutti, il caffè diviso con i coinquilini: segna chi ti deve dei soldi (in Movimenti, “Divisa con altri?”, anche in parti uguali o in percentuale). Quando arriva un bonifico con il suo nome lo segno come restituito da solo e
         ti scrivo su Telegram; il lunedì ti ricordo chi deve ancora pagare.
       </p>
       {error && <div className="notice error">{error}</div>}
@@ -121,6 +152,39 @@ export default async function CreditsPage({ searchParams }: PageProps<"/crediti"
             </p>
           </div>
         )
+      )}
+
+      {ledger.length > 0 && (
+        <section className="card chart-card">
+          <div className="chart-title">Registro per persona</div>
+          <table className="scenarios">
+            <thead>
+              <tr>
+                <th>Chi</th>
+                <th>Anticipato</th>
+                <th>Restituito</th>
+                <th>Di cui a mano</th>
+                <th>Manca</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ledger.map((p) => (
+                <tr key={p.person}>
+                  <td>{p.person}</td>
+                  <td>{eur(p.lent)}</td>
+                  <td>{eur(p.returned)}</td>
+                  <td>{eur(p.cash)}</td>
+                  <td>
+                    <strong>{eur(p.remaining)}</strong>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="chart-note" style={{ marginBottom: 0 }}>
+            Le spese divise contano nel budget, nelle medie e nella spesa abituale solo per la tua quota; in Movimenti resta l’importo pieno.
+          </p>
+        </section>
       )}
 
       <AddFold title="Aggiungi a mano" open={false}>

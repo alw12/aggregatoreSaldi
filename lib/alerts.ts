@@ -1,7 +1,8 @@
+import { catOptsOf } from "./categories";
 import type { Overview } from "./overview";
 import { BUDGET_WARN, budgetLines } from "./budget";
 import { periodCfg, periodName, periodOf } from "./period";
-import { findOddities } from "./anomalies";
+import { findOddities, microCfg } from "./anomalies";
 
 /** Qualcosa da sistemare: mostrato in panoramica e inviato come notifica dal job giornaliero. */
 export type Alert = {
@@ -77,8 +78,7 @@ export function computeAlerts(o: Overview, today: string): Alert[] {
   const per = periodCfg(o.budget);
   const month = periodOf(today, per);
   const monthName = periodName(month);
-  const installments = o.debts.flatMap((d) => (d.installment ? [d.installment] : []));
-  for (const b of budgetLines(o.moves ?? [], o.budget?.limits ?? {}, today, { installments, rules: o.catRules }, per)) {
+  for (const b of budgetLines(o.moves ?? [], o.budget?.limits ?? {}, today, catOptsOf(o), per)) {
     const ratio = b.spent / b.limit;
     if (ratio < BUDGET_WARN) continue;
     const over = ratio >= 1;
@@ -93,7 +93,7 @@ export function computeAlerts(o: Overview, today: string): Alert[] {
   }
 
   // Cose strane tra le spese degli ultimi giorni: il link apre i movimenti di quella controparte
-  for (const odd of findOddities(o.moves ?? [], today, { installments, rules: o.catRules })) {
+  for (const odd of findOddities(o.moves ?? [], today, catOptsOf(o), microCfg(o.budget?.micro))) {
     out.push({ key: odd.key, level: "warn", text: odd.text, href: `/categorie?p=${encodeURIComponent(odd.party)}` });
   }
 

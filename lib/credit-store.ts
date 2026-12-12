@@ -66,7 +66,8 @@ export async function notifyRepayments(moves: Movement[]): Promise<number> {
   for (const s of done) {
     const date = s.repaid.at(-1)?.date ?? todayRome();
     await saveCredit({ ...s.credit, closed: { date, how: "auto" } });
-    if (tg && (await sendTelegram(repaidMessage(s), [[{ text: "💸 Da ricevere", data: "c:daricevere" }, ...BACK]]).catch(() => false))) sent++;
+    // Rimborsi solo a mano (contanti): li hai scritti tu, niente messaggio
+    if (tg && s.repaid.length && (await sendTelegram(repaidMessage(s), [[{ text: "💸 Da ricevere", data: "c:daricevere" }, ...BACK]]).catch(() => false))) sent++;
   }
   return sent;
 }

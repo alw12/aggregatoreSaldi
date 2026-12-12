@@ -7,6 +7,7 @@ import { Delta } from "@/app/delta";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements, type MovementsResult } from "@/lib/transactions";
+import { analysisMoves } from "@/lib/analysis-store";
 import { listDebts } from "@/lib/debts";
 import { loadCatOpts } from "@/lib/cat-store";
 import { loadHistory, todayRome, type Snapshot } from "@/lib/history";
@@ -50,7 +51,7 @@ export default async function YearPage({ searchParams }: PageProps<"/anno">) {
       const psu = psuHeadersFrom(await headers());
       [hasBanks, data, cat, history] = await Promise.all([
         listSessions().then((s) => s.length > 0),
-        listSessions().then((s) => (s.length ? loadMovements(psu) : null)),
+        listSessions().then((s) => (s.length ? loadMovements(psu).then(async (r) => ({ ...r, moves: await analysisMoves(r.moves) })) : null)),
         listDebts().catch(() => []).then(loadCatOpts),
         loadHistory(800).catch(() => []),
       ]);

@@ -9,7 +9,7 @@ import { loadMovements, type MovementsResult } from "@/lib/transactions";
 import type { Kind, Movement } from "@/lib/flows";
 import { todayRome } from "@/lib/history";
 import { listDebts } from "@/lib/debts";
-import { loadCatOpts } from "@/lib/cat-store";
+import { listCustomCategories, loadCatOpts } from "@/lib/cat-store";
 import { CATEGORIES, categorize, isCategory, type CatOpts, type CategoryKey } from "@/lib/categories";
 import { displayParty } from "@/lib/party";
 import { moveDetails } from "@/lib/move-details";
@@ -77,8 +77,13 @@ function MoveInfoList({ m, tags, back, credits }: { m: Movement; tags: string[];
     <dl className="tx-details">
       {m.kind === "out" && m.currency === "EUR" && (
         <>
-          <dt>Da ricevere</dt>
+          <dt>Divisa / da ricevere</dt>
           <dd className="tag-edit">
+            {credits.length > 0 && (
+              <span className="tx-dim">
+                Tua quota {eur(Math.max(0, -m.amount - credits.reduce((s, c) => s + c.amount, 0)))} su {eur(-m.amount)}
+              </span>
+            )}
             {credits.map((c) => (
               <Link key={c.id} className="tag-chip credit-chip" href="/crediti">
                 💸 {c.person}, {eur(c.amount)}
@@ -96,6 +101,23 @@ function MoveInfoList({ m, tags, back, credits }: { m: Movement; tags: string[];
                 <button className="btn btn-ghost" type="submit">Segna</button>
               </form>
             </details>
+            {credits.length === 0 && (
+              <details className="credit-fold">
+                <summary>Divisa con altri?</summary>
+                <form className="tag-add credit-add" method="post" action="/api/credits">
+                  <input type="hidden" name="action" value="split" />
+                  <input type="hidden" name="moveId" value={m.id} />
+                  <input type="hidden" name="back" value={back} />
+                  <input name="people" placeholder="es. Domenico, Antonio (o Domenico 30, Antonio 30)" aria-label="Con chi" maxLength={200} required />
+                  <select name="mode" defaultValue="uguale" aria-label="Come">
+                    <option value="uguale">in parti uguali</option>
+                    <option value="percentuale">in percentuale</option>
+                    <option value="importo">a importi fissi</option>
+                  </select>
+                  <button className="btn btn-ghost" type="submit">Dividi</button>
+                </form>
+              </details>
+            )}
           </dd>
         </>
       )}
@@ -192,6 +214,8 @@ function MoveInfoList({ m, tags, back, credits }: { m: Movement; tags: string[];
 export default async function MovementsPage({ searchParams }: PageProps<"/movimenti">) {
   const sp = await searchParams;
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).trim() : "");
+  // Le categorie personalizzate si registrano leggendole: servono già per il filtro
+  if (str("cat").startsWith("x_") && hasStore()) await listCustomCategories().catch(() => ({}));
   const f: Filters = {
     q: str("q").slice(0, 60),
     mese: /^\d{4}-\d{2}$/.test(str("mese")) ? str("mese") : "",
@@ -324,7 +348,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
           </form>
 
           <datalist id="tag-names">
-            {tagNames.map((t) => (
+            {[...tagNames, ...(tagNames.some((t) => t.toLowerCase() === "una tantum") ? [] : ["Una tantum"])].map((t) => (
               <option key={t} value={t} />
             ))}
           </datalist>

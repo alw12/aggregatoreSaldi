@@ -10,11 +10,16 @@ import { loadDashboard } from "@/lib/data";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
+import { analysisMoves } from "@/lib/analysis-store";
+import { microCfg } from "@/lib/anomalies";
 import { listDebts, type Debt } from "@/lib/debts";
 import { getBudget } from "@/lib/budget-store";
 import { listCatRules, loadCatOpts } from "@/lib/cat-store";
 import type { CatOpts } from "@/lib/categories";
 import { todayRome } from "@/lib/history";
+import { listDeadlines } from "@/lib/deadline-store";
+import type { Deadline } from "@/lib/deadlines";
+import { plannedInPeriod } from "@/lib/planned";
 import { CATEGORIES, type CategoryKey } from "@/lib/categories";
 import { payoff } from "@/lib/finance";
 import type { Movement } from "@/lib/flows";
@@ -43,7 +48,8 @@ const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateStri
 const it = (n: number) => String(n).replace(".", ",");
 
 // Le rate hanno già il loro piano in Debiti: niente tetto
-const LIMITABLE = (Object.keys(CATEGORIES) as CategoryKey[]).filter((k) => k !== "rate");
+// Calcolate a ogni richiesta: comprendono le categorie personalizzate, registrate leggendo le regole
+const limitable = () => (Object.keys(CATEGORIES) as CategoryKey[]).filter((k) => k !== "rate");
 
 /** Questo mese, budget per categoria, obiettivo di risparmio, spese ricorrenti e fine dei debiti. */
 export default async function BudgetPage({ searchParams }: PageProps<"/budget">) {
@@ -60,11 +66,12 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
   let accounts: FundAccount[] = [];
   let hasBanks = false;
   let error: string | null = null;
+  let deadlines: Deadline[] = [];
   if (hasStore()) {
     try {
       const psu = psuHeadersFrom(await headers());
       // Prima i movimenti: scalano le rate passate, poi i debiti sono aggiornati
-      const movesP = listSessions().then((s) => (s.length ? loadMovements(psu).then((r) => r.moves) : []));
+      const movesP = listSessions().then((s) => (s.length ? loadMovements(psu).then((r) => analysisMoves(r.moves)) : []));
       // Liquidità come in Panoramica (conti in EUR letti + conti manuali) e quanto addebiteranno le carte
       let banks, manual, cards;
       [hasBanks, moves, debts, budget, banks, manual, cards] = await Promise.all([
@@ -77,6 +84,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
         loadCards(),
         listCatRules().catch(() => ({})), // già in memoria per loadCatOpts
       ]);
+      deadlines = await listDeadlines().catch(() => []);
       cat = await loadCatOpts(debts);
       cash =
         banks.flatMap((b) => b.accounts).reduce((t, a) => t + (a.currency === "EUR" && a.amount !== null ? a.amount : 0), 0) +
@@ -93,17 +101,21 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
   const p = periodCfg(budget);
   const month = periodOf(today, p);
   const range = periodRange(month, p);
-  const f = forecastMonth(moves, today, p);
+  // Spese programmate (Scadenze con importo e categoria) da oggi a fine mese
+  const planned = plannedInPeriod(deadlines, today, p);
+  const plannedTotal = planned.reduce((t, x) => t + x.amount, 0);
+  const f = forecastMonth(moves, today, p, planned);
   const rec = recurringSpending(moves, today, cat);
   const due = recurringDue(rec, today, p);
   const dueTotal = due.reduce((s, r) => s + r.amount, 0);
   const recTotal = rec.reduce((s, r) => s + r.amount, 0);
-  const lines = budgetLines(moves, budget.limits, today, cat, p);
+  const lines = budgetLines(moves, budget.limits, today, cat, p, planned);
+  const micro = microCfg(budget.micro);
   const usual = usualByCategory(moves, today, cat, p);
   const goal = budget.goal;
   const history = goal ? goalHistory(moves, goal, today, p) : [];
   const pace = (periodDay(today, p) / periodDays(month, p)) * 100;
-  const available = goal !== null ? f.income.expected - goal - f.spending.sofar - dueTotal : null;
+  const available = goal !== null ? f.income.expected - goal - f.spending.sofar - dueTotal - plannedTotal : null;
   const loans = debts
     .filter((d) => d.installment && d.amount > 0)
     .map((d) => ({ d, plan: payoff(d.amount, d.installment!, d.rate ?? 0) }));
@@ -175,6 +187,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
                 </>
               )}
               {due.length > 0 && <> Ho già tolto le spese fisse che devono ancora passare ({eur0(dueTotal)}).</>}
+              {planned.length > 0 && <> Ho già tolto anche le spese programmate ({eur0(plannedTotal)}).</>}
             </p>
           )}
           {due.length > 0 && (
@@ -185,6 +198,22 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
                   <span className="due-date">{shortDate(r.next)}</span>
                   <span className="tx-party">{displayParty(r.party)}</span>
                   <span className="due-amt">{eur(r.amount)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {planned.length > 0 && (
+            <div className="due-list">
+              <div className="due-head">
+                Spese programmate entro fine mese · <Link href="/scadenze">Scadenze</Link>
+              </div>
+              {planned.map((x) => (
+                <div key={`${x.id}-${x.date}`} className="due">
+                  <span className="due-date">{shortDate(x.date)}</span>
+                  <span className="tx-party">
+                    {x.name} <span className="tx-dim">· {CATEGORIES[x.category]?.label ?? x.category}</span>
+                  </span>
+                  <span className="due-amt">{eur(x.amount)}</span>
                 </div>
               ))}
             </div>
@@ -282,6 +311,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
                           </span>
                         )}
                         {b.usual !== null && <span>di solito {eur0(b.usual)} al mese</span>}
+                        {b.planned > 0 && <span>{eur0(b.planned)} programmate entro fine mese</span>}
                       </div>
                     </div>
                   );
@@ -407,7 +437,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
           <div className="form-title" style={{ fontSize: 15, marginTop: 6 }}>Tetto al mese per categoria</div>
           <p className="form-hint">Vuoto = nessun tetto. Accanto vedi quanto spendi di solito.</p>
           <div className="limit-grid">
-            {LIMITABLE.map((k) => {
+            {limitable().map((k) => {
               const u = usual.get(k);
               return (
                 <label key={k}>
@@ -421,6 +451,23 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
               );
             })}
           </div>
+          <div className="form-title" style={{ fontSize: 15, marginTop: 6 }}>Micro-spese</div>
+          <p className="form-hint">
+            Avviso quando in pochi giorni ci sono tanti piccoli acquisti nella stessa categoria o allo stesso negozio (il caffè, la spesina sotto casa). Le
+            spese una tantum, le commissioni e le bollette non contano.
+          </p>
+          <label>
+            Almeno quanti acquisti
+            <input name="microCount" type="number" inputMode="numeric" min={2} max={50} defaultValue={micro.count} />
+          </label>
+          <label>
+            Ognuno sotto (€)
+            <input name="microMax" inputMode="decimal" defaultValue={it(micro.max)} />
+          </label>
+          <label>
+            In quanti giorni
+            <input name="microDays" type="number" inputMode="numeric" min={1} max={31} defaultValue={micro.days} />
+          </label>
           <button className="btn btn-primary" type="submit">Salva</button>
         </form>
       )}

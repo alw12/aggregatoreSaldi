@@ -6,15 +6,17 @@ import { loadBonds, type BondView } from "./bonds";
 import { loadCards, type CreditCardView } from "./cards";
 import { listManualAccounts, type ManualAccount } from "./manual";
 import { listDebts, type Debt } from "./debts";
+import { debtOwed } from "./loan";
 import { listPossessions, type Possession } from "./beni";
 import { getPublicPension, listPensionFunds, type PensionFund, type PublicPension } from "./pension";
 import { fundView, summarizeFunds, type PensionFundView } from "./pension-calc";
 import { loadHistory, todayRome, type Snapshot } from "./history";
 import { loadMovements } from "./transactions";
+import { analysisMoves } from "./analysis-store";
 import type { Movement } from "./flows";
 import { getBudget } from "./budget-store";
-import { listCatRules } from "./cat-store";
-import type { CatRules } from "./categories";
+import { listCatRules, listPatterns } from "./cat-store";
+import type { CatRules, PatternRule } from "./categories";
 import { EMPTY_BUDGET, type BudgetSettings } from "./budget";
 
 /** Tutti i dati dell'app in una volta, con gli stessi totali della Panoramica. */
@@ -31,10 +33,15 @@ export type Overview = {
   /** Con i versamenti mensili arrivati dopo l'ultimo aggiornamento già sommati. */
   pensionFunds: PensionFundView[];
   publicPension: PublicPension | null;
-  /** Movimenti dalla cache (vuoto se scaduta) e impostazioni del budget, per gli avvisi sul budget. */
+  /**
+   * Movimenti dalla cache (vuoto se scaduta) per budget, medie e avvisi: spese divise alla tua quota netta,
+   * senza le restituzioni, con le spese una tantum segnate (analysis.ts). Quelli della banca in `rawMoves`.
+   */
   moves: Movement[];
+  rawMoves: Movement[];
   budget: BudgetSettings;
   catRules: CatRules;
+  catPatterns: PatternRule[];
   history: Snapshot[];
   failed: number; // conti non letti, esclusi dai totali
   refreshing: boolean; // qualche banca è in rilettura in background
@@ -65,7 +72,7 @@ export type Overview = {
 };
 
 export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Promise<Overview> {
-  const [banks, portfolio, bonds, cards, manual, history, { moves, debts }, beni, budget, catRules, pensionFunds, publicPension] = await Promise.all([
+  const [banks, portfolio, bonds, cards, manual, history, { moves, debts }, beni, budget, catRules, pensionFunds, publicPension, catPatterns] = await Promise.all([
     loadDashboard(psu, opts),
     loadPortfolio().then(
       (holdings) => ({ holdings, error: null }),
@@ -84,8 +91,10 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
     listCatRules().catch(() => ({}) as CatRules),
     listPensionFunds().catch(() => [] as PensionFund[]),
     getPublicPension().catch(() => null),
+    listPatterns().catch(() => [] as PatternRule[]),
   ]);
 
+  const adjusted = await analysisMoves(moves).catch(() => moves);
   const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
   const eurAccounts = banks.flatMap((b) => b.accounts).filter((a) => a.currency === "EUR" && a.amount !== null);
   const cash = sum(eurAccounts, (a) => a.amount ?? 0) + sum(manual.filter((a) => a.currency === "EUR"), (a) => a.amount);
@@ -97,7 +106,8 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
   const funds = pensionFunds.map((f) => fundView(f, date));
   const pension = summarizeFunds(funds);
   const cardsDebt = sum(cards, (c) => c.balance);
-  const debtsTotal = sum(debts, (d) => d.amount);
+  // Con il contratto conta il capitale residuo, non la somma delle rate che mancano (dentro ci sono gli interessi futuri)
+  const debtsTotal = sum(debts, (d) => debtOwed(d, date));
   const invested = holdings + bondsValue;
   const net = cash + invested - cardsDebt - debtsTotal;
 
@@ -131,9 +141,11 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
     beni,
     pensionFunds: funds,
     publicPension,
-    moves,
+    moves: adjusted,
+    rawMoves: moves,
     budget,
     catRules,
+    catPatterns,
     history,
     failed,
     refreshing: banks.some((b) => b.refreshing),

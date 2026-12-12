@@ -1,3 +1,4 @@
+import { catOptsOf } from "./categories";
 /**
  * Risposte del bot Telegram ai comandi e ai pulsanti: testo HTML e tastiera. Dipendono solo dalla panoramica
  * già caricata (nessuna lettura in banca), così si possono testare (bot-replies.test.ts).
@@ -13,6 +14,8 @@ import { moveDetails } from "./move-details";
 import { displayParty } from "./party";
 import { byAssetClass, byInstrument } from "./portfolio";
 import { payoff } from "./finance";
+import { debtOwed } from "./loan";
+import { todayRome } from "./history";
 import { escapeHtml as h, money } from "./spend-notify";
 import { periodCfg, periodName, periodOf, periodRange, periodStart } from "./period";
 import { previousPeriod } from "./compare";
@@ -59,7 +62,7 @@ const rangeOf = (o: Overview, key: string) => {
   return r ? ` · ${r}` : "";
 };
 
-const catOpts = (o: Overview): CatOpts => ({ installments: o.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: o.catRules });
+const catOpts = (o: Overview): CatOpts => (catOptsOf(o));
 
 /** Pulsante che apre la scheda di un movimento. */
 function moveButton(m: Movement): Button[] {
@@ -208,7 +211,7 @@ export function monthReply(o: Overview, today: string): Reply {
 }
 
 export function movesReply(o: Overview): Reply {
-  const list = o.moves.filter((m) => m.kind !== "internal").slice(0, 12);
+  const list = (o.rawMoves ?? o.moves).filter((m) => m.kind !== "internal").slice(0, 12);
   const lines = ["📋 <b>Ultimi movimenti</b> (tocca per i dettagli)"];
   if (!list.length) lines.push("Nessun movimento salvato.");
   return { text: lines.join("\n") + movesNote(o), buttons: [...list.map(moveButton), BACK] };
@@ -216,7 +219,7 @@ export function movesReply(o: Overview): Reply {
 
 /** Scheda di un movimento: tutto quello che dice la banca. */
 export function moveDetailReply(o: Overview, key: string): Reply {
-  const m = o.moves.find((x) => moveKey(x.id) === key);
+  const m = (o.rawMoves ?? o.moves).find((x) => moveKey(x.id) === key);
   if (!m) return { text: "Movimento non più tra quelli salvati.", buttons: [BACK] };
   const d = moveDetails(m);
   const cat = categorize(m, catOpts(o));
@@ -244,7 +247,7 @@ export function moveDetailReply(o: Overview, key: string): Reply {
 export function searchReply(o: Overview, query: string, today: string): Reply {
   const q = query.trim().toLowerCase();
   if (q.length < 2) return { text: "Scrivi almeno 2 lettere, es. <code>/cerca esselunga</code>.", buttons: [BACK] };
-  const hits = o.moves.filter((m) => m.kind !== "internal" && (m.party.toLowerCase().includes(q) || m.info?.text?.toLowerCase().includes(q)));
+  const hits = (o.rawMoves ?? o.moves).filter((m) => m.kind !== "internal" && (m.party.toLowerCase().includes(q) || m.info?.text?.toLowerCase().includes(q)));
   if (!hits.length) return { text: `Nessun movimento con «${h(query)}».`, buttons: MENU };
   const spent = hits.filter((m) => m.amount < 0).reduce((s, m) => s - m.amount, 0);
   const cur = periodOf(today, per(o));
@@ -318,7 +321,7 @@ export function debtsReply(o: Overview): Reply {
   for (const d of o.debts) {
     const p = d.installment && d.rate !== null && d.rate !== undefined ? payoff(d.amount, d.installment, d.rate) : null;
     const info = [d.installment ? `rata ${eur(d.installment)}` : null, p ? `${p.months} mesi` : null, d.dueDate ? `scade ${shortDay(d.dueDate)}` : null].filter(Boolean);
-    lines.push(`• ${h(d.name)}: ${eur(d.amount)}${info.length ? ` · ${info.join(" · ")}` : ""}`);
+    lines.push(`• ${h(d.name)}: ${eur(debtOwed(d, todayRome()))}${info.length ? ` · ${info.join(" · ")}` : ""}`);
   }
   if (!o.debts.length) lines.push("Nessun debito.");
   lines.push("", `<b>Carte: ${eur(o.totals.cards)} da addebitare</b>`);

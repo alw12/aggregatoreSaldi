@@ -87,3 +87,22 @@ export async function renameTag(from: string, to: string | null): Promise<number
   }
   return changed;
 }
+
+const ONE_OFF_KEY = "saldi:tags:oneoff";
+
+/** Etichette segnate come una tantum (oltre a "Una tantum", che lo è sempre). */
+export async function listOneOffTags(): Promise<string[]> {
+  const r = redis();
+  if (!r) return [];
+  return ((await r.smembers(ONE_OFF_KEY).catch(() => [])) ?? []).filter((x): x is string => typeof x === "string");
+}
+
+export async function setOneOffTag(tag: string, on: boolean): Promise<void> {
+  const r = redis();
+  if (!r) throw new Error("Storage non configurato");
+  const name = cleanTag(tag);
+  if (!name) return;
+  const existing = (await listOneOffTags()).filter((t) => sameTag(t, name));
+  if (existing.length) await r.srem(ONE_OFF_KEY, ...existing);
+  if (on) await r.sadd(ONE_OFF_KEY, name);
+}

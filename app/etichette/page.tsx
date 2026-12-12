@@ -8,8 +8,9 @@ import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
 import { listDebts } from "@/lib/debts";
 import { loadCatOpts } from "@/lib/cat-store";
-import { loadTagStore } from "@/lib/tag-store";
+import { listOneOffTags, loadTagStore } from "@/lib/tag-store";
 import { resolveTags, sameTag, tagSummaries, type TagSummary } from "@/lib/tags";
+import { isOneOffTag, ONE_OFF_TAG } from "@/lib/analysis";
 import { displayParty } from "@/lib/party";
 import type { Movement } from "@/lib/flows";
 import { getTrip } from "@/lib/trip-store";
@@ -34,6 +35,7 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
   const sp = await searchParams;
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).trim() : "");
   let list: TagSummary[] = [];
+  let oneOff: string[] = [];
   let trip: Trip | null = null;
   let tripSum: TripSummary | null = null;
   const today = todayRome();
@@ -49,6 +51,7 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
           listDebts().catch(() => []).then(loadCatOpts),
         ]);
         list = tagSummaries(data.moves, resolveTags(data.moves, store), cat);
+        oneOff = await listOneOffTags().catch(() => []);
         trip = await getTrip();
         if (trip) tripSum = tripSummary(data.moves, trip, today);
       }
@@ -64,7 +67,8 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
       <h1 className="page-title">Etichette</h1>
       <p className="page-lead">
         Un viaggio, dei lavori in casa, un regalo di gruppo: dai la stessa etichetta ai movimenti e qui vedi quanto è costato in tutto, anche con le spese sparse in mesi e
-        categorie diverse. Le etichette si danno da <Link href="/movimenti">Movimenti</Link>, toccando un movimento.
+        categorie diverse. Le etichette si danno da <Link href="/movimenti">Movimenti</Link>, toccando un movimento. Le etichette <strong>una tantum</strong> (regali,
+        viaggi, elettronica; “{ONE_OFF_TAG}” lo è sempre) tengono quelle spese fuori da medie, spesa abituale e avvisi del budget: contano nei totali e nei report compaiono a parte.
       </p>
 
       {error && <div className="notice error">{error}</div>}
@@ -126,6 +130,24 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
       {sel && (
         <>
           <h2 className="report-month">🏷 {sel.name}</h2>
+          <form method="post" action="/api/tags" className="row-actions" style={{ justifyContent: "flex-start" }}>
+            <input type="hidden" name="action" value="oneoff" />
+            <input type="hidden" name="tag" value={sel.name} />
+            {isOneOffTag(sel.name, oneOff) ? (
+              <>
+                <span className="tx-tag">una tantum</span>
+                {!isOneOffTag(sel.name, []) && (
+                  <button className="btn btn-ghost" type="submit" name="on" value="0">
+                    Non è una tantum
+                  </button>
+                )}
+              </>
+            ) : (
+              <button className="btn btn-ghost" type="submit" name="on" value="1" title="Regali, viaggi, elettronica: contano nei totali, non nelle medie né negli avvisi del budget">
+                Segna come una tantum
+              </button>
+            )}
+          </form>
           <p className="chart-note">
             {sel.count} {sel.count === 1 ? "movimento" : "movimenti"}, {span(sel)}
             {days(sel) > 1 && ` (${days(sel)} giorni)`}.

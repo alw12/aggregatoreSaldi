@@ -3,6 +3,8 @@ import { getDeadline, removeDeadline, saveDeadline } from "@/lib/deadline-store"
 import { afterDone, DOCUMENT_REMIND_DAYS, DOCUMENTS, MAX_REMIND_DAYS, type Repeat } from "@/lib/deadlines";
 import { parseNumber } from "@/lib/parse";
 import { todayRome } from "@/lib/history";
+import { isCategory } from "@/lib/categories";
+import { listCustomCategories } from "@/lib/cat-store";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const REPEATS: Repeat[] = ["none", "monthly", "yearly"];
@@ -47,6 +49,11 @@ export async function POST(request: NextRequest) {
   const years = Number(String(form.get("years") ?? doc?.years ?? "1").trim() || "1");
   const note = String(form.get("note") ?? "").trim().slice(0, 200) || (trial ? "Prova gratuita: se non ti serve, disdici prima del rinnovo." : null);
 
+  await listCustomCategories().catch(() => null);
+  const rawCat = String(form.get("category") ?? "").trim();
+  if (rawCat && !isCategory(rawCat)) return back(request, { error: "Categoria non valida" });
+  const category = rawCat && isCategory(rawCat) ? rawCat : null;
+  if (category && (amount === null || amount <= 0)) return back(request, { error: "Una spesa programmata ha bisogno dell’importo" });
   if (!name) return back(request, { error: trial ? "Scrivi il servizio, es. Disney+" : "Scrivi cosa scade" });
   if (!DATE_RE.test(date) || Number.isNaN(Date.parse(date))) return back(request, { error: "Data non valida" });
   if (Number.isNaN(amount) || (amount !== null && amount < 0)) return back(request, { error: "Importo non valido" });
@@ -65,6 +72,7 @@ export async function POST(request: NextRequest) {
     note,
     updatedAt: new Date().toISOString(),
     ...(repeat === "yearly" && years > 1 ? { years } : {}),
+    ...(category ? { category } : {}),
   });
   return back(request);
 }

@@ -3,13 +3,14 @@ import type { Overview } from "@/lib/overview";
 import type { Movement } from "@/lib/flows";
 
 const TODAY = "2026-12-06";
-const state: { overview: Partial<Overview>; deadlines: unknown[]; goals: unknown[]; slips: unknown[] } = { overview: {}, deadlines: [], goals: [], slips: [] };
+const state: { overview: Partial<Overview>; deadlines: unknown[]; goals: unknown[]; slips: unknown[]; credits: unknown[] } = { overview: {}, deadlines: [], goals: [], slips: [], credits: [] };
 
 vi.mock("@/lib/history", async (orig) => ({ ...(await orig<object>()), todayRome: () => TODAY }));
 vi.mock("@/lib/overview", async (orig) => ({ ...(await orig<object>()), loadOverview: async () => state.overview }));
 vi.mock("@/lib/deadline-store", async (orig) => ({ ...(await orig<object>()), listDeadlines: async () => state.deadlines }));
 vi.mock("@/lib/goal-store", async (orig) => ({ ...(await orig<object>()), listGoals: async () => state.goals }));
 vi.mock("@/lib/pension", async (orig) => ({ ...(await orig<object>()), getPensionSettings: async () => ({ birthDate: null, retireAge: 67 }) }));
+vi.mock("@/lib/credit-store", async (orig) => ({ ...(await orig<object>()), listCredits: async () => state.credits }));
 vi.mock("@/lib/payslip-store", async (orig) => ({ ...(await orig<object>()), listPayslips: async () => state.slips }));
 
 const { buildTools, INSTRUCTIONS } = await import("@/lib/mcp-tools");
@@ -93,5 +94,120 @@ describe("strumenti del connettore", () => {
     expect(old.rispetto_al_netto_di_oggi).toBe(Math.round(((old.totale_netto as number) / 2000) * 100));
     expect((r.proiezione_fondo as { pensione_dal: string; scenari: unknown[] }).pensione_dal).toBe("2056-12");
     expect((r.proiezione_fondo as { scenari: unknown[] }).scenari).toHaveLength(3);
+  });
+});
+
+describe("debiti con il contratto", () => {
+  const compass = {
+    id: "compass",
+    name: "Prestito Compass",
+    amount: 6481.86,
+    dueDate: null,
+    note: null,
+    rate: null,
+    installment: 281.82,
+    updatedAt: "",
+    loan: { capital: 10_200, months: 48, installment: 276.82, collectionFee: 5, firstDue: "2024-11-30", dueDay: 30, insurancePremium: 612, insuranceFee: 271.67, insuranceRefundCost: 40 },
+  };
+  const old = { id: "marco", name: "Prestito da Marco", amount: 600, dueDate: null, note: null, rate: null, installment: 100, updatedAt: "" };
+
+  it("debiti_e_carte: TAEG, mesi e interessi dal piano, capitale residuo accanto al residuo", async () => {
+    state.overview = { ...state.overview, debts: [compass, old] as never, totals: { debts: 7081.86 } as never };
+    const r = await run("debiti_e_carte");
+    const [c, m] = r.debiti as Record<string, unknown>[];
+    expect(c.residuo).toBe(6481.86);
+    expect(Math.abs((c.capitale_residuo as number) - 5575.7)).toBeLessThan(0.05);
+    expect(Math.abs((c.taeg as number) - 15.62)).toBeLessThan(0.05);
+    expect(Math.abs((c.tan as number) - 13.63)).toBeLessThan(0.05);
+    expect(c.mesi_rimasti_stimati).toBe(23);
+    expect(c.rate_pagate).toBe(25);
+    expect(c.interessi_rimasti_stimati).toBeGreaterThan(700);
+    expect(c.ultima_rata).toBe("2028-10-30");
+    // Senza contratto né TAEG: mesi dal residuo diviso la rata, niente interessi
+    expect(m.taeg).toBeNull();
+    expect(m.mesi_rimasti_stimati).toBe(6);
+    expect(m.capitale_residuo).toBeNull();
+  });
+
+  it("simula_estinzione: le due modalità, il confronto e gli errori", async () => {
+    state.overview = { ...state.overview, debts: [compass, old] as never };
+    const r = await run("simula_estinzione", { debito: "compass", importo: 2000 });
+    expect(r.data).toBe(TODAY);
+    const rata = r.rata as Record<string, number>;
+    const durata = r.durata as Record<string, unknown>;
+    expect(rata.nuova_rata).toBeLessThan(276.82);
+    expect(durata.rate_in_meno).toBeGreaterThan(5);
+    expect(rata.penale).toBe(0);
+    expect((r.estinguere_o_investire as { in_breve: string }).in_breve).toContain("garantito");
+    const solo = await run("simula_estinzione", { debito: "Compass", importo: 2000, modalita: "durata" });
+    expect(solo.rata).toBeUndefined();
+    await expect(run("simula_estinzione", { debito: "marco", importo: 100 })).rejects.toThrow(/Prestiti con il contratto: Prestito Compass/);
+  });
+});
+
+describe("spese divise nel connettore", () => {
+  const cena: Movement = { id: "cena", date: "2026-12-03", amount: -60, currency: "EUR", party: "Pizzeria Da Gino", account: "Banca, conto", kind: "out" };
+  const back: Movement = { id: "back", date: "2026-12-05", amount: 20, currency: "EUR", party: "BONIFICO DA DOMENICO ROSSI", account: "Banca, conto", kind: "in" };
+  const credit = { id: "c1", person: "Domenico Rossi", amount: 20, date: "2026-12-03", note: null, moveId: "cena", party: "Pizzeria Da Gino", createdAt: "", closed: null, payments: [{ date: "2026-12-04", amount: 5, how: "contanti" }] };
+
+  it("crediti_persone, movimenti con la quota e spese_per_categoria lordo/netto", async () => {
+    state.credits = [credit];
+    const raw = [back, cena];
+    state.overview = { ...state.overview, rawMoves: raw, moves: [{ ...back, amount: 5, gross: 20 }, { ...cena, amount: -40, gross: -60 }], budget: { limits: { ristoranti: 100 }, goal: null } as never };
+    const c = await run("crediti_persone");
+    expect(c.persone).toEqual([expect.objectContaining({ persona: "Domenico Rossi", anticipato: 20, restituito: 20, di_cui_a_mano: 5, manca: 0 })]);
+    const m = await run("movimenti", { dal: "2026-12-01" });
+    const list = m.movimenti as Record<string, unknown>[];
+    expect(list.find((x) => x.controparte === "Pizzeria Da Gino")).toMatchObject({ importo: -60, quota_mia: -40, etichette: [], una_tantum: false });
+    const s = await run("spese_per_categoria", { dal: "2026-12-01", al: "2026-12-06" });
+    expect(s).toMatchObject({ totale: 40, lordo: 60, netto: 40, una_tantum: 0 });
+    const b = await run("budget");
+    expect((b.tetti as Record<string, unknown>[])[0]).toMatchObject({ categoria: "Ristoranti e bar", speso: 40, lordo: 60, netto: 40, una_tantum: 0 });
+    state.credits = [];
+  });
+});
+
+describe("costo_conti", () => {
+  it("costi per banca dai movimenti della banca, con i suggerimenti", async () => {
+    const bp = (date: string, amount: number, party: string): Movement => ({ id: `${party}${date}`, date, amount, currency: "EUR", party, account: "BancoPosta, Conto", kind: amount < 0 ? "out" : "in" });
+    const raw = [
+      bp("2026-11-28", -1, "COMMISSIONI BONIFICO A Alessandro Stapane"),
+      bp("2026-11-21", -2, "CANONE CONTO Relativo a Ottobre 2026"),
+      bp("2026-11-21", 1, "Cashback Sconti Canone Conto Relativo A Ottobre 2026"),
+      { ...bp("2026-11-10", -40, "Bonifico a Mario Rossi"), account: "BBVA, Cuenta" },
+    ];
+    state.overview = { ...state.overview, rawMoves: raw, banks: [{ bank: "BancoPosta", accounts: [] }, { bank: "BBVA", accounts: [] }] as never };
+    const r = await run("costo_conti");
+    const banche = r.banche as { banca: string; totale_periodo: number; voci: { chiave: string }[] }[];
+    expect(banche[0]).toMatchObject({ banca: "BancoPosta", totale_periodo: 2 });
+    expect(banche[0].voci.map((v) => v.chiave).sort()).toEqual(["bonifico", "canone"]);
+    expect((r.suggerimenti as { voce: string; a: string }[]).find((x) => x.voce === "bonifico")).toMatchObject({ a: "BBVA" });
+  });
+});
+
+describe("salute_finanziaria", () => {
+  it("voto da 1 a 10 con le sei componenti e cosa porta al punto dopo", async () => {
+    const r = await run("salute_finanziaria");
+    expect(r.voto).toBeGreaterThanOrEqual(1);
+    expect(r.voto).toBeLessThanOrEqual(10);
+    const comp = r.componenti as { componente: string; voto: number; peso: number; obiettivo: string }[];
+    expect(comp.map((c) => c.componente)).toEqual(["autonomia", "risparmio", "rata", "tasso", "patrimonio", "pensione"]);
+    for (const c of comp) expect(c.voto).toBeGreaterThanOrEqual(0);
+    expect(Array.isArray(r.cosa_ti_porta_al_prossimo_punto)).toBe(true);
+    expect(r.andamento).toEqual([]); // senza storage nessuno storico
+    expect(r.pesi).toMatchObject({ autonomia: 25, pensione: 10 });
+  });
+});
+
+describe("funzioni minori", () => {
+  it("buoni_pasto e risparmi_ottenuti rispondono anche senza dati salvati", async () => {
+    expect((await run("buoni_pasto")).buoni_pasto).toBeNull();
+    expect(await run("risparmi_ottenuti")).toMatchObject({ totale_annuo: 0, azioni: [] });
+  });
+  it("budget e spese_ricorrenti hanno i campi nuovi", async () => {
+    const b = await run("budget");
+    expect(b.spese_programmate).toEqual([]);
+    const r = await run("spese_ricorrenti");
+    for (const x of r.spese as Record<string, unknown>[]) expect(x).toHaveProperty("stato");
   });
 });

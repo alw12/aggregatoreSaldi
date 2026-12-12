@@ -6,6 +6,7 @@ import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadOverview, type Overview } from "@/lib/overview";
 import { loadMovements } from "@/lib/transactions";
+import { analysisMoves } from "@/lib/analysis-store";
 import { averageMonth, monthlyFlows, type Movement } from "@/lib/flows";
 import { periodCfg, periodOf } from "@/lib/period";
 import { todayRome } from "@/lib/history";
@@ -44,7 +45,7 @@ export default async function GoalsPage({ searchParams }: PageProps<"/obiettivi"
     try {
       const psu = psuHeadersFrom(await headers());
       [moves, o, goals] = await Promise.all([
-        listSessions().then((s) => (s.length ? loadMovements(psu).then((r) => r.moves) : [])),
+        listSessions().then((s) => (s.length ? loadMovements(psu).then((r) => analysisMoves(r.moves)) : [])),
         loadOverview(psu),
         listGoals(),
       ]);

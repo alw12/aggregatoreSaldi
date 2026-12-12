@@ -16,7 +16,10 @@ describe("categorie di spesa", () => {
     expect(c("ENI STATION 123")).toBe("trasporti");
     expect(c("New Gas Network Di Mando")).toBe("trasporti");
     expect(c("Unicoop Firenze Empoli")).toBe("spesa");
-    expect(c("CANONE CONTO Relativo a Agosto 2026")).toBe("altro");
+    expect(c("CANONE CONTO Relativo a Agosto 2026")).toBe("banca");
+    expect(c("COMMISSIONI BONIFICO A Alessandro Stapane")).toBe("banca");
+    expect(c("COMMISSIONI DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) Alessandro Stapane")).toBe("banca");
+    expect(c("Imposta di bollo e/c")).toBe("banca");
     expect(c("RATA FINANZIAMENTO COMPASS BANCA S.P.A.")).toBe("rate");
     expect(c("Metano Toscana - Empol")).toBe("trasporti");
     expect(c("PAGAMENTO POS TOSANO CALENZANO 12/09/2026")).toBe("spesa");
@@ -66,5 +69,48 @@ describe("categorie di spesa", () => {
     expect(categorize({ party: "Mc Donald S 2", amount: -8, currency: "EUR" }, { rules })).toBe("spesa");
     expect(categorize({ party: "SDD CORE 8812", amount: -281.82, currency: "EUR" }, { installments: [281.82], rules })).toBe("casa");
     expect(categorize({ party: "Mc Donald S 14", amount: -8, currency: "EUR" })).toBe("ristoranti");
+  });
+});
+
+describe("regole per nome e categorie personalizzate", () => {
+  const m = (party: string, date = "2026-12-01", text?: string) => ({ party, amount: -10, currency: "EUR", date, ...(text ? { info: { text } } : {}) });
+
+  it("jolly sul nome pulito, regex tra barre, descrizione", async () => {
+    const { compilePattern, patternMatches } = await import("@/lib/categories");
+    const rule = (pattern: string, field: "controparte" | "descrizione" = "controparte", since: string | null = null) => ({ pattern, field, since });
+    expect(patternMatches(rule("Bim*"), m("PAGAMENTO POS BIM Firenze Gigli 03/10/2026 18.16 Campi Bisenzi Op.673177 carta *"))).toBe(true);
+    expect(patternMatches(rule("Bim*"), m("Bim Firenze Gigli"))).toBe(true);
+    expect(patternMatches(rule("Bim*"), m("Combimarket"))).toBe(false);
+    expect(patternMatches(rule("Nespresso*"), m("NESPRESSO ITALIANA SPA"))).toBe(true);
+    expect(patternMatches(rule("/caff[eè]/"), m("Bar Caffè Centrale"))).toBe(true);
+    expect(patternMatches(rule("bim", "descrizione"), m("Pos", "2026-12-01", "acquisto bim capsule"))).toBe(true);
+    // Con "since" vale solo dai movimenti di quel giorno in poi
+    expect(patternMatches(rule("Bim*", "controparte", "2026-12-05"), m("Bim Firenze", "2026-12-01"))).toBe(false);
+    expect(compilePattern("/[/")).toBeNull();
+    expect(compilePattern("a.b(c)*")!.test("a.b(c)xyz")).toBe(true);
+  });
+
+  it("ordine: correzione della controparte, poi regole, poi rate e regole automatiche", async () => {
+    const { categorize } = await import("@/lib/categories");
+    const patterns = [{ id: "1", pattern: "Bim*", field: "controparte" as const, category: "spesa" as const, since: null, createdAt: "" }];
+    expect(categorize(m("BIM Firenze Gigli"), { patterns })).toBe("spesa");
+    expect(categorize(m("BIM Firenze Gigli"), { patterns, rules: { "bim firenze gigli": "shopping" } })).toBe("shopping");
+    expect(categorize(m("BIM Firenze Gigli"))).toBe("ristoranti");
+  });
+
+  it("categorie personalizzate: registrate, riconosciute, tolte", async () => {
+    const { CATEGORIES, categorize, customKey, isCategory, registerCategories, spendingByCategory } = await import("@/lib/categories");
+    expect(customKey("Caffè & co.")).toBe("x_caffe_co");
+    registerCategories({ x_caffe: { label: "Caffè", color: 3 } });
+    expect(isCategory("x_caffe")).toBe(true);
+    const patterns = [{ id: "1", pattern: "Nespresso*", field: "controparte" as const, category: "x_caffe" as const, since: null, createdAt: "" }];
+    expect(categorize(m("Nespresso Boutique"), { patterns })).toBe("x_caffe");
+    const rows = spendingByCategory([{ id: "a", kind: "out", account: "x", ...m("Nespresso Boutique") }], "2026-12-01", "2026-12-31", { patterns });
+    expect(rows[0]).toMatchObject({ key: "x_caffe", label: "Caffè", total: 10 });
+    registerCategories({});
+    expect(isCategory("x_caffe")).toBe(false);
+    expect(CATEGORIES.spesa.label).toBe("Spesa");
+    // La regola verso una categoria tolta non vale più
+    expect(categorize(m("Nespresso Boutique"), { patterns })).toBe("altro");
   });
 });

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { loadMovements } from "@/lib/transactions";
-import { addTag, removeTag, renameTag } from "@/lib/tag-store";
+import { addTag, removeTag, renameTag, setOneOffTag } from "@/lib/tag-store";
 
 /** Solo indirizzi interni del sito, per tornare alla pagina da cui si è partiti. */
 const backTo = (v: FormDataEntryValue | null, fallback: string) => {
@@ -31,6 +31,10 @@ export async function POST(request: NextRequest) {
       const to = String(form.get("to") ?? "").slice(0, 100);
       await renameTag(tag, to);
       back = `/etichette?t=${encodeURIComponent(to.replace(/\s+/g, " ").trim())}`;
+    } else if (action === "oneoff") {
+      // Le spese con questa etichetta contano nei totali ma non in medie, spesa abituale e avvisi del budget
+      await setOneOffTag(tag, form.get("on") === "1");
+      back = `/etichette?t=${encodeURIComponent(tag)}`;
     } else if (action === "delete") {
       await renameTag(tag, null);
       back = "/etichette?ok=deleted";

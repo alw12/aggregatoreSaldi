@@ -1,4 +1,5 @@
 import "server-only";
+import { catOptsOf } from "./categories";
 import { redis } from "./store";
 import type { Deadline, DueItem } from "./deadlines";
 import { buildCalendar, dueReminders, reminderMessage } from "./deadlines";
@@ -39,13 +40,12 @@ export async function removeDeadline(id: string): Promise<void> {
 
 /** Il calendario con le scadenze manuali e quelle ricavate da carte, debiti, spese ricorrenti e buoni. */
 export function calendarFor(o: Overview, manual: Deadline[], today: string, horizon = 90): DueItem[] {
-  const installments = o.debts.flatMap((d) => (d.installment ? [d.installment] : []));
   return buildCalendar(
     manual,
     {
       cards: o.cards,
       debts: o.debts,
-      recurring: recurringSpending(o.moves, today, { installments, rules: o.catRules }).filter((r) => r.category !== "rate"),
+      recurring: recurringSpending(o.moves, today, catOptsOf(o)).filter((r) => r.category !== "rate"),
       bonds: o.bonds,
     },
     today,

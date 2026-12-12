@@ -1,10 +1,11 @@
 import "server-only";
+import { catOptsOf } from "./categories";
 import type { Tool } from "./mcp";
 import { loadOverview, changeSince, type Overview } from "./overview";
 import { todayRome } from "./history";
 import { computeAlerts } from "./alerts";
-import { findOddities } from "./anomalies";
-import { CATEGORIES, categorize, spendingByCategory, type CategoryKey, type CatOpts } from "./categories";
+import { findOddities, microCfg } from "./anomalies";
+import { CATEGORIES, categorize, isCategory, spendingByCategory, type CategoryKey, type CatOpts } from "./categories";
 import { budgetLines, forecastMonth, recurringDue, recurringSpending, displayParty } from "./budget";
 import { overviewRunway } from "./runway-funds";
 import { monthReport, reportMonths } from "./report";
@@ -29,6 +30,19 @@ import { goalProgress } from "./goals";
 import { INFLATION, PAYOUT_YEARS, projectPension, retirementMonth } from "./pension-projection";
 import { fundPayoutTax } from "./pension-tax";
 import { getPensionSettings } from "./pension";
+import { compareAlternatives, compareSentence, debtFigures, loanCosts, loanStatus, simulatePrepayment, type Simulation } from "./loan";
+import { getAlternatives } from "./debts";
+import { bankCosts } from "./bank-costs";
+import { loadTags } from "./tag-store";
+import { listCredits } from "./credit-store";
+import { creditStatuses, ledgerByPerson } from "./credits";
+import { getWeights, healthHistory, healthInput } from "./health-store";
+import { healthScore } from "./health";
+import { getMealSettings, listMealUses, listSavings, listSubMarks } from "./extras-store";
+import { mealWallet } from "./meal-wallet";
+import { savingsSummary } from "./savings-log";
+import { SUB_STATUS_LABELS, subMarkKey } from "./sub-reminders";
+import { plannedInPeriod } from "./planned";
 
 /**
  * Gli strumenti del connettore di Claude: solo lettura, solo dati già salvati (mai una lettura dalle
@@ -57,7 +71,7 @@ function context() {
   const overview = () => (o ??= loadOverview(NO_PSU, { cacheOnly: true }));
   const catOpts = async (): Promise<CatOpts> => {
     const ov = await overview();
-    return { installments: ov.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: ov.catRules };
+    return catOptsOf(ov);
   };
   const period = async (): Promise<PeriodCfg> => periodCfg((await overview()).budget);
   return { overview, catOpts, period, today: todayRome() };
@@ -145,13 +159,13 @@ export function buildTools(): Tool[] {
       name: "movimenti",
       title: "Movimenti",
       description:
-        "Elenco dei movimenti dei conti con filtri: periodo, categoria di spesa, tipo, testo nella controparte, conto. Importi con segno (− uscita, + entrata). Tipi: in = entrata, out = spesa, invest = soldi messi da parte (broker, buoni, salvadanai), internal = giroconti tra conti propri. Restituisce anche i totali del filtro.",
+        "Elenco dei movimenti dei conti con filtri: periodo, categoria di spesa, tipo, testo nella controparte, conto. Importi con segno (− uscita, + entrata), come sul conto; `quota_mia` è la parte dell'utente se la spesa è divisa con altri (null se non è divisa, 0 se l'entrata è solo una restituzione), `etichette` le etichette date al movimento e `una_tantum` se è una spesa una tantum (fuori da medie e avvisi del budget). Tipi: in = entrata, out = spesa, invest = soldi messi da parte (broker, buoni, salvadanai), internal = giroconti tra conti propri. Restituisce anche i totali del filtro.",
       inputSchema: {
         type: "object",
         properties: {
           dal: { type: "string", description: "Data iniziale YYYY-MM-DD (default: 90 giorni fa)", pattern: DATE },
           al: { type: "string", description: "Data finale YYYY-MM-DD compresa (default: oggi)", pattern: DATE },
-          categoria: { type: "string", description: "Solo spese di questa categoria", enum: CAT_KEYS },
+          categoria: { type: "string", description: `Solo spese di questa categoria: ${CAT_KEYS.join(", ")} o una categoria personalizzata (chiave x_…, vedi \`spese_per_categoria\`)` },
           tipo: { type: "string", description: "in, out, invest o internal", enum: ["in", "out", "invest", "internal"] },
           cerca: { type: "string", description: "Testo da cercare nella controparte o descrizione (senza maiuscole/minuscole)" },
           conto: { type: "string", description: "Testo da cercare nel nome della banca o del conto" },
@@ -168,7 +182,12 @@ export function buildTools(): Tool[] {
         const acc = typeof args.conto === "string" ? args.conto.toLowerCase() : null;
         const kind = args.tipo as Kind | undefined;
         const category = args.categoria as CategoryKey | undefined;
-        const found = o.moves.filter((m) => {
+        if (category && !isCategory(category)) throw new Error(`Categoria sconosciuta "${category}". Categorie: ${Object.keys(CATEGORIES).join(", ")}.`);
+        // Importi veri della banca; accanto la quota dell'utente se la spesa è divisa
+        const raw = o.rawMoves ?? o.moves;
+        const adjusted = new Map(o.moves.map((m) => [m.id, m]));
+        const tagged = await loadTags(raw).catch(() => new Map<string, string[]>());
+        const found = raw.filter((m) => {
           if (m.date < dal || m.date > al) return false;
           if (kind && m.kind !== kind) return false;
           if (q && !m.party.toLowerCase().includes(q) && !displayParty(m.party).toLowerCase().includes(q)) return false;
@@ -193,6 +212,9 @@ export function buildTools(): Tool[] {
             conto: m.account,
             tipo: m.kind,
             categoria: m.kind === "out" ? catLabel(categorize(m, cat)) : null,
+            etichette: tagged.get(m.id) ?? [],
+            una_tantum: !!adjusted.get(m.id)?.oneOff,
+            quota_mia: adjusted.get(m.id)?.gross !== undefined ? r2(adjusted.get(m.id)!.amount) : adjusted.has(m.id) ? null : 0,
           })),
         };
       },
@@ -201,7 +223,7 @@ export function buildTools(): Tool[] {
       name: "spese_per_categoria",
       title: "Spese per categoria",
       description:
-        "Spese di un periodo divise per categoria (casa e bollette, spesa, ristoranti, trasporti, abbonamenti, salute, shopping, rate, altro), con le controparti principali e il confronto con il periodo precedente della stessa durata. Default: mese in corso fino a oggi (il mese dei conti: dal 1° o dal giorno scelto in Budget, es. dal 27).",
+        "Spese di un periodo divise per categoria (casa e bollette, spesa, ristoranti, trasporti, abbonamenti, salute, shopping, rate, altro), con le controparti principali e il confronto con il periodo precedente della stessa durata. `totale` e `netto` sono la quota dell'utente (le spese divise con altri contano solo per la sua parte), `lordo` quanto è uscito dal conto, `una_tantum` la parte di spese una tantum (regali, viaggi…), che conta nei totali ma non nelle medie. Default: mese in corso fino a oggi (il mese dei conti: dal 1° o dal giorno scelto in Budget, es. dal 27).",
       inputSchema: {
         type: "object",
         properties: {
@@ -224,6 +246,9 @@ export function buildTools(): Tool[] {
           periodo: { dal, al, giorni: len },
           periodo_precedente: covered ? { dal: prevDal, al: prevAl } : null,
           totale: r2(now.reduce((s, c) => s + c.total, 0)),
+          lordo: r2(now.reduce((s, c) => s + c.gross, 0)),
+          netto: r2(now.reduce((s, c) => s + c.total, 0)),
+          una_tantum: r2(now.reduce((s, c) => s + c.oneOff, 0)),
           totale_precedente: before ? r2([...before.values()].reduce((s, v) => s + v, 0)) : null,
           categorie: now.map((c) => {
             const parties = new Map<string, number>();
@@ -232,6 +257,9 @@ export function buildTools(): Tool[] {
               categoria: c.label,
               chiave: c.key,
               totale: r2(c.total),
+              lordo: r2(c.gross),
+              netto: r2(c.total),
+              una_tantum: r2(c.oneOff),
               movimenti: c.moves.length,
               periodo_precedente: before ? r2(before.get(c.key) ?? 0) : null,
               principali: [...parties.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p, v]) => ({ controparte: p, totale: r2(v) })),
@@ -245,26 +273,34 @@ export function buildTools(): Tool[] {
       name: "budget",
       title: "Budget del mese",
       description:
-        "Tetti di spesa per categoria con lo speso del mese e la spesa abituale, l'obiettivo di risparmio, la previsione di fine mese (entrate, uscite, risparmio) e gli addebiti ricorrenti ancora attesi questo mese.",
+        "Tetti di spesa per categoria con lo speso del mese e la spesa abituale, l'obiettivo di risparmio, la previsione di fine mese (entrate, uscite, risparmio) e gli addebiti ricorrenti ancora attesi questo mese. `speso` e `netto` sono la quota dell'utente senza le spese una tantum (quelle confrontate con il tetto), `lordo` quanto è uscito dal conto in quella categoria, `una_tantum` le spese una tantum del mese, fuori dal tetto e dalla spesa abituale. `spese_programmate` sono le scadenze con importo e categoria che cadono da oggi a fine mese: sono già dentro le uscite previste e, per categoria, in `programmate`.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
-        const o = await ctx.overview();
+        const [o, deadlines] = await Promise.all([ctx.overview(), listDeadlines().catch(() => [])]);
         const cat = await ctx.catOpts();
         const p = await ctx.period();
-        const f = forecastMonth(o.moves, ctx.today, p);
+        const planned = plannedInPeriod(deadlines, ctx.today, p);
+        const f = forecastMonth(o.moves, ctx.today, p, planned);
         const due = recurringDue(recurringSpending(o.moves, ctx.today, cat), ctx.today, p);
         const mese = periodOf(ctx.today, p);
         return {
           mese,
           dal: periodStart(mese, p),
           al: periodEnd(mese, p),
-          tetti: budgetLines(o.moves, o.budget.limits, ctx.today, cat, p).map((l) => ({
-            categoria: l.label,
-            tetto: r2(l.limit),
-            speso: r2(l.spent),
-            percentuale: Math.round((l.spent / l.limit) * 100),
-            abituale_al_mese: r2n(l.usual),
-          })),
+          tetti: (() => {
+            const gross = new Map(spendingByCategory(o.moves, periodStart(mese, p), ctx.today, cat).map((c) => [c.key, c.gross]));
+            return budgetLines(o.moves, o.budget.limits, ctx.today, cat, p, planned).map((l) => ({
+              categoria: l.label,
+              tetto: r2(l.limit),
+              speso: r2(l.spent),
+              lordo: r2(gross.get(l.key) ?? 0),
+              netto: r2(l.spent),
+              una_tantum: r2(l.oneOff),
+              percentuale: Math.round((l.spent / l.limit) * 100),
+              abituale_al_mese: r2n(l.usual),
+              programmate: r2(l.planned),
+            }));
+          })(),
           obiettivo_risparmio_mensile: r2n(o.budget.goal),
           previsione_fine_mese:
             f.basis > 0
@@ -274,10 +310,47 @@ export function buildTools(): Tool[] {
                   uscite: { finora: r2(f.spending.sofar), previste: r2(f.spending.expected) },
                   messo_da_parte_finora: r2(f.invested),
                   risparmio_previsto: r2(f.saved),
+                  di_cui_spese_programmate: r2(f.planned),
                   mesi_usati_per_la_stima: f.basis,
                 }
               : null,
           ricorrenti_ancora_attesi: due.map((d) => ({ controparte: displayParty(d.party), importo: r2(d.amount), previsto_il: d.next, categoria: catLabel(d.category) })),
+          spese_programmate: planned.map((x) => ({ cosa: x.name, data: x.date, importo: r2(x.amount), categoria: catLabel(x.category) })),
+        };
+      },
+    },
+    {
+      name: "crediti_persone",
+      title: "Soldi da ricevere, per persona",
+      description:
+        "Registro dei crediti verso altre persone (spese anticipate o divise, per esempio con i coinquilini): per ognuno quanto ha avuto in tutto, quanto ha già restituito (bonifici riconosciuti dal nome e rimborsi registrati a mano, anche in contanti) e quanto manca, con l'elenco dei crediti aperti e la spesa da cui nascono.",
+      inputSchema: {
+        type: "object",
+        properties: { persona: { type: "string", description: "Solo questa persona (parte del nome)" } },
+        additionalProperties: false,
+      },
+      run: async (args) => {
+        const o = await ctx.overview();
+        const statuses = creditStatuses(await listCredits().catch(() => []), o.rawMoves ?? o.moves, ctx.today);
+        const q = typeof args.persona === "string" ? args.persona.toLowerCase() : null;
+        const keep = statuses.filter((s) => !q || s.credit.person.toLowerCase().includes(q));
+        const ledger = ledgerByPerson(keep);
+        return {
+          totale_da_ricevere: r2(ledger.reduce((s, p) => s + p.remaining, 0)),
+          persone: ledger.map((p) => ({ persona: p.person, anticipato: r2(p.lent), restituito: r2(p.returned), di_cui_a_mano: r2(p.cash), manca: r2(p.remaining), crediti_aperti: p.open, giorni_del_piu_vecchio: p.oldest, ultimo_anticipo: p.last })),
+          crediti: keep.slice(0, 100).map((s) => ({
+            persona: s.credit.person,
+            data: s.credit.date,
+            importo: r2(s.credit.amount),
+            restituito: r2(s.received),
+            manca: r2(s.remaining),
+            chiuso: s.settled,
+            spesa: s.credit.party ? displayParty(s.credit.party) : null,
+            divisa: s.credit.split ? { modo: s.credit.split.mode, persone: s.credit.split.with } : null,
+            rimborsi_a_mano: (s.credit.payments ?? []).map((p) => ({ data: p.date, importo: r2(p.amount), come: p.how })),
+            bonifici: s.repaid.map((m, i) => ({ data: m.date, importo: r2(s.repaidParts[i] ?? 0) })),
+            nota: s.credit.note,
+          })),
         };
       },
     },
@@ -285,10 +358,10 @@ export function buildTools(): Tool[] {
       name: "spese_ricorrenti",
       title: "Abbonamenti e spese fisse",
       description:
-        "Abbonamenti, bollette e altre spese che tornano ogni mese, riconosciute dai movimenti: importo al mese e all'anno, prossimo addebito, da quando, cambi di prezzo e quelli comparsi da poco. Le rate dei prestiti sono a parte (vedi anche `debiti_e_carte`).",
+        "Abbonamenti, bollette e altre spese che tornano ogni mese, riconosciute dai movimenti: importo al mese e all'anno, prossimo addebito, da quando, cambi di prezzo e quelli comparsi da poco. `stato` è \"da disdire\" o \"da rivedere\" se l'utente l'ha segnato (con promemoria su Telegram `promemoria_giorni_prima` del rinnovo), altrimenti null. Le rate dei prestiti sono a parte (vedi anche `debiti_e_carte`).",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
-        const o = await ctx.overview();
+        const [o, marks] = await Promise.all([ctx.overview(), listSubMarks()]);
         const cat = await ctx.catOpts();
         const s = subscriptions(o.moves, ctx.today, cat);
         const rate = recurringSpending(o.moves, ctx.today, cat).filter((r) => r.category === "rate");
@@ -308,6 +381,8 @@ export function buildTools(): Tool[] {
             prezzo_precedente: r2n(x.previous),
             prezzo_cambiato_il: x.changedAt,
             nuova: x.isNew,
+            stato: marks[subMarkKey(x)] ? SUB_STATUS_LABELS[marks[subMarkKey(x)].status] : null,
+            promemoria_giorni_prima: marks[subMarkKey(x)]?.remindDays ?? null,
           })),
           aumenti_ultimi_90_giorni: s.raised.map((x) => ({ controparte: displayParty(x.party), prima: r2(x.previous ?? 0), adesso: r2(x.amount), dal: x.changedAt })),
           rate_mensili: rate.map((x) => ({ controparte: displayParty(x.party), importo: r2(x.amount), prossima_prevista: x.next })),
@@ -318,7 +393,7 @@ export function buildTools(): Tool[] {
       name: "scadenze",
       title: "Scadenze",
       description:
-        "Calendario dei prossimi giorni: scadenze inserite dall'utente (bollo, assicurazione, revisione, tasse; con ripetizione e promemoria su Telegram) e quelle che Saldi conosce già (addebiti delle carte, debiti in scadenza, spese ricorrenti, buoni postali che scadono).",
+        "Calendario dei prossimi giorni: scadenze inserite dall'utente (bollo, assicurazione, revisione, tasse; con ripetizione e promemoria su Telegram; con importo e categoria sono spese programmate, che entrano nella previsione di fine mese e nel budget) e quelle che Saldi conosce già (addebiti delle carte, debiti in scadenza, spese ricorrenti, buoni postali che scadono).",
       inputSchema: {
         type: "object",
         properties: { giorni: { type: "integer", description: "Quanti giorni avanti (default 90)", minimum: 1, maximum: 365 } },
@@ -342,7 +417,7 @@ export function buildTools(): Tool[] {
             origine: i.source,
             si_ripete: repeatLabel(i.repeat, i.years),
           })),
-          inserite_dall_utente: manual.map((d) => ({ cosa: d.name, data: d.date, importo: r2n(d.amount), si_ripete: repeatLabel(d.repeat, d.years), promemoria_giorni_prima: d.remindDays, nota: d.note })),
+          inserite_dall_utente: manual.map((d) => ({ cosa: d.name, data: d.date, importo: r2n(d.amount), si_ripete: repeatLabel(d.repeat, d.years), promemoria_giorni_prima: d.remindDays, nota: d.note, spesa_programmata: !!(d.category && d.amount), categoria: d.category ? catLabel(d.category) : null })),
           nota: "Le scadenze singole già passate restano finché l'utente non le segna come fatte (tra_giorni negativo).",
         };
       },
@@ -387,7 +462,7 @@ export function buildTools(): Tool[] {
     {
       name: "report_mese",
       title: "Report di un mese",
-      description: "Report di un mese intero: entrate, spese, messo da parte, risparmio e tasso di risparmio, spese per categoria con il mese prima, le spese più grandi e se l'obiettivo è stato raggiunto.",
+      description: "Report di un mese intero: entrate, spese (alla quota dell'utente per le spese divise, con a parte quelle una tantum: regali, viaggi…), messo da parte, risparmio e tasso di risparmio, spese per categoria con il mese prima, le spese più grandi e se l'obiettivo è stato raggiunto.",
       inputSchema: {
         type: "object",
         properties: { mese: { type: "string", description: "Mese YYYY-MM (default: l'ultimo mese intero disponibile). Se il mese dei conti parte da un altro giorno (es. il 27), 2026-12 è dal 27 novembre al 26 dicembre", pattern: MONTH } },
@@ -401,7 +476,7 @@ export function buildTools(): Tool[] {
         if (!mese) throw new Error("Non ci sono ancora mesi interi nei movimenti salvati.");
         if (!months.includes(mese)) throw new Error(`Report non disponibile per ${mese}. Mesi disponibili: ${months.join(", ") || "nessuno"}.`);
         const r = monthReport(o.moves, mese, ctx.today, await ctx.catOpts(), o.budget.goal, p);
-        const tot = (x: typeof r.totals) => ({ entrate: r2(x.income), spese: r2(x.spending), messo_da_parte: r2(x.invested), risparmio: r2(x.saved), tasso_di_risparmio: x.rate === null ? null : Math.round(x.rate * 100) });
+        const tot = (x: typeof r.totals) => ({ entrate: r2(x.income), spese: r2(x.spending), di_cui_una_tantum: r2(x.oneOff ?? 0), messo_da_parte: r2(x.invested), risparmio: r2(x.saved), tasso_di_risparmio: x.rate === null ? null : Math.round(x.rate * 100) });
         return {
           mese: r.month,
           dal: periodStart(r.month, p),
@@ -409,7 +484,7 @@ export function buildTools(): Tool[] {
           mesi_disponibili: months,
           totali: tot(r.totals),
           mese_prima: r.prev ? tot(r.prev) : null,
-          categorie: r.categories.map((c) => ({ categoria: c.label, totale: r2(c.total), mese_prima: r2n(c.prev), movimenti: c.count })),
+          categorie: r.categories.map((c) => ({ categoria: c.label, totale: r2(c.total), una_tantum: r2(c.oneOff ?? 0), mese_prima: r2n(c.prev), movimenti: c.count })),
           spese_piu_grandi: r.biggest.map((b) => ({ data: b.date, controparte: displayParty(b.party), importo: r2(b.amount), categoria: catLabel(b.category) })),
           obiettivo: r.goal ? { importo: r2(r.goal.amount), raggiunto: r.goal.reached } : null,
         };
@@ -473,28 +548,214 @@ export function buildTools(): Tool[] {
     {
       name: "debiti_e_carte",
       title: "Debiti e carte",
-      description: "Debiti e prestiti (importo residuo, rata, TAEG, mesi e interessi che restano) e carte di credito (speso da addebitare, plafond, data di addebito).",
+      description:
+        "Debiti e prestiti e carte di credito. Per ogni debito: `residuo` è l'importo registrato (per i prestiti di solito la somma delle rate che restano, spese d'incasso comprese), `capitale_residuo` il capitale vero da restituire estinguendo oggi (solo se ci sono i numeri del contratto), rata, TAEG effettivo (calcolato dal contratto con le spese d'incasso, altrimenti quello inserito), TAN, costo reale senza la polizza finanziata, mesi e interessi che restano. `totale_debiti` è quello che pesa sul patrimonio netto: il capitale residuo dei prestiti con contratto, l'importo registrato degli altri. Carte: speso da addebitare, plafond, data di addebito.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();
         return {
           totale_debiti: r2(o.totals.debts),
           debiti: o.debts.map((d) => {
-            const p = d.installment && d.rate !== null && d.rate !== undefined ? payoff(d.amount, d.installment, d.rate) : null;
+            const f = debtFigures(d, ctx.today, payoff);
             return {
+              id: d.id,
               nome: d.name,
               residuo: r2(d.amount),
+              capitale_residuo: r2n(f.capitalLeft),
               rata_mensile: r2n(d.installment),
-              taeg: d.rate ?? null,
+              taeg: f.taeg === null ? null : Math.round(f.taeg * 100) / 100,
+              tan: f.tan,
+              taeg_sulla_rata_base: f.taegBase,
+              taeg_dichiarato: f.declaredTaeg,
+              taeg_non_torna: f.taegMismatch,
+              costo_reale_senza_polizza: f.realCost,
               scadenza: d.dueDate,
               rata_scalata_in_automatico: !!d.autoPay,
-              mesi_rimasti_stimati: p?.months ?? null,
-              interessi_rimasti_stimati: p ? r2(p.interest) : null,
+              rate_pagate: f.paid,
+              mesi_rimasti_stimati: f.monthsLeft,
+              interessi_rimasti_stimati: r2n(f.interestLeft),
+              somma_rate_rimanenti: r2n(f.installmentsLeft),
+              ultima_rata: f.lastDue,
+              calcolato_da: f.source === "contratto" ? "piano d'ammortamento del contratto" : f.source === "stima" ? "stima da residuo, rata e TAEG" : null,
+              contratto: d.loan
+                ? {
+                    capitale_iniziale: r2(d.loan.capital),
+                    durata_mesi: d.loan.months,
+                    rata_base: r2(d.loan.installment),
+                    spese_incasso_mensili: r2(d.loan.collectionFee),
+                    data_prima_rata: d.loan.firstDue,
+                    giorno_addebito: d.loan.dueDay ?? null,
+                    polizza_premio: r2n(d.loan.insurancePremium),
+                    polizza_commissione: r2n(d.loan.insuranceFee),
+                    estinzioni_parziali: (d.loan.prepayments ?? []).map((p) => ({ data: p.date, importo: r2(p.amount), modalita: p.mode })),
+                  }
+                : null,
               nota: d.note,
             };
           }),
           totale_carte: r2(o.totals.cards),
           carte: o.cards.map((c) => ({ nome: c.name, ultime_cifre: c.last4, da_addebitare: r2(c.balance), plafond: r2n(c.limit), disponibile: r2n(c.available), prossimo_addebito: c.nextCharge })),
+        };
+      },
+    },
+    {
+      name: "simula_estinzione",
+      title: "Simula un'estinzione anticipata",
+      description:
+        "Cosa succede restituendo prima una parte (o tutto) di un prestito con i numeri del contratto: per `rata` (riduci la rata) e `durata` (riduci la durata) la nuova rata o la nuova data di fine, le rate in meno, gli interessi e le spese risparmiati, la penale massima (art. 125-sexies TUB), il rimborso della polizza non goduta, il guadagno netto e il rendimento annuo dei soldi messi nell'estinzione, confrontato con conto, buoni postali ed ETF.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          debito: { type: "string", description: "Nome (o parte del nome) o id del debito, come in `debiti_e_carte`" },
+          importo: { type: "number", description: "Euro da restituire (oltre il capitale residuo vale come estinzione totale)", minimum: 1 },
+          data: { type: "string", description: "Giorno dell'estinzione YYYY-MM-DD (default: oggi)", pattern: DATE },
+          modalita: { type: "string", description: "rata = riduci la rata, durata = riduci la durata (default: entrambe)", enum: ["rata", "durata"] },
+        },
+        required: ["debito", "importo"],
+        additionalProperties: false,
+      },
+      run: async (args) => {
+        const o = await ctx.overview();
+        const q = String(args.debito).toLowerCase().trim();
+        const withLoan = o.debts.filter((d) => d.loan);
+        const d = withLoan.find((x) => x.id === args.debito) ?? withLoan.find((x) => x.name.toLowerCase().includes(q));
+        if (!d) {
+          const names = withLoan.map((x) => x.name);
+          throw new Error(names.length ? `Debito non trovato. Prestiti con il contratto: ${names.join(", ")}.` : "Nessun debito ha i numeri del contratto: inseriscili in Debiti su Saldi.");
+        }
+        const date = (args.data as string) ?? ctx.today;
+        const amount = args.importo as number;
+        const modes = args.modalita ? [args.modalita as "rata" | "durata"] : (["rata", "durata"] as const);
+        const costs = loanCosts(d.loan!)!;
+        const st = loanStatus(d.loan!, date);
+        const show = (s: Simulation | null) =>
+          s && {
+            importo_rimborsato: r2(s.amount),
+            estinzione_totale: s.full,
+            penale: r2(s.penalty),
+            rimborso_polizza: r2(s.insuranceRefund),
+            esborso: r2(s.cashOut),
+            nuova_rata: r2n(s.newInstallment),
+            nuova_data_fine: s.newEnd,
+            rate_in_meno: s.installmentsSaved,
+            interessi_risparmiati: r2(s.interestSaved),
+            spese_incasso_risparmiate: r2(s.feesSaved),
+            guadagno_netto: r2(s.netSaving),
+            rendimento_annuo: s.annualReturn === null ? null : Math.round(s.annualReturn * 100) / 100,
+          };
+        const sims = Object.fromEntries(modes.map((m) => [m, show(simulatePrepayment(d.loan!, amount, date, m))]));
+        if (Object.values(sims).every((x) => !x)) throw new Error("Niente da simulare: il prestito è già finito in quella data.");
+        const alts = compareAlternatives(costs.taeg, await getAlternatives());
+        return {
+          debito: d.name,
+          data: date,
+          prima: { capitale_residuo: r2(st.capitalLeft), rate_restanti: st.left, interessi_restanti: r2(st.interestLeft), ultima_rata: st.lastDue, rata_base: r2(d.loan!.installment) },
+          ...sims,
+          estinguere_o_investire: {
+            tasso_del_debito: Math.round(costs.taeg * 100) / 100,
+            alternative_nette: alts.map((a) => ({ alternativa: a.label, rendimento_netto: a.net, con_rischio: a.risky, rende_di_piu: a.better })),
+            in_breve: compareSentence(costs.taeg, alts),
+          },
+          nota: "Penale massima di legge: il contratto può prevederne una più bassa. Il rimborso della polizza è pro rata dei mesi non goduti meno le spese indicate; per le estinzioni parziali in proporzione al capitale rimborsato.",
+        };
+      },
+    },
+    {
+      name: "costo_conti",
+      title: "Quanto costano i conti correnti",
+      description:
+        "Costo dei conti correnti negli ultimi 12 mesi letti (o di quelli che ci sono): canoni, commissioni sui bonifici e sugli addebiti SEPA, bolli, prelievi e altre spese, riconosciuti dalle descrizioni (categoria Costi bancari), con cashback e rimborsi del canone tolti. Per banca e per voce, stima annua, e suggerimenti quando un servizio che si paga su un conto è gratis su un altro conto dell'utente.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      run: async () => {
+        const o = await ctx.overview();
+        const c = bankCosts(o.rawMoves ?? o.moves, ctx.today, o.banks.map((b) => b.bank));
+        return {
+          dati_disponibili: coverage(o.rawMoves ?? o.moves),
+          dal: c.from,
+          al: c.to,
+          mesi_letti: c.months,
+          totale_periodo: r2(c.total),
+          stima_annua: r2(c.yearly),
+          banche: c.banks.map((b) => ({
+            banca: b.bank,
+            totale_periodo: r2(b.total),
+            stima_annua: r2(b.yearly),
+            al_mese: r2(b.monthly),
+            cashback_e_rimborsi: r2(b.refunds),
+            voci: b.lines.map((l) => ({ voce: l.label, chiave: l.item, addebiti: l.count, totale_periodo: r2(l.total), stima_annua: r2(l.yearly), ultimo: l.last })),
+          })),
+          suggerimenti: c.suggestions.map((x) => ({ da: x.from, a: x.to, voce: x.item, risparmio_annuo: r2(x.yearly), testo: x.text })),
+        };
+      },
+    },
+    {
+      name: "salute_finanziaria",
+      title: "Voto della salute finanziaria",
+      description:
+        "Voto da 1 a 10 della salute finanziaria di oggi, con le sei componenti pesate (mesi di autonomia, tasso di risparmio, rate sul reddito, tasso medio dei debiti, patrimonio netto con e senza beni, fondo pensione): per ognuna voto 0-10, peso, valore misurato e obiettivo. In più l'andamento mese per mese (mese dei conti) e cosa porterebbe il voto al punto successivo. Spese e risparmio sono al netto delle spese divise e senza le spese una tantum.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      run: async () => {
+        const o = await ctx.overview();
+        const [weights, history] = await Promise.all([getWeights(), healthHistory()]);
+        const h = healthScore(healthInput(o, ctx.today), weights);
+        return {
+          voto: h.score,
+          prossimo_punto: h.nextScore,
+          componenti: h.parts.map((p) => ({
+            componente: p.key,
+            nome: p.label,
+            voto: p.score,
+            peso: p.weight,
+            valore: p.value === null ? null : Math.round(p.value * 1000) / 1000,
+            valore_in_parole: p.display,
+            obiettivo: p.target,
+          })),
+          cosa_ti_porta_al_prossimo_punto: h.next.map((n) => ({ componente: n.key, azione: n.text })),
+          andamento: history.slice(-12).map((m) => ({ mese: m.month, voto: m.score })),
+          pesi: weights,
+        };
+      },
+    },
+    {
+      name: "buoni_pasto",
+      title: "Buoni pasto",
+      description:
+        "Il conto dei buoni pasto, tenuto a mano: quanti ne ha l'utente adesso e quanto valgono, quanti ne arrivano al mese e quando, quanti ne ha usati dall'ultimo accredito e in media al mese, per quanti mesi bastano e gli ultimi usati. Non entrano in liquidità e patrimonio. null se il conto non è stato aperto (quelli arrivati dai cedolini sono in `stipendio`).",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      run: async () => {
+        const [s, uses] = await Promise.all([getMealSettings(), listMealUses()]);
+        if (!s) return { buoni_pasto: null, nota: "Conto dei buoni pasto non ancora aperto (pagina Buoni pasto)." };
+        const w = mealWallet(s, uses, ctx.today);
+        return {
+          ne_hai: w.count,
+          valore: r2(w.amount),
+          valore_unitario: r2(s.value),
+          al_mese: s.perMonth,
+          arrivano_il_giorno: s.day,
+          prossimo_accredito: w.nextCredit,
+          usati_dall_ultimo_accredito: w.usedThisMonth,
+          usati_in_media_al_mese: w.avgUse,
+          bastano_mesi: w.monthsLeft,
+          saldo_scritto_il: s.since,
+          mesi: w.months.map((m) => ({ mese: m.month, arrivati: m.credited, usati: m.used })),
+          ultimi_usati: uses.slice(0, 10).map((u) => ({ data: u.date, quanti: u.count, nota: u.note })),
+        };
+      },
+    },
+    {
+      name: "risparmi_ottenuti",
+      title: "Registro dei risparmi ottenuti",
+      description:
+        "Le azioni fatte dall'utente per spendere meno (es. \"Netflix Premium → Standard\", da dicembre 2026, 84 € l'anno): per ognuna il risparmio all'anno e al mese e quanto ha già fatto risparmiare; in totale il risparmio annuo di tutte le azioni, quello già ottenuto e quello dell'anno in corso.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      run: async () => {
+        const s = savingsSummary(await listSavings(), ctx.today);
+        return {
+          totale_annuo: s.yearly,
+          totale_mensile: s.monthly,
+          gia_risparmiato: s.realized,
+          risparmiato_quest_anno: s.thisYear,
+          azioni: s.items.map((a) => ({ azione: a.action, dal: a.date, all_anno: a.yearly, al_mese: a.monthly, gia_risparmiato: a.realized, nota: a.note })),
         };
       },
     },
@@ -633,13 +894,22 @@ export function buildTools(): Tool[] {
     {
       name: "cose_strane",
       title: "Avvisi e spese strane",
-      description: "Cose da sistemare (consensi in scadenza, budget superati, carte vicine al plafond…) e spese strane degli ultimi giorni: addebiti doppi, importi insoliti, nuove spese ricorrenti, aumenti.",
+      description: "Cose da sistemare (consensi in scadenza, budget superati, carte vicine al plafond…) e spese strane degli ultimi giorni: addebiti doppi, importi insoliti, nuove spese ricorrenti, aumenti e micro-spese (tipo `micro`: tanti piccoli acquisti in pochi giorni nella stessa categoria o allo stesso negozio, di default 4 sotto 15 € in 7 giorni, con conteggio e totale). Le spese una tantum (etichette segnate come tali: regali, viaggi…) non fanno scattare gli avvisi di budget né quelli di spesa insolita.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();
         return {
           avvisi: computeAlerts(o, ctx.today).map((a) => ({ livello: a.level, testo: a.text })),
-          spese_strane: findOddities(o.moves, ctx.today, await ctx.catOpts()).map((x) => ({ tipo: x.kind, testo: x.text, data: x.date })),
+          spese_strane: findOddities(o.moves, ctx.today, await ctx.catOpts(), microCfg(o.budget.micro)).map((x) => ({
+            tipo: x.kind,
+            testo: x.text,
+            data: x.date,
+            ...(x.kind === "micro" ? { conteggio: x.count, totale: r2(x.total ?? 0), categoria: x.category ? catLabel(x.category) : null } : {}),
+          })),
+          soglie_micro_spese: (() => {
+            const m = microCfg(o.budget.micro);
+            return { acquisti: m.count, sotto_euro: m.max, giorni: m.days };
+          })(),
         };
       },
     },
@@ -724,6 +994,7 @@ export const INSTRUCTIONS = [
   "Tutti gli strumenti sono in sola lettura. Gli importi sono in euro, le date in YYYY-MM-DD, l'ora di riferimento è Europe/Rome.",
   "Parti da `riepilogo`; per le spese usa `spese_per_categoria`, `movimenti` e `report_mese`; per abbonamenti e spese fisse `spese_ricorrenti`; per bollo, assicurazioni e addebiti in arrivo `scadenze`; per i traguardi di risparmio `obiettivi`; per stipendio e pensione `stipendio` e `pensione`.",
   "I saldi sono l'ultima lettura salvata (campo `letto`), non una lettura in tempo reale; i movimenti arrivano fino a 13 mesi indietro, ma la banca ne dà solo 90-120 giorni: quelli più vecchi ci sono solo se Saldi li aveva già letti (vedi il campo `dati_disponibili`).",
-  `Categorie di spesa: ${CAT_KEYS.map((k) => `${k} = ${catLabel(k)}`).join(", ")}.`,
+  `Categorie di spesa: ${CAT_KEYS.map((k) => `${k} = ${catLabel(k)}`).join(", ")}; l'utente può averne di personalizzate (chiave x_…), con regole per nome (es. Bim* → Spesa).`,
+  "Le spese divise con altri contano per la quota dell'utente (campi `netto` e `lordo`; chi deve cosa in `crediti_persone`); le spese una tantum (regali, viaggi, elettronica) contano nei totali ma non in medie, spesa abituale e avvisi.",
   "Rispondi in italiano. Non sei un consulente finanziario autorizzato: dai numeri e ragionamenti, non raccomandazioni di investimento personalizzate.",
 ].join(" ");
