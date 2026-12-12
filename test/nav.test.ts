@@ -13,14 +13,15 @@ describe("menu", () => {
     expect(locate("/investimenti")).toMatchObject({ group: { key: "patrimonio" }, item: { label: "Investimenti" } });
     expect(locate("/pensione").group.key).toBe("futuro");
     expect(locate("/obiettivi").group.key).toBe("futuro");
-    expect(locate("/730").group.key).toBe("strumenti");
-    expect(locate("/auto").group.key).toBe("strumenti");
+    expect(locate("/730")).toMatchObject({ group: { key: "futuro" }, item: { href: "/stipendio" } });
+    expect(locate("/auto")).toMatchObject({ group: { key: "patrimonio" }, item: { href: "/beni" } });
+    expect(locate("/backup").group.key).toBe("impostazioni");
+    expect(locate("/salute")).toMatchObject({ group: { key: "riepilogo" }, item: { label: "Salute" } });
     expect(locate("/report")).toMatchObject({ group: { key: "spese" }, item: { label: "Report" } });
     expect(locate("/andamento")).toMatchObject({ group: { key: "riepilogo" }, item: { label: "Andamento" } });
   });
 
   it("le pagine senza voce accendono quella da cui ci si arriva", () => {
-    expect(locate("/categorie").item?.href).toBe("/movimenti");
     expect(locate("/banca/abc").item?.href).toBe("/");
     expect(locate("/sconosciuta")).toMatchObject({ group: { key: "riepilogo" }, item: null });
   });
@@ -30,9 +31,17 @@ describe("menu", () => {
     expect(locate("/buoni").item?.href).toBe("/investimenti");
     expect(locate("/carte").item?.href).toBe("/debiti");
     expect(locate("/connect").item?.href).toBe("/conti");
-    expect(locate("/abbonamenti")).toMatchObject({ group: { key: "spese" }, item: { href: "/scadenze" } });
+    expect(locate("/scadenze")).toMatchObject({ group: { key: "riepilogo" }, item: { href: "/previsione" } });
+    expect(locate("/categorie")).toMatchObject({ group: { key: "spese" }, item: { href: "/movimenti" } });
+    expect(locate("/etichette").item?.href).toBe("/movimenti");
+    expect(locate("/anno").item?.href).toBe("/report");
+    expect(locate("/costo-conti")).toMatchObject({ group: { key: "spese" }, item: { label: "Spese fisse" } });
+    expect(locate("/risparmi").item?.href).toBe("/abbonamenti");
+    expect(locate("/buoni-pasto").item?.href).toBe("/stipendio");
+    expect(locate("/crediti")).toMatchObject({ group: { key: "spese" }, item: { label: "Da ricevere" } });
     expect(hubOf("/buoni")?.map((i) => i.href)).toEqual(["/investimenti", "/portfolio", "/buoni"]);
-    expect(hubOf("/movimenti")).toBeNull();
+    expect(hubOf("/movimenti")?.map((i) => i.href)).toEqual(["/movimenti", "/categorie", "/etichette"]);
+    expect(hubOf("/budget")).toBeNull();
   });
 
   it("ogni scheda è raggiungibile: la prima pagina di ogni gruppo di schede è nel menu, le altre no", () => {
@@ -41,6 +50,22 @@ describe("menu", () => {
       expect(hrefs.has(hub[0].href)).toBe(true);
       for (const i of hub.slice(1)) expect(hrefs.has(i.href)).toBe(false);
     }
+  });
+});
+
+describe("ogni pagina ha un posto nel menu", () => {
+  it("tutte le pagine dell'app (tranne accesso e OAuth) accendono una voce", async () => {
+    const { readdirSync, existsSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const app = join(__dirname, "..", "app");
+    const pages = readdirSync(app, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && existsSync(join(app, d.name, "page.tsx")))
+      .map((d) => `/${d.name}`)
+      .filter((p) => !["/login"].includes(p));
+    for (const p of pages) expect(locate(p).item, p).not.toBeNull();
+  });
+  it("al massimo cinque voci per gruppo: stanno in una riga sul telefono", () => {
+    for (const g of NAV) expect(g.items.length).toBeLessThanOrEqual(5);
   });
 });
 

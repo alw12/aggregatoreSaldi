@@ -1,33 +1,35 @@
 /**
- * Le sezioni dell'app in cinque gruppi: le stesse in testata (web) e nella barra in basso (telefono).
- * Le pagine affini (es. Portafoglio e Buoni) stanno sotto una voce sola e si passa dall'una all'altra
- * con le schede in cima alla pagina (HUBS).
+ * Le sezioni dell'app in cinque gruppi, per domanda: come sto (Riepilogo), dove vanno i soldi (Spese),
+ * cosa ho e cosa devo (Patrimonio), dove sto andando (Futuro), e le impostazioni. Gli stessi gruppi in
+ * testata (web) e nella barra in basso (telefono). Le pagine affini stanno sotto una voce sola e si passa
+ * dall'una all'altra con le schede in cima alla pagina (HUBS): così ogni pagina è raggiungibile dal menu
+ * in al massimo due tocchi, senza righe di voci troppo lunghe sul telefono.
  */
 export type NavItem = { href: string; label: string };
-export type NavGroup = { key: "riepilogo" | "spese" | "patrimonio" | "futuro" | "strumenti"; label: string; items: NavItem[] };
+export type NavGroup = { key: "riepilogo" | "spese" | "patrimonio" | "futuro" | "impostazioni"; label: string; items: NavItem[] };
 
 export const NAV: NavGroup[] = [
   {
-    // Come stai oggi, a colpo d'occhio, e come ci sei arrivato
+    // Come stai oggi, a colpo d'occhio, cosa sta per arrivare e com'è andata
     key: "riepilogo",
     label: "Riepilogo",
     items: [
       { href: "/", label: "Panoramica" },
+      { href: "/salute", label: "Salute" },
+      { href: "/previsione", label: "In arrivo" },
       { href: "/andamento", label: "Andamento" },
-      { href: "/previsione", label: "Previsione" },
-      { href: "/salute", label: "Salute finanziaria" },
-      { href: "/anno", label: "Il tuo anno" },
     ],
   },
   {
-    // Dove vanno i soldi, mese per mese, e cosa sta per uscire
+    // Dove vanno i soldi: i movimenti, il mese e l'anno, i tetti, le spese fisse, chi ti deve dei soldi
     key: "spese",
     label: "Spese",
     items: [
       { href: "/movimenti", label: "Movimenti" },
       { href: "/report", label: "Report" },
       { href: "/budget", label: "Budget" },
-      { href: "/scadenze", label: "Scadenze" },
+      { href: "/abbonamenti", label: "Spese fisse" },
+      { href: "/crediti", label: "Da ricevere" },
     ],
   },
   {
@@ -53,12 +55,10 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    // Azioni, calcoli e impostazioni
-    key: "strumenti",
-    label: "Strumenti",
+    // Come funziona Saldi: avvisi, Claude, accesso e copie dei dati
+    key: "impostazioni",
+    label: "Impostazioni",
     items: [
-      { href: "/auto", label: "Auto" },
-      { href: "/730", label: "Spese 730" },
       { href: "/avvisi", label: "Avvisi" },
       { href: "/claude", label: "Claude" },
       { href: "/accesso", label: "Accesso" },
@@ -70,8 +70,25 @@ export const NAV: NavGroup[] = [
 /** Pagine affini sotto una voce del menu: la prima è quella della voce, le altre si aprono dalle schede. */
 export const HUBS: NavItem[][] = [
   [
-    { href: "/conti", label: "Conti manuali" },
+    { href: "/previsione", label: "Saldo previsto" },
+    { href: "/scadenze", label: "Scadenze" },
+  ],
+  [
+    { href: "/movimenti", label: "Movimenti" },
+    { href: "/categorie", label: "Categorie e regole" },
+    { href: "/etichette", label: "Etichette" },
+  ],
+  [
+    { href: "/report", label: "Il mese" },
+    { href: "/anno", label: "Il tuo anno" },
+  ],
+  [
+    { href: "/abbonamenti", label: "Abbonamenti" },
     { href: "/costo-conti", label: "Costo dei conti" },
+    { href: "/risparmi", label: "Risparmi ottenuti" },
+  ],
+  [
+    { href: "/conti", label: "Conti manuali" },
     { href: "/connect", label: "Collega banca" },
   ],
   [
@@ -82,19 +99,15 @@ export const HUBS: NavItem[][] = [
   [
     { href: "/debiti", label: "Debiti" },
     { href: "/carte", label: "Carte di credito" },
-    { href: "/crediti", label: "Da ricevere" },
   ],
   [
-    { href: "/scadenze", label: "Prossime" },
-    { href: "/abbonamenti", label: "Abbonamenti" },
+    { href: "/beni", label: "Beni" },
+    { href: "/auto", label: "Auto" },
   ],
   [
     { href: "/stipendio", label: "Stipendio" },
     { href: "/buoni-pasto", label: "Buoni pasto" },
-  ],
-  [
-    { href: "/obiettivi", label: "Obiettivi" },
-    { href: "/risparmi", label: "Risparmi ottenuti" },
+    { href: "/730", label: "Spese 730" },
   ],
 ];
 
@@ -102,8 +115,6 @@ const top = (path: string) => `/${path.split("/")[1] ?? ""}`;
 
 // Pagine senza voce propria: si accendono quella e il gruppo da cui ci si arriva
 const ALIASES: Record<string, string> = {
-  "/categorie": "/movimenti",
-  "/etichette": "/movimenti",
   "/banca": "/",
   ...Object.fromEntries(HUBS.flatMap((hub) => hub.slice(1).map((i) => [i.href, hub[0].href]))),
 };

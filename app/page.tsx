@@ -10,6 +10,8 @@ import { computeAlerts } from "@/lib/alerts";
 import { addMonths, forecastMonth } from "@/lib/budget";
 import { listDeadlines } from "@/lib/deadline-store";
 import { plannedInPeriod } from "@/lib/planned";
+import { getWeights, healthInput } from "@/lib/health-store";
+import { healthScore } from "@/lib/health";
 import { overviewRunway } from "@/lib/runway-funds";
 import { reportMonths } from "@/lib/report";
 import { periodCfg, periodDay, periodOf } from "@/lib/period";
@@ -104,6 +106,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   // I punti della giornata (uno ogni 5 minuti mentre l'app è aperta): la scheda "Oggi" del grafico
   const intradayP = loadIntraday(24).catch(() => []);
   const deadlinesP = listDeadlines().catch(() => []);
+  const weightsP = getWeights().catch(() => undefined);
   let o: Overview;
   try {
     o = await loadOverview(psuHeadersFrom(await headers()));
@@ -120,7 +123,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     );
   }
 
-  const [inflation, intraday, deadlines] = await Promise.all([inflationP, intradayP, deadlinesP]);
+  const [inflation, intraday, deadlines, weights] = await Promise.all([inflationP, intradayP, deadlinesP, weightsP]);
   const { banks, manual: manualAccounts, holdings, portfolioError, bonds, cards, debts, pensionFunds, publicPension: pub, totals: t } = o;
   const classes = byAssetClass(holdings);
   const withCost = holdings.filter((h) => h.gain !== null);
@@ -132,6 +135,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   // Come finisce il mese dei conti, se ci sono abbastanza mesi interi di movimenti
   const forecast = o.moves.length ? forecastMonth(o.moves, today, per, plannedInPeriod(deadlines, today, per)) : null;
   const lastMoves = (o.rawMoves ?? o.moves).slice(0, LAST_MOVES);
+  // Il voto della salute finanziaria (il dettaglio e lo storico sono in /salute)
+  const health = o.moves.length ? healthScore(healthInput(o, today), weights) : null;
   const todayPoints = intraday.map((p) => ({ date: p.at, value: p.total }));
   // Ultimo mese di ogni conto dalle fotografie giornaliere, per la linea accanto al saldo
   const recentDays = o.days.slice(-30);
@@ -237,7 +242,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           {o.failed > 0 && <div className="notice">{o.failed} {o.failed === 1 ? "conto non letto, escluso" : "conti non letti, esclusi"} dai totali.</div>}
 
           {/* Quello che arriva: come finisce il mese e quanto dura la liquidità */}
-          {((forecast && forecast.basis > 0) || autonomy) && (
+          {((forecast && forecast.basis > 0) || autonomy || health) && (
             <div className="tiles stat-tiles">
               {forecast && forecast.basis > 0 && (
                 <Link href="/budget" className="tile tile-link">
@@ -258,6 +263,16 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                     {months1(autonomy.months)} {autonomy.months >= 0.95 && autonomy.months < 1.05 ? "mese" : "mesi"}
                   </span>
                   <span className="tile-sub">{runwayState(autonomy.months)} · {autonomy.account ? `con ${autonomy.account.name}` : `spese medie ${eur0(autonomy.monthly)} al mese`}</span>
+                </Link>
+              )}
+              {health && (
+                <Link href="/salute" className="tile tile-link">
+                  <IconBubble name="target" tone={health.score >= 7 ? "s1" : health.score >= 5 ? "warn" : "neg"} />
+                  <span className="tile-label">Salute finanziaria</span>
+                  <span className="tile-value">{months1(health.score)} / 10</span>
+                  <span className="tile-sub">
+                    {health.nextScore ? `cosa ti porta a ${health.nextScore}` : "al massimo"} · {[...health.parts].filter((p) => p.weight).sort((a, b) => a.score - b.score)[0]?.label.toLowerCase()} da migliorare
+                  </span>
                 </Link>
               )}
             </div>
