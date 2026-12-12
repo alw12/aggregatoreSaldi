@@ -1,4 +1,5 @@
 import "server-only";
+import { catOptsOf } from "./categories";
 import { redis } from "./store";
 import type { Overview } from "./overview";
 import type { Movement } from "./flows";
@@ -42,7 +43,7 @@ function movesFor(o: Overview, accountName: string | null): Movement[] {
 export async function loadForecast(o: Overview, today = todayRome(), override?: ForecastSettings): Promise<ForecastView> {
   const [settings, manual] = await Promise.all([override ? Promise.resolve(override) : getForecastSettings(), listDeadlines().catch(() => [])]);
   const account = settings.account ? (goalAccounts(o).find((a) => a.id === settings.account) ?? null) : null;
-  const cat = { installments: o.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: o.catRules };
+  const cat = catOptsOf(o);
   const forecast = forecastBalance({
     start: account ? account.amount : o.totals.cash,
     today,

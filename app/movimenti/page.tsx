@@ -346,7 +346,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
           </form>
 
           <datalist id="tag-names">
-            {tagNames.map((t) => (
+            {[...tagNames, ...(tagNames.some((t) => t.toLowerCase() === "una tantum") ? [] : ["Una tantum"])].map((t) => (
               <option key={t} value={t} />
             ))}
           </datalist>

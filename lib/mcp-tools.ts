@@ -1,10 +1,11 @@
 import "server-only";
+import { catOptsOf } from "./categories";
 import type { Tool } from "./mcp";
 import { loadOverview, changeSince, type Overview } from "./overview";
 import { todayRome } from "./history";
 import { computeAlerts } from "./alerts";
 import { findOddities } from "./anomalies";
-import { CATEGORIES, categorize, spendingByCategory, type CategoryKey, type CatOpts } from "./categories";
+import { CATEGORIES, categorize, isCategory, spendingByCategory, type CategoryKey, type CatOpts } from "./categories";
 import { budgetLines, forecastMonth, recurringDue, recurringSpending, displayParty } from "./budget";
 import { overviewRunway } from "./runway-funds";
 import { monthReport, reportMonths } from "./report";
@@ -62,7 +63,7 @@ function context() {
   const overview = () => (o ??= loadOverview(NO_PSU, { cacheOnly: true }));
   const catOpts = async (): Promise<CatOpts> => {
     const ov = await overview();
-    return { installments: ov.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: ov.catRules };
+    return catOptsOf(ov);
   };
   const period = async (): Promise<PeriodCfg> => periodCfg((await overview()).budget);
   return { overview, catOpts, period, today: todayRome() };
@@ -156,7 +157,7 @@ export function buildTools(): Tool[] {
         properties: {
           dal: { type: "string", description: "Data iniziale YYYY-MM-DD (default: 90 giorni fa)", pattern: DATE },
           al: { type: "string", description: "Data finale YYYY-MM-DD compresa (default: oggi)", pattern: DATE },
-          categoria: { type: "string", description: "Solo spese di questa categoria", enum: CAT_KEYS },
+          categoria: { type: "string", description: `Solo spese di questa categoria: ${CAT_KEYS.join(", ")} o una categoria personalizzata (chiave x_…, vedi \`spese_per_categoria\`)` },
           tipo: { type: "string", description: "in, out, invest o internal", enum: ["in", "out", "invest", "internal"] },
           cerca: { type: "string", description: "Testo da cercare nella controparte o descrizione (senza maiuscole/minuscole)" },
           conto: { type: "string", description: "Testo da cercare nel nome della banca o del conto" },
@@ -173,6 +174,7 @@ export function buildTools(): Tool[] {
         const acc = typeof args.conto === "string" ? args.conto.toLowerCase() : null;
         const kind = args.tipo as Kind | undefined;
         const category = args.categoria as CategoryKey | undefined;
+        if (category && !isCategory(category)) throw new Error(`Categoria sconosciuta "${category}". Categorie: ${Object.keys(CATEGORIES).join(", ")}.`);
         // Importi veri della banca; accanto la quota dell'utente se la spesa è divisa
         const raw = o.rawMoves ?? o.moves;
         const adjusted = new Map(o.moves.map((m) => [m.id, m]));
@@ -446,7 +448,7 @@ export function buildTools(): Tool[] {
     {
       name: "report_mese",
       title: "Report di un mese",
-      description: "Report di un mese intero: entrate, spese, messo da parte, risparmio e tasso di risparmio, spese per categoria con il mese prima, le spese più grandi e se l'obiettivo è stato raggiunto.",
+      description: "Report di un mese intero: entrate, spese (alla quota dell'utente per le spese divise, con a parte quelle una tantum: regali, viaggi…), messo da parte, risparmio e tasso di risparmio, spese per categoria con il mese prima, le spese più grandi e se l'obiettivo è stato raggiunto.",
       inputSchema: {
         type: "object",
         properties: { mese: { type: "string", description: "Mese YYYY-MM (default: l'ultimo mese intero disponibile). Se il mese dei conti parte da un altro giorno (es. il 27), 2026-12 è dal 27 novembre al 26 dicembre", pattern: MONTH } },
@@ -460,7 +462,7 @@ export function buildTools(): Tool[] {
         if (!mese) throw new Error("Non ci sono ancora mesi interi nei movimenti salvati.");
         if (!months.includes(mese)) throw new Error(`Report non disponibile per ${mese}. Mesi disponibili: ${months.join(", ") || "nessuno"}.`);
         const r = monthReport(o.moves, mese, ctx.today, await ctx.catOpts(), o.budget.goal, p);
-        const tot = (x: typeof r.totals) => ({ entrate: r2(x.income), spese: r2(x.spending), messo_da_parte: r2(x.invested), risparmio: r2(x.saved), tasso_di_risparmio: x.rate === null ? null : Math.round(x.rate * 100) });
+        const tot = (x: typeof r.totals) => ({ entrate: r2(x.income), spese: r2(x.spending), di_cui_una_tantum: r2(x.oneOff ?? 0), messo_da_parte: r2(x.invested), risparmio: r2(x.saved), tasso_di_risparmio: x.rate === null ? null : Math.round(x.rate * 100) });
         return {
           mese: r.month,
           dal: periodStart(r.month, p),
@@ -468,7 +470,7 @@ export function buildTools(): Tool[] {
           mesi_disponibili: months,
           totali: tot(r.totals),
           mese_prima: r.prev ? tot(r.prev) : null,
-          categorie: r.categories.map((c) => ({ categoria: c.label, totale: r2(c.total), mese_prima: r2n(c.prev), movimenti: c.count })),
+          categorie: r.categories.map((c) => ({ categoria: c.label, totale: r2(c.total), una_tantum: r2(c.oneOff ?? 0), mese_prima: r2n(c.prev), movimenti: c.count })),
           spese_piu_grandi: r.biggest.map((b) => ({ data: b.date, controparte: displayParty(b.party), importo: r2(b.amount), categoria: catLabel(b.category) })),
           obiettivo: r.goal ? { importo: r2(r.goal.amount), raggiunto: r.goal.reached } : null,
         };
@@ -779,7 +781,7 @@ export function buildTools(): Tool[] {
     {
       name: "cose_strane",
       title: "Avvisi e spese strane",
-      description: "Cose da sistemare (consensi in scadenza, budget superati, carte vicine al plafond…) e spese strane degli ultimi giorni: addebiti doppi, importi insoliti, nuove spese ricorrenti, aumenti.",
+      description: "Cose da sistemare (consensi in scadenza, budget superati, carte vicine al plafond…) e spese strane degli ultimi giorni: addebiti doppi, importi insoliti, nuove spese ricorrenti, aumenti. Le spese una tantum (etichette segnate come tali: regali, viaggi…) non fanno scattare gli avvisi di budget né quelli di spesa insolita.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();
@@ -870,6 +872,7 @@ export const INSTRUCTIONS = [
   "Tutti gli strumenti sono in sola lettura. Gli importi sono in euro, le date in YYYY-MM-DD, l'ora di riferimento è Europe/Rome.",
   "Parti da `riepilogo`; per le spese usa `spese_per_categoria`, `movimenti` e `report_mese`; per abbonamenti e spese fisse `spese_ricorrenti`; per bollo, assicurazioni e addebiti in arrivo `scadenze`; per i traguardi di risparmio `obiettivi`; per stipendio e pensione `stipendio` e `pensione`.",
   "I saldi sono l'ultima lettura salvata (campo `letto`), non una lettura in tempo reale; i movimenti arrivano fino a 13 mesi indietro, ma la banca ne dà solo 90-120 giorni: quelli più vecchi ci sono solo se Saldi li aveva già letti (vedi il campo `dati_disponibili`).",
-  `Categorie di spesa: ${CAT_KEYS.map((k) => `${k} = ${catLabel(k)}`).join(", ")}.`,
+  `Categorie di spesa: ${CAT_KEYS.map((k) => `${k} = ${catLabel(k)}`).join(", ")}; l'utente può averne di personalizzate (chiave x_…), con regole per nome (es. Bim* → Spesa).`,
+  "Le spese divise con altri contano per la quota dell'utente (campi `netto` e `lordo`; chi deve cosa in `crediti_persone`); le spese una tantum (regali, viaggi, elettronica) contano nei totali ma non in medie, spesa abituale e avvisi.",
   "Rispondi in italiano. Non sei un consulente finanziario autorizzato: dai numeri e ragionamenti, non raccomandazioni di investimento personalizzate.",
 ].join(" ");

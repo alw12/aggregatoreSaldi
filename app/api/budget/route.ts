@@ -1,3 +1,4 @@
+import { listCustomCategories } from "@/lib/cat-store";
 import { NextResponse, type NextRequest } from "next/server";
 import { CATEGORIES, type CategoryKey } from "@/lib/categories";
 import { getBudget, saveBudget } from "@/lib/budget-store";
@@ -22,6 +23,7 @@ export async function POST(request: NextRequest) {
   }
   const goal = parseNumber(form.get("goal"));
   if (Number.isNaN(goal) || (goal !== null && goal < 0)) return back(request, { error: "Obiettivo non valido" });
+  await listCustomCategories(); // anche le categorie personalizzate possono avere un tetto
   const limits: BudgetSettings["limits"] = {};
   for (const key of Object.keys(CATEGORIES) as CategoryKey[]) {
     const v = parseNumber(form.get(`limit_${key}`));

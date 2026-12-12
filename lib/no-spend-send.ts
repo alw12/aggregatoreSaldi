@@ -1,4 +1,5 @@
 import "server-only";
+import { catOptsOf } from "./categories";
 import { redis } from "./store";
 import type { Overview } from "./overview";
 import { todayRome } from "./history";
@@ -11,7 +12,7 @@ export async function sendNoSpendEvening(o: Overview, now = new Date()): Promise
   const r = redis();
   if (!r || !o.moves.length || !telegramConfigured() || !(await telegramChat())) return false;
   const today = todayRome(now);
-  const cat = { installments: o.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: o.catRules };
+  const cat = catOptsOf(o);
   const text = noSpendMessage(noSpend(o.moves, today, cat));
   if (!text) return false;
   const key = `saldi:tg:nospend:${today}`;

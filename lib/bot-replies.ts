@@ -1,3 +1,4 @@
+import { catOptsOf } from "./categories";
 /**
  * Risposte del bot Telegram ai comandi e ai pulsanti: testo HTML e tastiera. Dipendono solo dalla panoramica
  * già caricata (nessuna lettura in banca), così si possono testare (bot-replies.test.ts).
@@ -59,7 +60,7 @@ const rangeOf = (o: Overview, key: string) => {
   return r ? ` · ${r}` : "";
 };
 
-const catOpts = (o: Overview): CatOpts => ({ installments: o.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: o.catRules });
+const catOpts = (o: Overview): CatOpts => (catOptsOf(o));
 
 /** Pulsante che apre la scheda di un movimento. */
 function moveButton(m: Movement): Button[] {

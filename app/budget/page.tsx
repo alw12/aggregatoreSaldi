@@ -44,7 +44,8 @@ const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateStri
 const it = (n: number) => String(n).replace(".", ",");
 
 // Le rate hanno già il loro piano in Debiti: niente tetto
-const LIMITABLE = (Object.keys(CATEGORIES) as CategoryKey[]).filter((k) => k !== "rate");
+// Calcolate a ogni richiesta: comprendono le categorie personalizzate, registrate leggendo le regole
+const limitable = () => (Object.keys(CATEGORIES) as CategoryKey[]).filter((k) => k !== "rate");
 
 /** Questo mese, budget per categoria, obiettivo di risparmio, spese ricorrenti e fine dei debiti. */
 export default async function BudgetPage({ searchParams }: PageProps<"/budget">) {
@@ -408,7 +409,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
           <div className="form-title" style={{ fontSize: 15, marginTop: 6 }}>Tetto al mese per categoria</div>
           <p className="form-hint">Vuoto = nessun tetto. Accanto vedi quanto spendi di solito.</p>
           <div className="limit-grid">
-            {LIMITABLE.map((k) => {
+            {limitable().map((k) => {
               const u = usual.get(k);
               return (
                 <label key={k}>

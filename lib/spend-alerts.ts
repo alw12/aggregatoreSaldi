@@ -1,7 +1,7 @@
 import "server-only";
 import { redis } from "./store";
 import type { Movement } from "./flows";
-import { listCatRules } from "./cat-store";
+import { listCatRules, listPatterns } from "./cat-store";
 import { getBudget } from "./budget-store";
 import { periodCfg } from "./period";
 import { todayRome } from "./history";
@@ -35,12 +35,13 @@ export async function notifyNewSpending(moves: Movement[]): Promise<number> {
   const r = redis();
   if (!r || !telegramConfigured() || !(await telegramChat())) return 0;
   const today = todayRome();
-  const [sent, liveMap, since, rules, budget] = await Promise.all([
+  const [sent, liveMap, since, rules, budget, patterns] = await Promise.all([
     r.hgetall<Record<string, SentSpend>>(SENT).then((x) => x ?? {}),
     r.hgetall<Record<string, LiveSpend>>(LIVE).then((x) => x ?? {}),
     notifySince(),
     listCatRules().catch(() => ({})),
     getBudget().catch(() => null),
+    listPatterns().catch(() => []),
   ]);
   const pick = pickNewSpending(moves, sent, Object.values(liveMap), since, today);
   const claimed: Movement[] = [];
@@ -63,7 +64,7 @@ export async function notifyNewSpending(moves: Movement[]): Promise<number> {
       const tags = await loadTags(claimed).catch(() => new Map<string, string[]>());
       for (const m of claimed) {
         const tagLine = tags.get(m.id)?.length ? `\n🔖 ${tags.get(m.id)!.map((t) => t.replace(/[<>&]/g, "")).join(", ")}` : "";
-        await sendTelegram(spendMessage(m, today, moves, { rules }, periodCfg(budget)) + tagLine, spendButtons(m, { rules }, { trial: isFirstSubscriptionCharge(m, moves, { rules }) }));
+        await sendTelegram(spendMessage(m, today, moves, { rules, patterns }, periodCfg(budget)) + tagLine, spendButtons(m, { rules, patterns }, { trial: isFirstSubscriptionCharge(m, moves, { rules, patterns }) }));
         run.notified++;
       }
     }

@@ -1,4 +1,5 @@
 import "server-only";
+import { catOptsOf } from "./categories";
 import { redis } from "./store";
 import type { Overview } from "./overview";
 import { todayRome } from "./history";
@@ -18,7 +19,7 @@ export async function sendYearReview(o: Overview, now = new Date()): Promise<str
   const today = todayRome(now);
   if (!r || !today.endsWith("-12-31")) return null;
   const year = today.slice(0, 4);
-  const cat = { installments: o.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: o.catRules };
+  const cat = catOptsOf(o);
   const review = yearReview(o.moves, year, today, cat, o.days);
   if (!review) return null;
   if (!(await r.set(KEY(year), now.toISOString(), { nx: true, ex: 40 * 86_400 }))) return null;

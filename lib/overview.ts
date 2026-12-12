@@ -14,8 +14,8 @@ import { loadMovements } from "./transactions";
 import { analysisMoves } from "./analysis-store";
 import type { Movement } from "./flows";
 import { getBudget } from "./budget-store";
-import { listCatRules } from "./cat-store";
-import type { CatRules } from "./categories";
+import { listCatRules, listPatterns } from "./cat-store";
+import type { CatRules, PatternRule } from "./categories";
 import { EMPTY_BUDGET, type BudgetSettings } from "./budget";
 
 /** Tutti i dati dell'app in una volta, con gli stessi totali della Panoramica. */
@@ -40,6 +40,7 @@ export type Overview = {
   rawMoves: Movement[];
   budget: BudgetSettings;
   catRules: CatRules;
+  catPatterns: PatternRule[];
   history: Snapshot[];
   failed: number; // conti non letti, esclusi dai totali
   refreshing: boolean; // qualche banca è in rilettura in background
@@ -70,7 +71,7 @@ export type Overview = {
 };
 
 export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Promise<Overview> {
-  const [banks, portfolio, bonds, cards, manual, history, { moves, debts }, beni, budget, catRules, pensionFunds, publicPension] = await Promise.all([
+  const [banks, portfolio, bonds, cards, manual, history, { moves, debts }, beni, budget, catRules, pensionFunds, publicPension, catPatterns] = await Promise.all([
     loadDashboard(psu, opts),
     loadPortfolio().then(
       (holdings) => ({ holdings, error: null }),
@@ -89,6 +90,7 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
     listCatRules().catch(() => ({}) as CatRules),
     listPensionFunds().catch(() => [] as PensionFund[]),
     getPublicPension().catch(() => null),
+    listPatterns().catch(() => [] as PatternRule[]),
   ]);
 
   const adjusted = await analysisMoves(moves).catch(() => moves);
@@ -141,6 +143,7 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
     rawMoves: moves,
     budget,
     catRules,
+    catPatterns,
     history,
     failed,
     refreshing: banks.some((b) => b.refreshing),

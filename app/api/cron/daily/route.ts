@@ -1,3 +1,4 @@
+import { catOptsOf } from "@/lib/categories";
 import { NextResponse, type NextRequest } from "next/server";
 import { loadOverview } from "@/lib/overview";
 import { recordSnapshot, todayRome } from "@/lib/history";
@@ -66,7 +67,7 @@ export async function GET(request: NextRequest) {
     const per = periodCfg(o.budget);
     const month = addMonths(periodOf(today, per), -1);
     if (periodDay(today, per) <= 5 && reportMonths(o.moves, today, per).includes(month)) {
-      const cat = { installments: o.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: o.catRules };
+      const cat = catOptsOf(o);
       const report = monthReport(o.moves, month, today, cat, o.budget.goal, per);
       if (await sendMonthlyReport(month, { ...reportMessage(report), url: `/report?mese=${month}`, tag: "saldi-report" })) run.report = month;
     }

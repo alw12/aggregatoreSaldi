@@ -1,4 +1,5 @@
 import "server-only";
+import { catOptsOf } from "./categories";
 import { redis } from "./store";
 import type { Overview } from "./overview";
 import type { Movement } from "./flows";
@@ -81,7 +82,7 @@ async function applyTag(m: Movement, name: string): Promise<Reply> {
 }
 
 function categoryMenu(m: Movement, o: Overview): Reply {
-  const cat = { installments: o.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: o.catRules };
+  const cat = catOptsOf(o);
   const now = categorize(m, cat);
   const k = moveKey(m.id);
   const keys = (Object.keys(CATEGORIES) as CategoryKey[]).filter((c) => c !== now);
