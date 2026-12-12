@@ -6,6 +6,7 @@ import { loadBonds, type BondView } from "./bonds";
 import { loadCards, type CreditCardView } from "./cards";
 import { listManualAccounts, type ManualAccount } from "./manual";
 import { listDebts, type Debt } from "./debts";
+import { debtOwed } from "./loan";
 import { listPossessions, type Possession } from "./beni";
 import { getPublicPension, listPensionFunds, type PensionFund, type PublicPension } from "./pension";
 import { fundView, summarizeFunds, type PensionFundView } from "./pension-calc";
@@ -105,7 +106,8 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
   const funds = pensionFunds.map((f) => fundView(f, date));
   const pension = summarizeFunds(funds);
   const cardsDebt = sum(cards, (c) => c.balance);
-  const debtsTotal = sum(debts, (d) => d.amount);
+  // Con il contratto conta il capitale residuo, non la somma delle rate che mancano (dentro ci sono gli interessi futuri)
+  const debtsTotal = sum(debts, (d) => debtOwed(d, date));
   const invested = holdings + bondsValue;
   const net = cash + invested - cardsDebt - debtsTotal;
 

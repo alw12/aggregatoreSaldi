@@ -549,7 +549,7 @@ export function buildTools(): Tool[] {
       name: "debiti_e_carte",
       title: "Debiti e carte",
       description:
-        "Debiti e prestiti e carte di credito. Per ogni debito: `residuo` è l'importo registrato (per i prestiti di solito la somma delle rate che restano, spese d'incasso comprese), `capitale_residuo` il capitale vero da restituire estinguendo oggi (solo se ci sono i numeri del contratto), rata, TAEG effettivo (calcolato dal contratto con le spese d'incasso, altrimenti quello inserito), TAN, costo reale senza la polizza finanziata, mesi e interessi che restano. Carte: speso da addebitare, plafond, data di addebito.",
+        "Debiti e prestiti e carte di credito. Per ogni debito: `residuo` è l'importo registrato (per i prestiti di solito la somma delle rate che restano, spese d'incasso comprese), `capitale_residuo` il capitale vero da restituire estinguendo oggi (solo se ci sono i numeri del contratto), rata, TAEG effettivo (calcolato dal contratto con le spese d'incasso, altrimenti quello inserito), TAN, costo reale senza la polizza finanziata, mesi e interessi che restano. `totale_debiti` è quello che pesa sul patrimonio netto: il capitale residuo dei prestiti con contratto, l'importo registrato degli altri. Carte: speso da addebitare, plafond, data di addebito.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();

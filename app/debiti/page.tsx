@@ -3,7 +3,7 @@ import { AddFold } from "@/app/add-fold";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { getAlternatives, listDebts, type Debt } from "@/lib/debts";
-import { DEFAULT_ALTERNATIVES, debtFigures, type Alternative } from "@/lib/loan";
+import { DEFAULT_ALTERNATIVES, debtFigures, debtOwed, type Alternative } from "@/lib/loan";
 import { todayRome } from "@/lib/history";
 import { LoanContractView } from "./loan-contract";
 import { psuHeadersFrom } from "@/lib/data";
@@ -33,14 +33,15 @@ export default async function DebtsPage({ searchParams }: PageProps<"/debiti">) 
   } catch (e) {
     loadError = e instanceof Error ? e.message : String(e);
   }
-  const total = debts.reduce((s, d) => s + d.amount, 0);
+  // Il totale è quello che pesa sul patrimonio: con il contratto il capitale residuo
+  const total = debts.reduce((s, d) => s + debtOwed(d, today), 0);
   const editing = editId ? debts.find((d) => d.id === editId) ?? null : null;
 
   return (
     <main className="container">
       <Nav current="/debiti" />
       <h1 className="page-title">Debiti</h1>
-      <p className="page-lead">Vengono sottratti dal patrimonio netto e in panoramica hanno un contatore a parte.</p>
+      <p className="page-lead">Vengono sottratti dal patrimonio netto e in panoramica hanno un contatore a parte. Per i prestiti con i numeri del contratto conta il capitale residuo (quanto chiuderesti oggi), non la somma delle rate che restano.</p>
 
       {error && <div className="notice error">{error}</div>}
       {loadError && <div className="notice error">{loadError}</div>}
@@ -78,7 +79,8 @@ export default async function DebtsPage({ searchParams }: PageProps<"/debiti">) 
               )}
             </div>
             <div style={{ textAlign: "right" }}>
-              <div className="amount">{eur(d.amount)}</div>
+              <div className="amount">{eur(debtOwed(d, today))}</div>
+              {d.loan && Math.abs(debtOwed(d, today) - d.amount) >= 0.01 && <div className="account-iban">rate rimaste {eur(d.amount)}</div>}
               <div className="row-actions">
                 <Link className="btn btn-ghost" href={`/debiti?edit=${d.id}#modulo`}>Modifica</Link>
                 <form method="post" action="/api/debts" style={{ display: "inline" }}>

@@ -3,6 +3,7 @@ import {
   amortization,
   compareAlternatives,
   compareSentence,
+  debtOwed,
   dueDate,
   insuranceRefund,
   loanCosts,
@@ -196,5 +197,15 @@ describe("dati del contratto", () => {
     expect(validateContract({ ...compass, months: 0 })).toMatch(/Durata/);
     expect(validateContract({ ...compass, installment: 100 })).toMatch(/capitale/);
     expect(validateContract({ ...compass, firstDue: "30/11/2024" })).toMatch(/prima rata/);
+  });
+});
+
+describe("peso nel patrimonio netto", () => {
+  it("con il contratto il capitale residuo, senza l'importo scritto, saldato zero", () => {
+    expect(Math.abs(debtOwed({ amount: 6479.3, loan: compass }, "2026-12-12") - 5575.7)).toBeLessThan(0.05);
+    expect(debtOwed({ amount: 500 }, "2026-12-12")).toBe(500);
+    expect(debtOwed({ amount: 0, loan: compass }, "2026-12-12")).toBe(0);
+    // Contratto incompleto: vale l'importo scritto
+    expect(debtOwed({ amount: 6479.3, loan: { ...compass, months: 0 } }, "2026-12-12")).toBe(6479.3);
   });
 });

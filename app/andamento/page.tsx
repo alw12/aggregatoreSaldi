@@ -7,7 +7,8 @@ import { TrendChart } from "@/app/trend-chart";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore } from "@/lib/store";
 import { loadOverview, type Overview } from "@/lib/overview";
-import { loadIntraday, recordSnapshot } from "@/lib/history";
+import { loadIntraday, recordSnapshot, todayRome } from "@/lib/history";
+import { debtOwed } from "@/lib/loan";
 
 export const dynamic = "force-dynamic";
 
@@ -75,7 +76,7 @@ export default async function TrendPage({ searchParams }: PageProps<"/andamento"
   const assets = Math.max(0, t.cash) + t.holdings + t.bonds + t.beni + t.pension;
   const liabilities = t.cards + t.debts;
   const owed = [
-    ...o.debts.map((d) => ({ key: `d-${d.id}`, label: d.name, value: d.amount })),
+    ...o.debts.map((d) => ({ key: `d-${d.id}`, label: d.name, value: debtOwed(d, todayRome()) })),
     ...o.cards.map((c) => ({ key: `c-${c.id}`, label: `Carta ${c.name}`, value: c.balance })),
   ];
   const snap = o.today;

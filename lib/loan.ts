@@ -374,6 +374,16 @@ export type DebtFigures = {
 type DebtLike = { amount: number; installment?: number | null; rate?: number | null; loan?: LoanContract | null };
 
 /**
+ * Quanto pesa un debito nel patrimonio netto: con il contratto il capitale residuo (quello che chiuderesti
+ * oggi, senza gli interessi delle rate future), altrimenti l'importo scritto. Un debito saldato pesa zero.
+ */
+export function debtOwed(d: DebtLike, today: string): number {
+  if (d.amount <= 0) return 0;
+  if (!d.loan || validateContract(d.loan)) return d.amount;
+  return loanStatus(d.loan, today).capitalLeft;
+}
+
+/**
  * Con il contratto: tutto dal piano d'ammortamento. Senza: mesi dal residuo diviso la rata (il residuo
  * inserito a mano è di solito la somma delle rate) e interessi stimati con il TAEG, se c'è.
  */

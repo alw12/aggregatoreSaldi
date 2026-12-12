@@ -14,6 +14,8 @@ import { moveDetails } from "./move-details";
 import { displayParty } from "./party";
 import { byAssetClass, byInstrument } from "./portfolio";
 import { payoff } from "./finance";
+import { debtOwed } from "./loan";
+import { todayRome } from "./history";
 import { escapeHtml as h, money } from "./spend-notify";
 import { periodCfg, periodName, periodOf, periodRange, periodStart } from "./period";
 import { previousPeriod } from "./compare";
@@ -319,7 +321,7 @@ export function debtsReply(o: Overview): Reply {
   for (const d of o.debts) {
     const p = d.installment && d.rate !== null && d.rate !== undefined ? payoff(d.amount, d.installment, d.rate) : null;
     const info = [d.installment ? `rata ${eur(d.installment)}` : null, p ? `${p.months} mesi` : null, d.dueDate ? `scade ${shortDay(d.dueDate)}` : null].filter(Boolean);
-    lines.push(`• ${h(d.name)}: ${eur(d.amount)}${info.length ? ` · ${info.join(" · ")}` : ""}`);
+    lines.push(`• ${h(d.name)}: ${eur(debtOwed(d, todayRome()))}${info.length ? ` · ${info.join(" · ")}` : ""}`);
   }
   if (!o.debts.length) lines.push("Nessun debito.");
   lines.push("", `<b>Carte: ${eur(o.totals.cards)} da addebitare</b>`);
