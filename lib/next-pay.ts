@@ -114,7 +114,7 @@ export function nextSalary(moves: Movement[], today: string): NextPay | null {
 export function nextInstallment(moves: Movement[], installment: number, today: string, name = ""): NextPay | null {
   if (!(installment > 0)) return null;
   const since = shift(today, -190);
-  const near = moves.filter((m) => m.kind !== "internal" && m.currency === "EUR" && m.amount < 0 && m.date >= since && m.date <= today && Math.abs(-m.amount - installment) <= installment * 0.1);
+  const near = moves.filter((m) => m.kind !== "internal" && !m.toOwn && m.currency === "EUR" && m.amount < 0 && m.date >= since && m.date <= today && Math.abs(-m.amount - installment) <= installment * 0.1);
   const groups = new Map<string, Movement[]>();
   for (const m of near) groups.set(partyKey(m.party), [...(groups.get(partyKey(m.party)) ?? []), m]);
   const word = name.toLowerCase().split(/\s+/).find((w) => w.length >= 4 && !/prestito|finanziamento|rata|auto|macchina/.test(w));

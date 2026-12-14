@@ -22,10 +22,25 @@ describe("movimenti", () => {
     expect(classify(-50, "DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) Alessandro Stapane CID.DE63MUC00001787612", null, none, own)).toBe("invest");
     expect(classify(-0.4, "COMMISSIONI DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) Alessandro Stapane CID.DE63MU", null, none, own)).toBe("out");
     expect(classify(-1, "COMMISSIONI BONIFICO A Alessandro Stapane TRN EA26", null, none, own)).toBe("out");
-    expect(classify(-100, "BONIFICO SEPA A Alessandro Stapane TRN EA26 per accantonamento", null, none, own)).toBe("internal");
+    expect(classify(-100, "BONIFICO SEPA A Alessandro Stapane TRN EA26", null, none, own)).toBe("internal");
     expect(classify(-9.95, "DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) FASTWEB SpA CID.IT83", null, none, own)).toBe("out");
     const bbva = ownPattern("BBVA", ["BancoPosta", "Revolut", "BBVA"], ["CONTO BBVA", "Alessandro Stapane"]);
     expect(classify(100, "STAPANE ALESSANDRO", null, none, bbva)).toBe("internal");
+  });
+  it("bonifico a te stesso per accantonamento = messo da parte, una volta sola", () => {
+    const own = ownPattern("BancoPosta", ["BancoPosta", "Revolut", "BBVA"], ["Conto Corrente BancoPosta", "Alessandro Stapane"]);
+    const ibans = new Set(["IT43X0000000000000000009809"]);
+    // La causale tagliata a 80 caratteri nel nome, intera nel testo
+    const party = "BONIFICO SEPA A Alessandro Stapane TRN EA26112691522694481600079660IT per accant";
+    expect(classify(-100, party, null, ibans, own, `${party}onamento`)).toBe("invest");
+    expect(classify(-100, "BONIFICO SEPA A Alessandro Stapane", null, ibans, own, "per accantonamento")).toBe("invest");
+    expect(classify(-100, "Alessandro Stapane", "IT43 X000 0000 0000 0000 0009 809", ibans, own, "risparmio")).toBe("invest");
+    expect(classify(-1, "COMMISSIONI BONIFICO A Alessandro Stapane", null, ibans, own, "per accantonamento")).toBe("out");
+    // L'arrivo sull'altro conto resta giroconto
+    const bbva = ownPattern("BBVA", ["BancoPosta", "Revolut", "BBVA"], ["CONTO BBVA", "Alessandro Stapane"]);
+    expect(classify(100, "STAPANE ALESSANDRO", null, ibans, bbva, "per accantonamento")).toBe("internal");
+    // Le ricariche senza causale restano giroconti
+    expect(classify(-100, "PAGAMENTO POS Revolut**1640*", null, ibans, own)).toBe("internal");
   });
   it("somma per mese, esclude giroconti, calcola il tasso di risparmio", () => {
     const flows = monthlyFlows([

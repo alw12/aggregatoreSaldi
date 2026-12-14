@@ -94,7 +94,7 @@ export default async function InvestmentsPage() {
   const months = [...completeMonths(moves, month).slice(-3), month];
   const deposits = months.map((m) => ({
     month: m,
-    total: moves.filter((x) => x.kind === "invest" && x.currency === "EUR" && x.date.slice(0, 7) === m).reduce((t, x) => t - x.amount, 0),
+    total: moves.filter((x) => x.kind === "invest" && !x.toOwn && x.currency === "EUR" && x.date.slice(0, 7) === m).reduce((t, x) => t - x.amount, 0),
   }));
   const depositedFull = deposits.slice(0, -1);
   const avgDeposit = depositedFull.length ? depositedFull.reduce((t, d) => t + d.total, 0) / depositedFull.length : null;
