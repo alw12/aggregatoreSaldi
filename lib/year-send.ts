@@ -33,7 +33,7 @@ export async function sendYearReview(o: Overview, now = new Date()): Promise<str
     const t = review.totals;
     const pushed = await sendToAll({
       title: `Il tuo ${year}`,
-      body: `Entrate ${Math.round(t.income)} €, uscite ${Math.round(t.spending)} €, ${t.saved >= 0 ? "messi da parte" : "in rosso di"} ${Math.round(Math.abs(t.saved))} €.`,
+      body: `Entrate ${Math.round(t.income)} €, uscite ${Math.round(t.spending)} €, risparmiati ${Math.round(t.saved)} €, conto ${t.balance >= 0 ? "+" : "−"}${Math.round(Math.abs(t.balance))} €.`,
       url: `/anno?anno=${year}`,
       tag: "saldi-anno",
     }).catch(() => 0);

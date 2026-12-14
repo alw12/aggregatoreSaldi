@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { averageMonth, classify, monthlyFlows, ownPattern, topSpending, type Movement } from "@/lib/flows";
+import { averageMonth, classify, monthlyFlows, ownPattern, pairArrivals, topSpending, type Movement } from "@/lib/flows";
+import type { PeriodCfg } from "@/lib/period";
 
 const mv = (date: string, amount: number, party: string, kind = classify(amount, party, null, new Set())): Movement => ({
   id: `${date}${party}${amount}`, date, amount, currency: "EUR", party, account: "Banca, Conto", kind,
@@ -52,8 +53,8 @@ describe("movimenti", () => {
       mv("2026-09-28", -1200, "Affitto"),
     ]);
     expect(flows).toEqual([
-      { month: "2026-08", income: 1500, spending: 900, invested: 300, saved: 600, rate: 0.4 },
-      { month: "2026-09", income: 1500, spending: 1200, invested: 0, saved: 300, rate: 0.2 },
+      { month: "2026-08", income: 1500, spending: 900, invested: 300, saved: 300, balance: 300, rate: 0.2 },
+      { month: "2026-09", income: 1500, spending: 1200, invested: 0, saved: 0, balance: 300, rate: 0 },
     ]);
   });
   it("media: solo mesi completi, salta il primo se ce ne sono altri", () => {
@@ -63,7 +64,7 @@ describe("movimenti", () => {
       mv("2026-08-25", 2000, "Stipendio"),
       mv("2026-10-02", 5000, "Stipendio"),
     ]);
-    expect(averageMonth(flows, "2026-10")).toEqual({ income: 1500, spending: 0, saved: 1500, months: 2 });
+    expect(averageMonth(flows, "2026-10")).toEqual({ income: 1500, spending: 0, saved: 0, balance: 1500, months: 2 });
   });
   it("dove vanno i soldi: per controparte, dal più grande", () => {
     const top = topSpending([mv("2026-10-01", -10, "Bar"), mv("2026-10-02", -15, "bar"), mv("2026-10-03", -20, "Esselunga"), mv("2026-09-01", -99, "Vecchio")], "2026-09-15");
@@ -88,5 +89,41 @@ describe("propri conti riconosciuti dal testo", () => {
     expect(classify(300, "Top-up by *1234", null, new Set(), own)).toBe("internal");
     expect(classify(300, "Poste Italiane", null, new Set(), own)).toBe("internal");
     expect(classify(1500, "Stipendio ACME", null, new Set(), own)).toBe("in");
+  });
+});
+
+describe("bonifico a un tuo conto: conta nel giorno in cui arriva", () => {
+  const out = (id: string, date: string, amount = -100): Movement => ({ id, date, amount, currency: "EUR", party: "BONIFICO SEPA A Alessandro Stapane", account: "BancoPosta, Conto", kind: "invest", toOwn: true });
+  const arr = (id: string, date: string, amount = 100, account = "BBVA, CONTO BBVA"): Movement => ({ id, date, amount, currency: "EUR", party: "STAPANE ALESSANDRO", account, kind: "internal" });
+
+  it("prende l'arrivo dello stesso importo su un altro conto entro 5 giorni, uno per bonifico", () => {
+    const moves = pairArrivals([out("a", "2026-10-28"), arr("x", "2026-10-29"), out("b", "2026-11-26"), arr("y", "2026-11-27"), out("c", "2026-12-01"), arr("z", "2026-12-01")]);
+    expect(moves.find((m) => m.id === "a")?.arrived).toBe("2026-10-29");
+    expect(moves.find((m) => m.id === "b")?.arrived).toBe("2026-11-27");
+    expect(moves.find((m) => m.id === "c")?.arrived).toBeUndefined(); // stesso giorno: niente da spostare
+    expect(moves.find((m) => m.id === "x")?.arrived).toBeUndefined();
+  });
+
+  it("niente arrivo se l'importo, il conto o i giorni non tornano", () => {
+    const moves = pairArrivals([out("a", "2026-11-01"), arr("x", "2026-11-02", 99), arr("y", "2026-11-02", 100, "BancoPosta, Conto"), arr("z", "2026-11-10")]);
+    expect(moves[0].arrived).toBeUndefined();
+  });
+
+  it("due bonifici vicini prendono un arrivo ciascuno, dal più vecchio", () => {
+    const moves = pairArrivals([out("b", "2026-11-03"), out("a", "2026-11-02"), arr("x", "2026-11-03"), arr("y", "2026-11-04")]);
+    expect(moves.find((m) => m.id === "a")?.arrived).toBe("2026-11-03");
+    expect(moves.find((m) => m.id === "b")?.arrived).toBe("2026-11-04");
+  });
+
+  it("con il mese dal 27 al 26 il bonifico del 26 va nel mese dopo, quando arriva", () => {
+    const P27: PeriodCfg = { start: 27, weekend: false };
+    const moves = pairArrivals([
+      { ...arr("s1", "2026-10-27", 1900, "BancoPosta, Conto"), party: "Stipendio", kind: "in" },
+      out("a", "2026-10-28"), arr("x", "2026-10-29"),
+      out("b", "2026-11-26"), arr("y", "2026-11-27"),
+    ]);
+    const flows = monthlyFlows(moves, P27);
+    expect(flows.map((f) => [f.month, f.saved])).toEqual([["2026-11", 100], ["2026-12", 100]]);
+    expect(flows[0]).toMatchObject({ income: 1900, saved: 100, balance: 1800, rate: 100 / 1900 });
   });
 });

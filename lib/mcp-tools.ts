@@ -473,7 +473,7 @@ export function buildTools(): Tool[] {
     {
       name: "report_mese",
       title: "Report di un mese",
-      description: "Report di un mese intero: entrate, spese (alla quota dell'utente per le spese divise, con a parte quelle una tantum: regali, viaggi…), messo da parte, risparmio e tasso di risparmio, spese per categoria con il mese prima, le spese più grandi e se l'obiettivo è stato raggiunto.",
+      description: "Report di un mese intero: entrate, spese (alla quota dell'utente per le spese divise, con a parte quelle una tantum: regali, viaggi…), risparmio (= messo da parte) e tasso di risparmio (risparmio / entrate), variazione del conto (entrate − spese − risparmio), spese per categoria con il mese prima, le spese più grandi e se l'obiettivo è stato raggiunto.",
       inputSchema: {
         type: "object",
         properties: { mese: { type: "string", description: "Mese YYYY-MM (default: l'ultimo mese intero disponibile). Se il mese dei conti parte da un altro giorno (es. il 27), 2026-12 è dal 27 novembre al 26 dicembre", pattern: MONTH } },
@@ -487,7 +487,7 @@ export function buildTools(): Tool[] {
         if (!mese) throw new Error("Non ci sono ancora mesi interi nei movimenti salvati.");
         if (!months.includes(mese)) throw new Error(`Report non disponibile per ${mese}. Mesi disponibili: ${months.join(", ") || "nessuno"}.`);
         const r = monthReport(o.moves, mese, ctx.today, await ctx.catOpts(), o.budget.goal, p);
-        const tot = (x: typeof r.totals) => ({ entrate: r2(x.income), spese: r2(x.spending), di_cui_una_tantum: r2(x.oneOff ?? 0), messo_da_parte: r2(x.invested), risparmio: r2(x.saved), tasso_di_risparmio: x.rate === null ? null : Math.round(x.rate * 100) });
+        const tot = (x: typeof r.totals) => ({ entrate: r2(x.income), spese: r2(x.spending), di_cui_una_tantum: r2(x.oneOff ?? 0), messo_da_parte: r2(x.invested), risparmio: r2(x.saved), variazione_conto: r2(x.balance), tasso_di_risparmio: x.rate === null ? null : Math.round(x.rate * 100) });
         return {
           mese: r.month,
           dal: periodStart(r.month, p),
@@ -504,7 +504,7 @@ export function buildTools(): Tool[] {
     {
       name: "flussi_mensili",
       title: "Entrate e uscite per mese",
-      description: "Per ogni mese dei movimenti salvati: entrate, spese, messo da parte e risparmio, più la media dei mesi interi.",
+      description: "Per ogni mese dei movimenti salvati: entrate, spese, risparmio (= messo da parte: broker, buoni, salvadanai, bonifici di accantonamento, nel mese in cui arrivano), tasso di risparmio (risparmio / entrate) e variazione_conto (entrate − spese − risparmio), più la media dei mesi interi.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();
@@ -512,8 +512,8 @@ export function buildTools(): Tool[] {
         const flows = monthlyFlows(o.moves, p);
         const avg = averageMonth(flows, periodOf(ctx.today, p));
         return {
-          mesi: flows.map((f) => ({ mese: f.month, dal: periodStart(f.month, p), al: periodEnd(f.month, p), entrate: r2(f.income), spese: r2(f.spending), messo_da_parte: r2(f.invested), risparmio: r2(f.saved), tasso_di_risparmio: f.rate === null ? null : Math.round(f.rate * 100) })),
-          media_mesi_interi: avg ? { entrate: r2(avg.income), spese: r2(avg.spending), risparmio: r2(avg.saved), mesi: avg.months } : null,
+          mesi: flows.map((f) => ({ mese: f.month, dal: periodStart(f.month, p), al: periodEnd(f.month, p), entrate: r2(f.income), spese: r2(f.spending), messo_da_parte: r2(f.invested), risparmio: r2(f.saved), variazione_conto: r2(f.balance), tasso_di_risparmio: f.rate === null ? null : Math.round(f.rate * 100) })),
+          media_mesi_interi: avg ? { entrate: r2(avg.income), spese: r2(avg.spending), risparmio: r2(avg.saved), variazione_conto: r2(avg.balance), mesi: avg.months } : null,
           nota: "Il mese in corso è parziale.",
         };
       },

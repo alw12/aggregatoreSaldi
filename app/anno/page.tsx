@@ -101,11 +101,11 @@ export default async function YearPage({ searchParams }: PageProps<"/anno">) {
         <>
           <section className="hero yr-hero" aria-labelledby="yr-label">
             <span id="yr-label" className="hero-label">
-              {t.saved >= 0 ? "Messi da parte" : "Uscite oltre le entrate"} nel {r.year}
+              Risparmiati nel {r.year}
               {r.partial && " finora"}
             </span>
-            <div className={`hero-value${t.saved < 0 ? " neg" : ""}`}>
-              <CountUp value={Math.abs(t.saved)} />
+            <div className="hero-value">
+              <CountUp value={t.saved} />
             </div>
             <div className="hero-chips">
               {t.rate !== null && t.saved > 0 && <span className="chip">il {pct(t.rate)} delle entrate</span>}
@@ -114,7 +114,7 @@ export default async function YearPage({ searchParams }: PageProps<"/anno">) {
                   <Delta now={t.saved} before={r.prev.saved} good="up" suffix={`sul ${Number(r.year) - 1}`} />
                 </span>
               )}
-              {t.invested > 0 && <span className="chip">+ {eur0(t.invested)} negli investimenti</span>}
+              <span className="chip">conto corrente {t.balance >= 0 ? "+" : "−"}{eur0(Math.abs(t.balance))}</span>
             </div>
             {!r.fullYear && (
               <p className="hero-sub">

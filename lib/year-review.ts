@@ -4,7 +4,7 @@
  * Logica pura (testata in year-review.test.ts).
  */
 
-import type { Movement } from "./flows";
+import { flowDate, withSaved, type Movement } from "./flows";
 import type { Snapshot } from "./history";
 import { CATEGORIES, categorize, type CatOpts, type CategoryKey } from "./categories";
 import { displayParty, partyKey } from "./party";
@@ -22,7 +22,7 @@ export type YearReview = {
   totals: MonthTotals;
   /** Lo stesso tratto dell'anno prima, solo se Saldi l'ha letto tutto. */
   prev: MonthTotals | null;
-  months: { month: string; income: number; spending: number; invested: number; saved: number }[];
+  months: { month: string; income: number; spending: number; invested: number; saved: number; balance: number }[];
   bestMonth: { month: string; saved: number } | null;
   priciestMonth: { month: string; spending: number } | null;
   categories: { key: CategoryKey; label: string; color: number; total: number; share: number; count: number }[];
@@ -55,8 +55,7 @@ function totalsOf(moves: Movement[]): MonthTotals {
     else if (m.kind === "invest") invested -= m.amount;
     else spending -= m.amount;
   }
-  const saved = income - spending;
-  return { income, spending, invested, saved, rate: income > 0 ? saved / income : null };
+  return withSaved({ income, spending, invested });
 }
 
 /** Gli anni di cui ci sono movimenti, dal più recente. */
@@ -84,14 +83,15 @@ export function yearReview(moves: Movement[], year: string, today: string, cat: 
   // Mesi del calendario dell'anno, dal primo con dati
   const byMonth = new Map<string, Movement[]>();
   for (const m of inYear) {
-    const k = m.date.slice(0, 7);
+    // Il bonifico a un tuo conto conta nel mese in cui arriva
+    const k = flowDate(m).slice(0, 7);
     byMonth.set(k, [...(byMonth.get(k) ?? []), m]);
   }
   const months = [...byMonth.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([month, list]) => {
       const t = totalsOf(list);
-      return { month, income: t.income, spending: t.spending, invested: t.invested, saved: t.saved };
+      return { month, income: t.income, spending: t.spending, invested: t.invested, saved: t.saved, balance: t.balance };
     });
   // Mesi interi: il primo se parziale e quello in corso non contano per "migliore" e "più caro"
   const whole = months.filter((m) => m.month > from.slice(0, 7) || from.endsWith("-01")).filter((m) => !(partial && m.month === today.slice(0, 7)));
@@ -176,7 +176,7 @@ export function yearMessage(r: YearReview): string {
     "",
     `💶 Entrate <b>${eur0(t.income)}</b>`,
     `🧾 Uscite <b>${eur0(t.spending)}</b>`,
-    `${t.saved >= 0 ? "🐷 Risparmiati" : "🔴 In rosso di"} <b>${eur0(Math.abs(t.saved))}</b>${t.rate !== null && t.saved > 0 ? ` (${pct(t.rate)} delle entrate)` : ""}`,
+    `🐷 Risparmiati <b>${eur0(t.saved)}</b>${t.rate !== null && t.saved > 0 ? ` (${pct(t.rate)} delle entrate)` : ""} · conto ${signed(t.balance)}`,
   );
   if (t.invested > 0) lines.push(`📈 Messi negli investimenti ${eur0(t.invested)}`);
   if (r.net) lines.push(`🏦 Patrimonio ${signed(r.net.delta)}, da ${eur0(r.net.start)} a ${eur0(r.net.end)}`);
