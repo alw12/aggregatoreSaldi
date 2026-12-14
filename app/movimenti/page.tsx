@@ -18,6 +18,7 @@ import { CALENDAR, periodCfg, periodOf, periodRange, type PeriodCfg } from "@/li
 import { allTagNames, loadTagStore } from "@/lib/tag-store";
 import { resolveTags, sameTag, type TagStore } from "@/lib/tags";
 import { listCredits, type Credit } from "@/lib/credit-store";
+import { reversals, STORNO_TAG } from "@/lib/analysis";
 
 export const dynamic = "force-dynamic";
 
@@ -264,6 +265,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   const tagged = resolveTags(all, tagStore);
   const tagNames = allTagNames(tagStore);
   const tagsOf = (m: Movement) => tagged.get(m.id) ?? [];
+  const reversed = reversals(all, tagged);
   const found = all.filter((m) => matches(m, f, cat, p, tagsOf(m)));
   const visible = found.slice(0, shown);
   const filtered = !!(f.q || f.mese || f.cat || f.conto || f.tipo || f.etichetta);
@@ -348,7 +350,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
           </form>
 
           <datalist id="tag-names">
-            {[...tagNames, ...(tagNames.some((t) => t.toLowerCase() === "una tantum") ? [] : ["Una tantum"])].map((t) => (
+            {[...tagNames, ...["Una tantum", STORNO_TAG].filter((b) => !tagNames.some((t) => sameTag(t, b)))].map((t) => (
               <option key={t} value={t} />
             ))}
           </datalist>
@@ -395,6 +397,11 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                             {displayParty(m.party)}
                             {TAG[m.kind] && <span className="tx-tag">{TAG[m.kind]}</span>}
                             {m.info?.pending && <span className="tx-tag">in attesa</span>}
+                            {reversed.has(m.id) && (
+                              <span className="tx-tag" title={reversed.get(m.id) ? "Si annulla con il movimento opposto: fuori da spese, entrate, budget e report" : "Etichetta Storno: fuori da spese, entrate, budget e report"}>
+                                {reversed.get(m.id) ? "stornato" : "non conta"}
+                              </span>
+                            )}
                             {tagsOf(m).map((t) => (
                               <span key={t} className="tx-tag tx-label">🏷 {t}</span>
                             ))}

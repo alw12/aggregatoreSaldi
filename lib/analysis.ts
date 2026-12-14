@@ -1,7 +1,8 @@
 /**
  * I movimenti come li vedono budget, medie e report: le spese divise valgono solo la tua quota (il lordo
  * resta in `gross`), le entrate che restituiscono quelle quote non sono entrate vere, e le spese con
- * un'etichetta una tantum sono segnate (`oneOff`) per restare fuori da medie, spesa abituale e avvisi.
+ * un'etichetta una tantum sono segnate (`oneOff`) per restare fuori da medie, spesa abituale e avvisi, e i
+ * movimenti stornati (etichetta "Storno" e il rientro che li annulla) non contano per niente.
  * Logica pura (testata in analysis.test.ts); i dati arrivano da analysis-store.ts.
  */
 
@@ -15,6 +16,50 @@ export const ONE_OFF_TAG = "Una tantum";
 
 export const isOneOffTag = (tag: string, oneOff: string[]) => [ONE_OFF_TAG, ...oneOff].some((t) => t.toLocaleLowerCase("it") === tag.trim().toLocaleLowerCase("it"));
 
+/** Etichetta per i movimenti da non contare: un pagamento sbagliato e poi restituito, un addebito stornato. */
+export const STORNO_TAG = "Storno";
+
+export const isStornoTag = (tag: string) => tag.trim().toLocaleLowerCase("it") === STORNO_TAG.toLocaleLowerCase("it");
+
+const dayDiff = (a: string, b: string) => Math.abs(Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
+
+/** Entro quanti giorni il rientro (o l'addebito) che annulla un movimento stornato si abbina da solo. */
+export const STORNO_DAYS = 30;
+
+/**
+ * Movimenti da non contare: id → id del movimento che lo annulla (null se non c'è). Sono quelli con
+ * l'etichetta "Storno" e, per ognuno, il movimento opposto sullo stesso conto (stesso importo col segno
+ * contrario, entro 30 giorni prima o dopo): il bonifico sbagliato e il rimborso che lo restituisce si
+ * annullano. Se i candidati alla stessa distanza sono più di uno non ne sceglie nessuno: va etichettato a mano.
+ */
+export function reversals(moves: Movement[], tagged: Map<string, string[]>): Map<string, string | null> {
+  const out = new Map<string, string | null>();
+  const marked = moves.filter((m) => (tagged.get(m.id) ?? []).some(isStornoTag)).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  for (const m of marked) out.set(m.id, null);
+  // Due movimenti opposti entrambi etichettati si annullano tra loro
+  for (const m of marked) {
+    if (out.get(m.id)) continue;
+    const pair = marked.find((c) => c.id !== m.id && !out.get(c.id) && c.account === m.account && c.currency === m.currency && Math.abs(c.amount + m.amount) < 0.005);
+    if (pair) {
+      out.set(m.id, pair.id);
+      out.set(pair.id, m.id);
+    }
+  }
+  for (const m of marked) {
+    if (out.get(m.id)) continue;
+    const cands = moves.filter(
+      (c) => c.id !== m.id && !out.has(c.id) && c.account === m.account && c.currency === m.currency && Math.abs(c.amount + m.amount) < 0.005 && dayDiff(c.date, m.date) <= STORNO_DAYS,
+    );
+    if (!cands.length) continue;
+    const best = Math.min(...cands.map((c) => dayDiff(c.date, m.date)));
+    const near = cands.filter((c) => dayDiff(c.date, m.date) === best);
+    if (near.length !== 1) continue;
+    out.set(m.id, near[0].id);
+    out.set(near[0].id, m.id);
+  }
+  return out;
+}
+
 export function adjustMoves(moves: Movement[], statuses: CreditStatus[], tagged: Map<string, string[]> = new Map(), oneOffTags: string[] = []): Movement[] {
   // Quote degli altri per spesa (crediti nati da quel movimento)
   const shares = new Map<string, number>();
@@ -25,8 +70,10 @@ export function adjustMoves(moves: Movement[], statuses: CreditStatus[], tagged:
     if (!s.credit.moveId) continue;
     s.repaid.forEach((m, i) => back.set(m.id, (back.get(m.id) ?? 0) + (s.repaidParts[i] ?? 0)));
   }
+  const skip = reversals(moves, tagged);
   const out: Movement[] = [];
   for (const m of moves) {
+    if (skip.has(m.id)) continue; // stornato: né spesa né entrata
     let x: Movement = m;
     const share = shares.get(m.id);
     if (share && m.amount < 0) x = { ...x, amount: r2(Math.min(0, m.amount + share)), gross: m.amount };

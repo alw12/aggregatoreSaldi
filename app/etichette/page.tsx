@@ -10,7 +10,7 @@ import { listDebts } from "@/lib/debts";
 import { loadCatOpts } from "@/lib/cat-store";
 import { listOneOffTags, loadTagStore } from "@/lib/tag-store";
 import { resolveTags, sameTag, tagSummaries, type TagSummary } from "@/lib/tags";
-import { isOneOffTag, ONE_OFF_TAG } from "@/lib/analysis";
+import { isOneOffTag, ONE_OFF_TAG, STORNO_DAYS, STORNO_TAG } from "@/lib/analysis";
 import { displayParty } from "@/lib/party";
 import type { Movement } from "@/lib/flows";
 import { getTrip } from "@/lib/trip-store";
@@ -68,7 +68,8 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
       <p className="page-lead">
         Un viaggio, dei lavori in casa, un regalo di gruppo: dai la stessa etichetta ai movimenti e qui vedi quanto è costato in tutto, anche con le spese sparse in mesi e
         categorie diverse. Le etichette si danno da <Link href="/movimenti">Movimenti</Link>, toccando un movimento. Le etichette <strong>una tantum</strong> (regali,
-        viaggi, elettronica; “{ONE_OFF_TAG}” lo è sempre) tengono quelle spese fuori da medie, spesa abituale e avvisi del budget: contano nei totali e nei report compaiono a parte.
+        viaggi, elettronica; “{ONE_OFF_TAG}” lo è sempre) tengono quelle spese fuori da medie, spesa abituale e avvisi del budget: contano nei totali e nei report compaiono a parte. Con l’etichetta <strong>“{STORNO_TAG}”</strong> un movimento non conta per niente, e con lui il rientro
+        che lo annulla (stesso conto, stesso importo, entro {STORNO_DAYS} giorni): un bonifico sbagliato e poi restituito, un addebito stornato.
       </p>
 
       {error && <div className="notice error">{error}</div>}

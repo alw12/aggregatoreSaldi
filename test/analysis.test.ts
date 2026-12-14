@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Movement } from "@/lib/flows";
 import { averageMonth, monthlyFlows } from "@/lib/flows";
 import { creditStatuses, ledgerByPerson, parsePeople, splitShares, type Credit } from "@/lib/credits";
-import { adjustMoves, isOneOffTag, ONE_OFF_TAG } from "@/lib/analysis";
+import { adjustMoves, isOneOffTag, ONE_OFF_TAG, reversals } from "@/lib/analysis";
 import { budgetLines, forecastMonth, runway, usualByCategory } from "@/lib/budget";
 import { spendingByCategory } from "@/lib/categories";
 import { monthReport } from "@/lib/report";
@@ -153,5 +153,39 @@ describe("spese una tantum", () => {
     expect(findOddities([...shop, big], today).some((o) => o.kind === "insolita")).toBe(true);
     const once = adjustMoves([...shop, big], [], new Map([[big.id, ["Una tantum"]]]));
     expect(findOddities(once, today).some((o) => o.kind === "insolita")).toBe(false);
+  });
+});
+
+describe("storni", () => {
+  // L'affitto pagato due volte per sbaglio e poi restituito
+  const affitto = mv("2026-12-07", -365.21, "POSTAGIRO A guerrieri deanna per Pag. Affitto");
+  const doppio = mv("2026-12-07", -365.21, "BONIFICO SEPA ISTANTANEO A guerrieri deanna P");
+  const rientro = mv("2026-12-11", 365.21, "BONIFICO SEPA ISTANTANEO DA DI LEONARDO ROSAR");
+  const spesa = mv("2026-12-08", -40, "Esselunga");
+  const all = [affitto, doppio, spesa, rientro];
+
+  it("il movimento con l'etichetta Storno e il rientro che lo annulla non contano", () => {
+    const tagged = new Map([[doppio.id, ["storno"]]]);
+    expect(reversals(all, tagged)).toEqual(new Map([[doppio.id, rientro.id], [rientro.id, doppio.id]]));
+    const adj = adjustMoves(all, [], tagged);
+    expect(adj.map((m) => m.id)).toEqual([affitto.id, spesa.id]);
+    expect(monthlyFlows(adj)[0]).toMatchObject({ income: 0, spending: 405.21 });
+  });
+
+  it("etichettato il rientro, con due uscite uguali lo stesso giorno non sceglie: conta solo il rientro", () => {
+    const r = reversals(all, new Map([[rientro.id, ["Storno"]]]));
+    expect(r).toEqual(new Map([[rientro.id, null]]));
+    // Etichettati entrambi si annullano tra loro
+    const both = reversals(all, new Map([[rientro.id, ["Storno"]], [doppio.id, ["Storno"]]]));
+    expect(both.get(rientro.id)).toBe(doppio.id);
+    expect(both.has(affitto.id)).toBe(false);
+  });
+
+  it("senza movimento opposto (altro conto, importo diverso o troppo lontano) esce solo quello etichettato", () => {
+    const altrove = mv("2026-12-09", 365.21, "Rimborso", { account: "Revolut, Conto" });
+    const tardi = mv("2027-01-20", 365.21, "Rimborso");
+    const diverso = mv("2026-12-09", 300, "Rimborso");
+    const r = reversals([doppio, altrove, tardi, diverso], new Map([[doppio.id, ["Storno"]]]));
+    expect(r).toEqual(new Map([[doppio.id, null]]));
   });
 });
