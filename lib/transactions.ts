@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { EbError, getTransactions, type PsuHeaders, type Transaction } from "./eb";
 import { listSessions, redis } from "./store";
-import { classify, ownPattern, type MoveInfo, type Movement } from "./flows";
+import { classifyMove, ownPattern, type MoveInfo, type Movement } from "./flows";
 import { applyLoanPayments } from "./debts";
 import { recordDeductions } from "./deductions-store";
 import { byYear, LOAD_DAYS, mergeArchive, yearsBetween } from "./move-archive";
@@ -137,7 +137,7 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
         const own = ownPattern(s.aspsp.name, bankNames, labels);
         // La classificazione si rifà a ogni lettura: cambia se colleghi o scolleghi una banca
         const reclassify = (moves: Movement[]) =>
-          moves.filter((m) => m.date >= loadFrom).map((m) => ({ ...m, kind: classify(m.amount, m.party, m.counterIban ?? null, ownIbans, own) }));
+          moves.filter((m) => m.date >= loadFrom).map((m) => ({ ...m, toOwn: undefined, ...classifyMove(m.amount, m.party, m.counterIban ?? null, ownIbans, own, m.info?.text) }));
         if (cached) {
           stamps.push(cached.fetchedAt);
           return reclassify(mergeArchive(cached.moves, archived, cached.from ?? daysAgo(0)));
@@ -155,6 +155,7 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
               const amount = Number(t.transaction_amount.amount) * (t.credit_debit_indicator === "DBIT" ? -1 : 1);
               const counterIban = (t.credit_debit_indicator === "DBIT" ? t.creditor_account?.iban : t.debtor_account?.iban) ?? null;
               const party = partyOf(t);
+              const info = infoOf(t);
               return {
                 id: `${a.uid}:${t.entry_reference ?? t.transaction_id ?? i}`,
                 date: t.booking_date ?? t.value_date ?? t.transaction_date ?? daysAgo(0),
@@ -163,8 +164,8 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
                 party,
                 account,
                 counterIban,
-                kind: classify(amount, party, counterIban, ownIbans, own),
-                info: infoOf(t),
+                ...classifyMove(amount, party, counterIban, ownIbans, own, info.text),
+                info,
               };
             });
           const value: Cached = { fetchedAt: new Date().toISOString(), moves, from };

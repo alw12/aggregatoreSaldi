@@ -18,6 +18,8 @@ export type Movement = {
   gross?: number;
   /** Solo nei movimenti per le analisi: spesa una tantum (regali, viaggi…), fuori da medie, spesa abituale e avvisi. */
   oneOff?: boolean;
+  /** Messo da parte su un tuo conto collegato (bonifico "per accantonamento"): i soldi restano nella liquidità. */
+  toOwn?: true;
 };
 
 /** Il resto di quello che dice la banca sul movimento, per la scheda di dettaglio (campi solo se presenti). */
@@ -45,18 +47,29 @@ const TRANSFER = /giroconto|ricarica|top.?up|trasferimento tra/i;
 const DIRECT_DEBIT = /domiciliazione|addebito diretto|\bsdd\b|direct debit|lastschrift/i;
 // Costi della banca su bonifici e addebiti: sono spese anche quando la descrizione contiene il tuo nome
 const FEE = /^\s*(commissioni|commissione|spese)\b/i;
+// Causale di un bonifico a te stesso che mette da parte ("per accantonamento", "risparmio")
+const SET_ASIDE = /\baccant|\brisparmi/i;
 
 /**
  * `own` riconosce i propri conti dal testo: nomi delle altre banche collegate (la ricarica Revolut da
  * BancoPosta appare come "PAGAMENTO POS Revolut**1640") e il nome dell'intestatario.
+ * `text` è la causale intera (`party` è tagliato a 80 caratteri). Un giroconto in uscita con causale
+ * di accantonamento conta come messo da parte; l'arrivo sull'altro conto resta giroconto, così non si conta due volte.
  */
-export function classify(amount: number, party: string, counterIban: string | null, ownIbans: Set<string>, own?: RegExp | null): Kind {
-  if (counterIban && ownIbans.has(counterIban.replace(/\s/g, "").toUpperCase())) return "internal";
-  if (amount < 0 && FEE.test(party)) return "out";
-  if (amount < 0 && DIRECT_DEBIT.test(party) && own?.test(party)) return "invest";
-  if (TRANSFER.test(party) || own?.test(party)) return "internal";
-  if (amount < 0 && INVEST.test(party)) return "invest";
-  return amount >= 0 ? "in" : "out";
+export function classify(amount: number, party: string, counterIban: string | null, ownIbans: Set<string>, own?: RegExp | null, text?: string | null): Kind {
+  return classifyMove(amount, party, counterIban, ownIbans, own, text).kind;
+}
+
+/** Come `classify`, con `toOwn` quando i soldi messi da parte sono andati su un tuo conto collegato. */
+export function classifyMove(amount: number, party: string, counterIban: string | null, ownIbans: Set<string>, own?: RegExp | null, text?: string | null): Pick<Movement, "kind" | "toOwn"> {
+  const transfer = (): Pick<Movement, "kind" | "toOwn"> =>
+    amount < 0 && !FEE.test(party) && SET_ASIDE.test(`${party} ${text ?? ""}`) ? { kind: "invest", toOwn: true } : { kind: "internal" };
+  if (counterIban && ownIbans.has(counterIban.replace(/\s/g, "").toUpperCase())) return transfer();
+  if (amount < 0 && FEE.test(party)) return { kind: "out" };
+  if (amount < 0 && DIRECT_DEBIT.test(party) && own?.test(party)) return { kind: "invest" };
+  if (TRANSFER.test(party) || own?.test(party)) return transfer();
+  if (amount < 0 && INVEST.test(party)) return { kind: "invest" };
+  return { kind: amount >= 0 ? "in" : "out" };
 }
 
 export type MonthFlow = { month: string; income: number; spending: number; invested: number; saved: number; rate: number | null; oneOff?: number };

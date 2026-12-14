@@ -250,7 +250,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
           <section className="card chart-card">
             <p className="chart-note">
               {p.start > 1 && <>Ogni mese va dal {p.start} al {p.start - 1} del mese dopo e porta il nome del mese in cui finisce (lo cambi in <Link href="/budget#imposta">Budget</Link>). </>}
-              Il mese in corso è parziale{flows.length > 1 ? " e il primo può esserlo" : ""}. I giroconti tra i tuoi conti non contano; i bonifici verso broker, buoni e salvadanai sono soldi messi da parte, non spese.
+              Il mese in corso è parziale{flows.length > 1 ? " e il primo può esserlo" : ""}. I giroconti tra i tuoi conti non contano; i bonifici verso broker, buoni e salvadanai, e quelli a te stesso con causale “accantonamento” o “risparmio”, sono soldi messi da parte, non spese. Il tasso di risparmio di ogni mese è (entrate − uscite) / entrate: i soldi messi da parte ne fanno parte.
             </p>
             <FlowChart
               rows={flows

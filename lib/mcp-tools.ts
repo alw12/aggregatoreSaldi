@@ -168,7 +168,7 @@ export function buildTools(): Tool[] {
       name: "movimenti",
       title: "Movimenti",
       description:
-        "Elenco dei movimenti dei conti con filtri: periodo, categoria di spesa, tipo, testo nella controparte, conto. Importi con segno (− uscita, + entrata), come sul conto; `quota_mia` è la parte dell'utente se la spesa è divisa con altri (null se non è divisa, 0 se l'entrata è solo una restituzione), `etichette` le etichette date al movimento e `una_tantum` se è una spesa una tantum (fuori da medie e avvisi del budget), `stornato` se non conta per niente (etichetta \"Storno\" o rientro che annulla un movimento con quell'etichetta: fuori da spese, entrate, budget e report). Tipi: in = entrata, out = spesa, invest = soldi messi da parte (broker, buoni, salvadanai), internal = giroconti tra conti propri. Restituisce anche i totali del filtro.",
+        "Elenco dei movimenti dei conti con filtri: periodo, categoria di spesa, tipo, testo nella controparte, conto. Importi con segno (− uscita, + entrata), come sul conto; `quota_mia` è la parte dell'utente se la spesa è divisa con altri (null se non è divisa, 0 se l'entrata è solo una restituzione), `etichette` le etichette date al movimento e `una_tantum` se è una spesa una tantum (fuori da medie e avvisi del budget), `stornato` se non conta per niente (etichetta \"Storno\" o rientro che annulla un movimento con quell'etichetta: fuori da spese, entrate, budget e report). Tipi: in = entrata, out = spesa, invest = soldi messi da parte (broker, buoni, salvadanai, bonifici a sé stessi con causale di accantonamento), internal = giroconti tra conti propri. Restituisce anche i totali del filtro.",
       inputSchema: {
         type: "object",
         properties: {

@@ -186,7 +186,7 @@ export default async function YearPage({ searchParams }: PageProps<"/anno">) {
             )}
           </div>
           <p className="chart-note">
-            I giroconti tra i tuoi conti non contano; i soldi verso broker, buoni e salvadanai sono messi da parte, non spese. Per un viaggio o un progetto usa le{" "}
+            I giroconti tra i tuoi conti non contano; i soldi verso broker, buoni e salvadanai, e i bonifici a te stesso con causale “accantonamento” o “risparmio”, sono messi da parte, non spese. Per un viaggio o un progetto usa le{" "}
             <Link href="/etichette">Etichette</Link>.
           </p>
         </>
