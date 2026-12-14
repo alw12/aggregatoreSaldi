@@ -513,7 +513,7 @@ export function buildTools(): Tool[] {
     {
       name: "portafoglio",
       title: "Investimenti",
-      description: "Posizioni in ETF, oro e crypto (quote, valore, costo e guadagno se c'è il prezzo di carico, broker), ripartizione per tipo e buoni fruttiferi postali con valore e rendimento.",
+      description: "Posizioni in ETF, oro e crypto (quote, valore, costo e guadagno se c'è il prezzo di carico, broker), ripartizione per tipo e buoni fruttiferi postali con valore netto di oggi (`valore_da`: manuale, scadenza = stimato dal valore a scadenza, stima = dal tasso, nominale), scadenza e netto a scadenza; `sembra_valore_a_scadenza` se il valore inserito come di oggi è quasi quello a scadenza.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();
@@ -543,6 +543,9 @@ export function buildTools(): Tool[] {
             durata_massima_anni: b.maturityYears,
             scaduto: b.matured,
             tasso_lordo: b.grossRate,
+            scadenza: b.maturityDate,
+            netto_a_scadenza: b.maturityNet === null ? null : r2(b.maturityNet),
+            sembra_valore_a_scadenza: b.looksLikeMaturity,
           })),
           totale_buoni: r2(t.bonds),
         };

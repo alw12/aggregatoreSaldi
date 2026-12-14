@@ -64,7 +64,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/categ
 
   return (
     <main className="container">
-      <Nav current="/movimenti" />
+      <Nav current="/categorie" />
       <h1 className="page-title">Categorie</h1>
       <p className="page-lead">
         Una correzione vale per tutti i movimenti della stessa controparte, passati e futuri: torta, budget, avvisi e CSV. Qui sotto anche le regole per nome

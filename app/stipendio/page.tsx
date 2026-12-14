@@ -78,6 +78,7 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
   const lastDoc = docs.at(-1);
   const missingPdf = slips.length - docs.length;
   const meal = mealVoucherSummary(slips);
+  const mealPrev = meal && meal.months.length >= 2 ? meal.months.at(-2)! : null;
 
   return (
     <main className="container">
@@ -170,7 +171,11 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
                       ? "nessun buono nel mese"
                       : meal.latest.count
                         ? `${meal.latest.count} × ${meal.latest.value ? eur(meal.latest.value) : "buono"}`
-                        : "numero di buoni non indicato"}
+                        : mealPrev
+                          ? mealPrev.total === meal.latest.total
+                            ? `come ${monthLabel(mealPrev.month).split(" ")[0]}`
+                            : `${meal.latest.total > mealPrev.total ? "+" : "−"}${eur(Math.abs(meal.latest.total - mealPrev.total))} su ${monthLabel(mealPrev.month).split(" ")[0]}`
+                          : "nel mese"}
                   </span>
                 </div>
                 <div className="mv-fact">
@@ -188,11 +193,14 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
                     <span className="account-iban">quanto ti arriva davvero a {monthLabel(last.month).split(" ")[0]}</span>
                   </div>
                 ) : null}
-                <div className="mv-fact">
-                  <span className="tile-label">In tutto</span>
-                  <strong>{eur(meal.allTotal)}</strong>
-                  <span className="account-iban">da {monthLabel(meal.months[0].month)}</span>
-                </div>
+                {/* Se i mesi sono tutti di quest'anno "In tutto" ripeterebbe il totale in testa */}
+                {meal.allTotal !== meal.yearTotal && (
+                  <div className="mv-fact">
+                    <span className="tile-label">In tutto</span>
+                    <strong>{eur(meal.allTotal)}</strong>
+                    <span className="account-iban">da {monthLabel(meal.months[0].month)}</span>
+                  </div>
+                )}
               </div>
               {meal.months.length >= 2 && <MealChart months={meal.months.slice(-12)} />}
             </section>

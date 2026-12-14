@@ -633,19 +633,29 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                           {b.matured ? ", scaduto: non matura più" : b.maturityYears !== null ? `, matura fino a ${b.maturityYears} anni` : ""}
                         </div>
                       )}
+                      {b.maturityNet !== null && b.maturityDate && !b.matured && (
+                        <div className="account-iban">
+                          A scadenza ({b.maturityDate.slice(0, 4)}): {b.maturityValue != null ? "" : "≈ "}{fmt(b.maturityNet, "EUR")}
+                        </div>
+                      )}
+                      {b.looksLikeMaturity && (
+                        <div className="account-iban estimate">
+                          Il valore inserito è quasi quello a scadenza: così contano già interessi che arriveranno nel {b.maturityDate?.slice(0, 4)}. Se è così, apri «Inserisci valore» e tocca «È a scadenza».
+                        </div>
+                      )}
                       {b.valueSource !== "manuale" && (
                         <div className="account-iban estimate">
-                          {b.valueSource === "stima" ? "Stima dal tasso, può essere molto diversa" : "Valore nominale, senza interessi"}: inserisci il valore di rimborso netto dall’app BancoPosta.
+                          {b.valueSource === "stima" ? "Stima dal tasso, può essere molto diversa" : b.valueSource === "scadenza" ? "Stima dal valore a scadenza, approssimata" : "Valore nominale, senza interessi"}: inserisci il valore di rimborso netto di oggi dall’app BancoPosta.
                         </div>
                       )}
                     </div>
                     <div>
                       <div className="amount" style={{ textAlign: "right" }}>
-                        {b.valueSource === "stima" && "≈ "}{fmt(b.value, "EUR")}
+                        {(b.valueSource === "stima" || b.valueSource === "scadenza") && "≈ "}{fmt(b.value, "EUR")}
                       </div>
                       <QuickEdit kind="bond" id={b.id} value={b.valueSource === "manuale" ? b.value : null}
                         summary="Inserisci valore" placeholder="es. 2.064,00"
-                        extra={b.valueSource === "manuale" && b.grossRate !== null ? { action: "estimate", label: "Usa stima" } : undefined} />
+                        extra={b.looksLikeMaturity ? { action: "maturity", label: "È a scadenza" } : b.valueSource === "manuale" && (b.grossRate !== null || b.maturityValue != null) ? { action: "estimate", label: "Usa stima" } : undefined} />
                     </div>
                   </div>
                 ))}

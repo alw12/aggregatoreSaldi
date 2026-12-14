@@ -26,6 +26,7 @@ export async function POST(request: NextRequest) {
   const grossRate = parseNumber(form.get("grossRate"));
   const maturityYears = parseNumber(form.get("maturityYears"));
   const manualValue = parseNumber(form.get("manualValue"));
+  const maturityValue = parseNumber(form.get("maturityValue"));
 
   if (capital === null || Number.isNaN(capital) || capital <= 0) return back(request, { error: "Importo sottoscritto non valido" });
   if (!DATE_RE.test(subscribedAt) || Number.isNaN(Date.parse(subscribedAt))) return back(request, { error: "Data di sottoscrizione non valida" });
@@ -33,6 +34,8 @@ export async function POST(request: NextRequest) {
   if (Number.isNaN(grossRate) || (grossRate !== null && (grossRate < 0 || grossRate > 20))) return back(request, { error: "Tasso non valido (in %, es. 3,25)" });
   if (Number.isNaN(maturityYears) || (maturityYears !== null && (maturityYears <= 0 || !Number.isInteger(maturityYears)))) return back(request, { error: "Durata non valida (anni interi)" });
   if (Number.isNaN(manualValue) || (manualValue !== null && manualValue < 0)) return back(request, { error: "Valore attuale non valido" });
+  if (Number.isNaN(maturityValue) || (maturityValue !== null && maturityValue < capital)) return back(request, { error: "Valore a scadenza non valido (almeno l'importo sottoscritto)" });
+  if (maturityValue !== null && maturityYears === null) return back(request, { error: "Con il valore a scadenza serve anche la durata in anni" });
 
   const existing = id ? await getBond(id) : null;
   await saveBond({
@@ -43,6 +46,7 @@ export async function POST(request: NextRequest) {
     grossRate,
     maturityYears,
     manualValue,
+    maturityValue,
     updatedAt: new Date().toISOString(),
   });
   return back(request);
