@@ -16,6 +16,9 @@ import { overviewRunway } from "@/lib/runway-funds";
 import { reportMonths } from "@/lib/report";
 import { periodCfg, periodDay, periodOf } from "@/lib/period";
 import { loadMovements } from "@/lib/transactions";
+import { nextInstallment, nextSalary, type NextPay } from "@/lib/next-pay";
+import { getCarSettings } from "@/lib/car-store";
+import { guessCarLoan } from "@/lib/car";
 import { loadInflation, wealthImpact } from "@/lib/inflation";
 import { monthsUntil, untilLabel } from "@/lib/pension-calc";
 import { runwayState } from "./runway";
@@ -56,6 +59,10 @@ function when(iso: string | null) {
 /** Un importo positivo che arrotondato verrebbe 0,00 €: meglio scrivere "< 0,01 €". */
 const tiny = (n: number) => n > 0 && n < 0.005;
 
+/** "oggi", "domani", "tra 10 giorni"; in ritardo se la data è passata. */
+const inDays = (d: number) => (d === 0 ? "oggi" : d === 1 ? "domani" : d > 1 ? `tra ${d} giorni` : `in ritardo di ${-d} ${d === -1 ? "giorno" : "giorni"}`);
+/** "gio 24 dic" */
+const weekDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /** Azioni rapide sotto il totale. */
@@ -107,6 +114,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const intradayP = loadIntraday(24).catch(() => []);
   const deadlinesP = listDeadlines().catch(() => []);
   const weightsP = getWeights().catch(() => undefined);
+  const carP = getCarSettings().catch(() => null);
   let o: Overview;
   try {
     o = await loadOverview(psuHeadersFrom(await headers()));
@@ -123,7 +131,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     );
   }
 
-  const [inflation, intraday, deadlines, weights] = await Promise.all([inflationP, intradayP, deadlinesP, weightsP]);
+  const [inflation, intraday, deadlines, weights, carSettings] = await Promise.all([inflationP, intradayP, deadlinesP, weightsP, carP]);
   const { banks, manual: manualAccounts, holdings, portfolioError, bonds, cards, debts, pensionFunds, publicPension: pub, totals: t } = o;
   const classes = byAssetClass(holdings);
   const withCost = holdings.filter((h) => h.gain !== null);
@@ -135,6 +143,13 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   // Come finisce il mese dei conti, se ci sono abbastanza mesi interi di movimenti
   const forecast = o.moves.length ? forecastMonth(o.moves, today, per, plannedInPeriod(deadlines, today, per)) : null;
   const lastMoves = (o.rawMoves ?? o.moves).slice(0, LAST_MOVES);
+  // Fra quanti giorni arrivano lo stipendio e la rata dell'auto (quella scelta in Auto, o indovinata dal nome)
+  const bankMoves = o.rawMoves ?? o.moves;
+  const carLoan = (carSettings ? o.debts.find((d) => d.id === carSettings.loanId) : guessCarLoan(o.debts)) ?? null;
+  const nextPays = [
+    { key: "stipendio", label: "Stipendio", pay: nextSalary(bankMoves, today) },
+    { key: "rata", label: "Rata auto", pay: carLoan?.installment && carLoan.amount > 0 ? nextInstallment(bankMoves, carLoan.installment, today, carLoan.name) : null },
+  ].filter((x): x is { key: string; label: string; pay: NextPay } => x.pay !== null);
   // Il voto della salute finanziaria (il dettaglio e lo storico sono in /salute)
   const health = o.moves.length ? healthScore(healthInput(o, today), weights) : null;
   const todayPoints = intraday.map((p) => ({ date: p.at, value: p.total }));
@@ -242,7 +257,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           {o.failed > 0 && <div className="notice">{o.failed} {o.failed === 1 ? "conto non letto, escluso" : "conti non letti, esclusi"} dai totali.</div>}
 
           {/* Quello che arriva: come finisce il mese e quanto dura la liquidità */}
-          {((forecast && forecast.basis > 0) || autonomy || health) && (
+          {((forecast && forecast.basis > 0) || autonomy || health || nextPays.length > 0) && (
             <div className="tiles stat-tiles">
               {forecast && forecast.basis > 0 && (
                 <Link href="/budget" className="tile tile-link">
@@ -263,6 +278,23 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                     {months1(autonomy.months)} {autonomy.months >= 0.95 && autonomy.months < 1.05 ? "mese" : "mesi"}
                   </span>
                   <span className="tile-sub">{runwayState(autonomy.months)} · {autonomy.account ? `con ${autonomy.account.name}` : `spese medie ${eur0(autonomy.monthly)} al mese`}</span>
+                </Link>
+              )}
+              {nextPays.length > 0 && (
+                <Link href="/previsione" className="tile tile-link">
+                  <IconBubble name="calendar" tone={nextPays.some((x) => x.pay.days < 0) ? "warn" : "s2"} />
+                  <span className="tile-label">Prossimi pagamenti</span>
+                  <span className="pay-rows">
+                    {nextPays.map((x) => (
+                      <span key={x.key} className="pay-row">
+                        <span>{x.label}</span>
+                        <strong className={x.pay.days < 0 ? "neg" : undefined}>{inDays(x.pay.days)}</strong>
+                      </span>
+                    ))}
+                  </span>
+                  <span className="tile-sub">
+                    {nextPays.map((x) => `${x.key === "stipendio" ? "≈ " : ""}${eur0(x.pay.amount ?? 0)} ${weekDay(x.pay.date)}`).join(" · ")}
+                  </span>
                 </Link>
               )}
               {health && (

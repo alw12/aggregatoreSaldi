@@ -896,6 +896,11 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 .stat-tiles .tile { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-items: center; }
 .stat-tiles .tile > .icon-bubble { grid-row: span 3; }
 .stat-tiles .tile > :not(.icon-bubble) { grid-column: 2; }
+/* Prossimi pagamenti: una riga per pagamento, i giorni allineati a destra */
+.pay-rows { display: flex; flex-direction: column; gap: 2px; margin: 2px 0; }
+.pay-row { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.pay-row strong { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pay-row strong.neg { color: var(--negative); }
 .hero-stamp .live-dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; vertical-align: 1px; }
 .tx-list .tx-link { border-radius: var(--radius-sm); }
 
