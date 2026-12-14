@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { EbError, getTransactions, type PsuHeaders, type Transaction } from "./eb";
 import { listSessions, redis } from "./store";
-import { classifyMove, ownPattern, type MoveInfo, type Movement } from "./flows";
+import { classifyMove, ownPattern, pairArrivals, type MoveInfo, type Movement } from "./flows";
 import { applyLoanPayments } from "./debts";
 import { recordDeductions } from "./deductions-store";
 import { byYear, LOAD_DAYS, mergeArchive, yearsBetween } from "./move-archive";
@@ -137,7 +137,7 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
         const own = ownPattern(s.aspsp.name, bankNames, labels);
         // La classificazione si rifà a ogni lettura: cambia se colleghi o scolleghi una banca
         const reclassify = (moves: Movement[]) =>
-          moves.filter((m) => m.date >= loadFrom).map((m) => ({ ...m, toOwn: undefined, ...classifyMove(m.amount, m.party, m.counterIban ?? null, ownIbans, own, m.info?.text) }));
+          moves.filter((m) => m.date >= loadFrom).map((m) => ({ ...m, toOwn: undefined, arrived: undefined, ...classifyMove(m.amount, m.party, m.counterIban ?? null, ownIbans, own, m.info?.text) }));
         if (cached) {
           stamps.push(cached.fetchedAt);
           return reclassify(mergeArchive(cached.moves, archived, cached.from ?? daysAgo(0)));
@@ -187,7 +187,8 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
         }
     }),
   );
-  const moves = lists.flat().sort((a, b) => b.date.localeCompare(a.date));
+  // Il bonifico a un tuo conto conta nel giorno in cui arriva sull'altro conto
+  const moves = pairArrivals(lists.flat()).sort((a, b) => b.date.localeCompare(a.date));
   // Le rate dei prestiti con "scala in automatico" vengono tolte dal debito appena compaiono
   // Le spese detraibili si salvano per anno: la banca dà solo gli ultimi mesi, il 730 vuole l'anno intero
   // Modalità viaggio: l'etichetta alle spese nuove, prima del messaggio su Telegram che la mostra

@@ -156,14 +156,14 @@ export function SplitChart({ cash, etf, bonds }: { cash: number; etf: number; bo
 
 export type FlowRow = { key: string; label: string; income: number; spending: number; invested: number };
 
-/** Entrate, uscite e investito mese per mese: barre affiancate sulla stessa scala, importi scritti, risparmio e tasso di risparmio del mese. */
+/** Entrate, uscite e investito mese per mese: barre affiancate sulla stessa scala, importi scritti, tasso di risparmio (messo da parte / entrate) e quanto è cambiato il conto. */
 export function FlowChart({ rows }: { rows: FlowRow[] }) {
   const max = Math.max(0, ...rows.flatMap((r) => [r.income, r.spending, r.invested]));
   if (max <= 0) return null;
   const series = [
     { k: "income", label: "Entrate", slot: 1 },
     { k: "spending", label: "Uscite", slot: 3 },
-    { k: "invested", label: "Messo da parte", slot: 2 },
+    { k: "invested", label: "Risparmio", slot: 2 },
   ] as const;
   const shown = series.filter((s) => rows.some((r) => r[s.k] > 0));
   return (
@@ -177,11 +177,12 @@ export function FlowChart({ rows }: { rows: FlowRow[] }) {
         <div key={r.key} className="flow-month">
           <div className="flow-label">
             <span className="flow-name">{r.label}</span>
-            {r.income > 0 && (
-              <span className={`flow-rate${r.income - r.spending < 0 ? " neg" : ""}`} title="Tasso di risparmio: (entrate − uscite) / entrate">
-                {r.income - r.spending >= 0 ? "risparmio" : "in rosso"} {eur(Math.abs(r.income - r.spending))}
-                {/* Oltre il ±100% (un mese con poche entrate, come il primo letto) la percentuale non dice niente */}
-                {Math.abs(r.income - r.spending) <= r.income && <> · {pct((r.income - r.spending) / r.income)}</>}
+            {(r.income > 0 || r.invested > 0) && (
+              <span className="flow-rate" title="Risparmio = messo da parte; conto = entrate − uscite − risparmio">
+                {r.income > 0 && r.invested <= r.income && <>risparmio {pct(r.invested / r.income)} · </>}
+                <span className={r.income - r.spending - r.invested < 0 ? "neg" : undefined}>
+                  conto {r.income - r.spending - r.invested >= 0 ? "+" : "−"}{eur(Math.abs(r.income - r.spending - r.invested))}
+                </span>
               </span>
             )}
           </div>

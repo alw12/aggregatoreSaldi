@@ -23,6 +23,7 @@ const moves: Movement[] = [
   mv("2026-03-27", 1800, "ACME"),
   mv("2026-01-05", -60, "Esselunga"),
   mv("2026-01-12", -55, "Esselunga"),
+  mv("2026-01-20", -150, "Scalable Capital", { kind: "invest" }),
   mv("2026-02-09", -70, "Esselunga"),
   mv("2026-02-14", -900, "Ryanair"),
   mv("2026-03-02", -12.99, "Netflix"),
@@ -38,14 +39,16 @@ describe("l'anno in numeri", () => {
     expect(r.partial).toBe(true);
     expect(r.totals.income).toBe(3600); // lo stipendio del 27 marzo è dopo "oggi"
     expect(r.totals.spending).toBeCloseTo(1137.99);
-    expect(r.totals.invested).toBe(200);
+    expect(r.totals.invested).toBe(350);
+    expect(r.totals.saved).toBe(350); // il risparmio è quello messo da parte
+    expect(r.totals.balance).toBeCloseTo(3600 - 1137.99 - 350);
     expect(r.from).toBe("2026-01-01");
     expect(r.fullYear).toBe(true);
   });
 
   it("mesi migliori e peggiori, senza quello in corso", () => {
     expect(r.months.map((m) => m.month)).toEqual(["2026-01", "2026-02", "2026-03"]);
-    expect(r.bestMonth).toEqual({ month: "2026-01", saved: 1685 });
+    expect(r.bestMonth).toEqual({ month: "2026-01", saved: 150 });
     expect(r.priciestMonth).toEqual({ month: "2026-02", spending: 970 });
   });
 

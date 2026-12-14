@@ -141,17 +141,17 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
             <Tile label={r.partial ? "Risparmiati finora" : "Risparmiati"} k="saved" t={r.totals} prev={r.prev} good="up" />
             {forecast && forecast.basis > 0 && (
               <Link href="/budget" className="tile tile-link">
-                <span className="tile-label">A fine mese</span>
+                <span className="tile-label">Ti avanza a fine mese</span>
                 <span className={`tile-value${forecast.saved < 0 ? " neg" : ""}`}>{eur0(forecast.saved)}</span>
-                <span className="tile-sub">previsione dai mesi scorsi</span>
+                <span className="tile-sub">entrate − uscite previste</span>
               </Link>
             )}
           </div>
           <p className="chart-note report-line">
             {r.prevLabel && r.prev && <>Le frecce sono {r.prevLabel}. </>}
-            {r.totals.rate !== null && <>Hai messo da parte il <strong>{pct(Math.max(0, r.totals.rate))}</strong> delle entrate. </>}
-            {r.goal && !r.partial && (r.goal.reached ? <>✓ Obiettivo di {eur0(r.goal.amount)} raggiunto. </> : <>Obiettivo di {eur0(r.goal.amount)} mancato di {eur0(r.goal.amount - r.totals.saved)}. </>)}
-            {r.totals.invested > 0 && <>Versati negli investimenti: {eur0(r.totals.invested)}. </>}
+            {r.totals.rate !== null && <>Hai messo da parte il <strong>{pct(r.totals.rate)}</strong> delle entrate. </>}
+            <>Il conto corrente {r.totals.balance >= 0 ? "è salito" : "è sceso"} di <strong>{eur0(Math.abs(r.totals.balance))}</strong> (entrate − uscite − risparmi){r.totals.balance < 0 ? ": hai usato soldi che avevi già" : ""}. </>
+            {r.goal && !r.partial && (r.goal.reached ? <>✓ Obiettivo del Budget ({eur0(r.goal.amount)} di entrate − uscite) raggiunto. </> : <>Obiettivo del Budget ({eur0(r.goal.amount)} di entrate − uscite) mancato di {eur0(r.goal.amount - (r.totals.income - r.totals.spending))}. </>)}
             {!r.prev && <>Il mese prima non è stato letto tutto: niente confronto.</>}
           </p>
 
@@ -243,14 +243,16 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
               <div className="tile">
                 <span className="tile-label">Risparmi al mese</span>
                 <span className={`tile-value${avg.saved < 0 ? " neg" : ""}`}>{eur0(avg.saved)}</span>
-                <span className="tile-sub">{avg.income > 0 ? `tasso di risparmio ${pct(avg.saved / avg.income)}` : "nessuna entrata"}</span>
+                <span className="tile-sub">
+                  {avg.income > 0 ? `tasso di risparmio ${pct(avg.saved / avg.income)}` : "nessuna entrata"} · conto {avg.balance >= 0 ? "+" : "−"}{eur0(Math.abs(avg.balance))}
+                </span>
               </div>
             </div>
           )}
           <section className="card chart-card">
             <p className="chart-note">
               {p.start > 1 && <>Ogni mese va dal {p.start} al {p.start - 1} del mese dopo e porta il nome del mese in cui finisce (lo cambi in <Link href="/budget#imposta">Budget</Link>). </>}
-              Il mese in corso è parziale{flows.length > 1 ? " e il primo può esserlo" : ""}. I giroconti tra i tuoi conti non contano; i bonifici verso broker, buoni e salvadanai, e quelli a te stesso con causale “accantonamento” o “risparmio”, sono soldi messi da parte, non spese. Il tasso di risparmio di ogni mese è (entrate − uscite) / entrate: i soldi messi da parte ne fanno parte.
+              Il mese in corso è parziale{flows.length > 1 ? " e il primo può esserlo" : ""}. I giroconti tra i tuoi conti non contano; i bonifici verso broker, buoni e salvadanai, e quelli a te stesso con causale “accantonamento” o “risparmio”, sono soldi messi da parte, non spese. Il risparmio è quello che metti da parte (il bonifico a un tuo conto conta nel giorno in cui arriva), il tasso è risparmio / entrate e “conto” è quanto è salito o sceso il conto corrente: entrate − uscite − risparmio.
             </p>
             <FlowChart
               rows={flows

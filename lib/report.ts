@@ -1,13 +1,14 @@
 /** Report di un mese intero, confrontato con il mese prima: logica pura (testata in report.test.ts). */
 
-import type { Movement } from "./flows";
+import { flowDate, withSaved, type Movement } from "./flows";
 import { CATEGORIES, categorize, type CatOpts, type CategoryKey } from "./categories";
 import { completeMonths } from "./budget";
 import { CALENDAR, addMonths, periodName, periodOf, type PeriodCfg } from "./period";
 import { previousPeriod } from "./compare";
 import { displayParty } from "./party";
 
-export type MonthTotals = { income: number; spending: number; invested: number; saved: number; rate: number | null; oneOff?: number };
+/** `saved` è il messo da parte (= `invested`), `balance` quanto è salito o sceso il conto: vedi `withSaved`. */
+export type MonthTotals = { income: number; spending: number; invested: number; saved: number; balance: number; rate: number | null; oneOff?: number };
 
 /** `oneOff`: di cui spese una tantum (regali, viaggi…), mostrate a parte. */
 export type CategoryRow = { key: CategoryKey; label: string; color: number; total: number; prev: number | null; count: number; oneOff?: number };
@@ -30,7 +31,8 @@ const counts = (m: Movement) => m.currency === "EUR" && m.kind !== "internal";
 function totalsOf(moves: Movement[], keep: (m: Movement) => boolean): MonthTotals {
   let income = 0, spending = 0, invested = 0, oneOff = 0;
   for (const m of moves) {
-    if (!counts(m) || !keep(m)) continue;
+    // Il bonifico a un tuo conto conta nel giorno in cui arriva
+    if (!counts(m) || !keep(m.arrived ? { ...m, date: flowDate(m) } : m)) continue;
     if (m.kind === "in") income += m.amount;
     else if (m.kind === "invest") invested -= m.amount;
     else {
@@ -38,8 +40,7 @@ function totalsOf(moves: Movement[], keep: (m: Movement) => boolean): MonthTotal
       if (m.oneOff) oneOff -= m.amount;
     }
   }
-  const saved = income - spending;
-  return { income, spending, invested, saved, rate: income > 0 ? saved / income : null, ...(oneOff ? { oneOff } : {}) };
+  return { ...withSaved({ income, spending, invested }), ...(oneOff ? { oneOff } : {}) };
 }
 
 function byCategory(moves: Movement[], keep: (m: Movement) => boolean, cat: CatOpts) {
@@ -101,11 +102,13 @@ export function monthReport(moves: Movement[], month: string, today: string, cat
     prevLabel,
     categories,
     biggest,
-    goal: goal ? { amount: goal, reached: totals.saved >= goal } : null,
+    // L'obiettivo del Budget è su entrate − uscite (quanto ti avanza), come la previsione di fine mese
+    goal: goal ? { amount: goal, reached: totals.income - totals.spending >= goal } : null,
   };
 }
 
 const eur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
+const signed0 = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${eur0(Math.abs(n))}`;
 const monthLabel = periodName;
 
 /** Testo della notifica del 1° del mese: tre numeri e le tre categorie più care. */
@@ -116,7 +119,7 @@ export function reportMessage(r: MonthReport): { title: string; body: string } {
   return {
     title: `Report di ${monthLabel(r.month)}`,
     body:
-      `Entrate ${eur0(t.income)}, uscite ${eur0(t.spending)}, ${t.saved >= 0 ? "risparmiati" : "in rosso di"} ${eur0(Math.abs(t.saved))}${goal}.` +
+      `Entrate ${eur0(t.income)}, uscite ${eur0(t.spending)}, risparmiati ${eur0(t.saved)}, conto ${signed0(t.balance)}${goal}.` +
       (top.length ? ` Di più: ${top.map((c) => `${c.label} ${eur0(c.total)}`).join(", ")}.` : ""),
   };
 }

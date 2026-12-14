@@ -74,7 +74,7 @@ describe("calcoli con il mese dal 27", () => {
   it("mesi interi, report e previsione", () => {
     expect(completeMonths(moves, "2026-12", P27)).toEqual(["2026-09", "2026-10", "2026-11"]);
     expect(reportMonths(moves, today, P27)).toEqual(["2026-11", "2026-10", "2026-09"]);
-    expect(monthReport(moves, "2026-11", today, {}, 500, P27).totals).toMatchObject({ income: 2000, spending: 1000, saved: 1000 });
+    expect(monthReport(moves, "2026-11", today, {}, 500, P27).totals).toMatchObject({ income: 2000, spending: 1000, saved: 0, balance: 1000 });
     const f = forecastMonth(moves, today, P27);
     expect(f.month).toBe("2026-12");
     expect(f.daysLeft).toBe(23); // dal 4 al 26 dicembre

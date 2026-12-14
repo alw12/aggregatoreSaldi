@@ -20,6 +20,8 @@ export type Movement = {
   oneOff?: boolean;
   /** Messo da parte su un tuo conto collegato (bonifico "per accantonamento"): i soldi restano nella liquidità. */
   toOwn?: true;
+  /** Per un bonifico a un tuo conto: il giorno in cui arriva sull'altro conto (`pairArrivals`), se diverso. */
+  arrived?: string;
 };
 
 /** Il resto di quello che dice la banca sul movimento, per la scheda di dettaglio (campi solo se presenti). */
@@ -72,15 +74,23 @@ export function classifyMove(amount: number, party: string, counterIban: string 
   return { kind: amount >= 0 ? "in" : "out" };
 }
 
-export type MonthFlow = { month: string; income: number; spending: number; invested: number; saved: number; rate: number | null; oneOff?: number };
+/**
+ * Il risparmio è quello che metti da parte (broker, buoni, salvadanai, bonifici di accantonamento):
+ * `saved` = `invested`, `rate` = risparmio / entrate. `balance` è quanto sale o scende il conto:
+ * entrate − uscite − risparmio (negativo = hai usato soldi che c'erano già).
+ */
+export type MonthFlow = { month: string; income: number; spending: number; invested: number; saved: number; balance: number; rate: number | null; oneOff?: number };
+
+/** Il giorno con cui un movimento conta nei mesi: per un bonifico a un tuo conto, quello in cui arriva. */
+export const flowDate = (m: Movement) => m.arrived ?? m.date;
 
 /** Somme per mese (solo EUR, senza giroconti), dal più vecchio. Con `p` i mesi sono quelli dei conti (es. dal 27 al 26). */
 export function monthlyFlows(moves: Movement[], p: PeriodCfg = CALENDAR): MonthFlow[] {
   const map = new Map<string, MonthFlow>();
   for (const m of moves) {
     if (m.currency !== "EUR" || m.kind === "internal") continue;
-    const key = periodOf(m.date, p);
-    const f = map.get(key) ?? { month: key, income: 0, spending: 0, invested: 0, saved: 0, rate: null };
+    const key = periodOf(flowDate(m), p);
+    const f = map.get(key) ?? { month: key, income: 0, spending: 0, invested: 0, saved: 0, balance: 0, rate: null };
     if (m.kind === "in") f.income += m.amount;
     else if (m.kind === "invest") f.invested -= m.amount;
     else {
@@ -89,18 +99,48 @@ export function monthlyFlows(moves: Movement[], p: PeriodCfg = CALENDAR): MonthF
     }
     map.set(key, f);
   }
-  return [...map.values()]
-    .map((f) => ({ ...f, saved: f.income - f.spending, rate: f.income > 0 ? (f.income - f.spending) / f.income : null }))
-    .sort((a, b) => a.month.localeCompare(b.month));
+  return [...map.values()].map(withSaved).sort((a, b) => a.month.localeCompare(b.month));
 }
 
+/** Risparmio, conto e tasso dalle somme di entrate, uscite e messo da parte. */
+export function withSaved<T extends { income: number; spending: number; invested: number }>(t: T): T & { saved: number; balance: number; rate: number | null } {
+  return { ...t, saved: t.invested, balance: t.income - t.spending - t.invested, rate: t.income > 0 ? t.invested / t.income : null };
+}
+
+export type AverageMonth = { income: number; spending: number; saved: number; balance: number; months: number };
+
 /** Media sui mesi completi (escluso quello in corso e il primo, spesso parziale), senza le spese una tantum. */
-export function averageMonth(flows: MonthFlow[], currentMonth: string): { income: number; spending: number; saved: number; months: number } | null {
+export function averageMonth(flows: MonthFlow[], currentMonth: string): AverageMonth | null {
   const full = flows.filter((f) => f.month < currentMonth).slice(1).slice(-3);
-  const use = (full.length ? full : flows.filter((f) => f.month < currentMonth).slice(-3)).map((f) => (f.oneOff ? { ...f, spending: f.spending - f.oneOff, saved: f.saved + f.oneOff } : f));
+  const use = (full.length ? full : flows.filter((f) => f.month < currentMonth).slice(-3)).map((f) => (f.oneOff ? { ...f, spending: f.spending - f.oneOff, balance: f.balance + f.oneOff } : f));
   if (!use.length) return null;
-  const avg = (k: "income" | "spending" | "saved") => use.reduce((s, f) => s + f[k], 0) / use.length;
-  return { income: avg("income"), spending: avg("spending"), saved: avg("saved"), months: use.length };
+  const avg = (k: "income" | "spending" | "saved" | "balance") => use.reduce((s, f) => s + f[k], 0) / use.length;
+  return { income: avg("income"), spending: avg("spending"), saved: avg("saved"), balance: avg("balance"), months: use.length };
+}
+
+/**
+ * Il bonifico a un tuo conto parte da una banca e arriva all'altra un giorno o due dopo (BancoPosta il 26,
+ * BBVA il 27): conta nel mese in cui arriva, così non salta da un mese all'altro. Si cerca l'arrivo
+ * dello stesso importo su un altro conto entro 5 giorni; ogni arrivo vale per un solo bonifico.
+ */
+export function pairArrivals(moves: Movement[]): Movement[] {
+  const used = new Set<string>();
+  const arrivals = moves.filter((x) => x.kind === "internal" && x.amount > 0).sort((a, b) => a.date.localeCompare(b.date));
+  const limit = (iso: string) => {
+    const d = new Date(`${iso}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 5);
+    return d.toISOString().slice(0, 10);
+  };
+  // Dal bonifico più vecchio, così ognuno prende il primo arrivo dopo di sé
+  const arrived = new Map<string, string>();
+  for (const m of moves.filter((x) => x.toOwn && x.amount < 0).sort((a, b) => a.date.localeCompare(b.date))) {
+    const to = limit(m.date);
+    const hit = arrivals.find((x) => !used.has(x.id) && x.account !== m.account && x.currency === m.currency && Math.abs(x.amount + m.amount) < 0.005 && x.date >= m.date && x.date <= to);
+    if (!hit) continue;
+    used.add(hit.id);
+    if (hit.date !== m.date) arrived.set(m.id, hit.date);
+  }
+  return moves.map((m) => (arrived.has(m.id) ? { ...m, arrived: arrived.get(m.id) } : m));
 }
 
 /** Dove vanno i soldi: uscite per controparte, dalla più grande. */
