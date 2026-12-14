@@ -16,6 +16,7 @@ import { loadInflation, wealthImpact } from "./inflation";
 import { deductionYears, listDeductions } from "./deductions-store";
 import { summarizeDeductions } from "./deductions";
 import { getCarSettings } from "./car-store";
+import { nextInstallment, nextSalary, type NextPay } from "./next-pay";
 import { EMPTY_CAR, carCost, guessCarLoan } from "./car";
 import { periodCfg, periodEnd, periodOf, periodStart, type PeriodCfg } from "./period";
 import { monthsUntil } from "./pension-calc";
@@ -99,7 +100,7 @@ export function buildTools(): Tool[] {
       name: "riepilogo",
       title: "Riepilogo del patrimonio",
       description:
-        "Patrimonio netto e sue parti (liquidità, investimenti, buoni, carte, debiti, beni, fondo pensione), variazione a 7 e 30 giorni, mesi di autonomia (sul conto emergenze, se scelto in Budget, altrimenti su tutta la liquidità), avvisi attivi e quando sono stati letti i conti. Il punto di partenza per qualsiasi domanda sui soldi.",
+        "Patrimonio netto e sue parti (liquidità, investimenti, buoni, carte, debiti, beni, fondo pensione), variazione a 7 e 30 giorni, mesi di autonomia (sul conto emergenze, se scelto in Budget, altrimenti su tutta la liquidità), avvisi attivi, fra quanti giorni arrivano lo stipendio e la rata dell'auto (`prossimi_pagamenti`, stimati dai pagamenti passati e spostati al giorno lavorativo) e quando sono stati letti i conti. Il punto di partenza per qualsiasi domanda sui soldi.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();
@@ -107,8 +108,15 @@ export function buildTools(): Tool[] {
         const w = changeSince(o.days, 7);
         const m = changeSince(o.days, 30);
         const rw = overviewRunway(o, ctx.today, await ctx.period());
+        const car = await getCarSettings().catch(() => null);
+        const carLoan = (car ? o.debts.find((d) => d.id === car.loanId) : guessCarLoan(o.debts)) ?? null;
+        const pay = (p: NextPay | null) => (p ? { data: p.date, tra_giorni: p.days, ultimo_importo: p.amount === null ? null : r2(p.amount), giorno_abituale: p.day } : null);
         return {
           oggi: ctx.today,
+          prossimi_pagamenti: {
+            stipendio: pay(nextSalary(o.rawMoves ?? o.moves, ctx.today)),
+            rata_auto: carLoan?.installment && carLoan.amount > 0 ? pay(nextInstallment(o.rawMoves ?? o.moves, carLoan.installment, ctx.today, carLoan.name)) : null,
+          },
           patrimonio_netto: r2(t.net),
           patrimonio_con_beni: r2(t.netWithBeni),
           liquidita: r2(t.cash),
@@ -513,7 +521,7 @@ export function buildTools(): Tool[] {
     {
       name: "portafoglio",
       title: "Investimenti",
-      description: "Posizioni in ETF, oro e crypto (quote, valore, costo e guadagno se c'è il prezzo di carico, broker), ripartizione per tipo e buoni fruttiferi postali con valore e rendimento.",
+      description: "Posizioni in ETF, oro e crypto (quote, valore, costo e guadagno se c'è il prezzo di carico, broker), ripartizione per tipo e buoni fruttiferi postali con valore netto di oggi (`valore_da`: manuale, scadenza = stimato dal valore a scadenza, stima = dal tasso, nominale), scadenza e netto a scadenza; `sembra_valore_a_scadenza` se il valore inserito come di oggi è quasi quello a scadenza.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();
@@ -543,6 +551,9 @@ export function buildTools(): Tool[] {
             durata_massima_anni: b.maturityYears,
             scaduto: b.matured,
             tasso_lordo: b.grossRate,
+            scadenza: b.maturityDate,
+            netto_a_scadenza: b.maturityNet === null ? null : r2(b.maturityNet),
+            sembra_valore_a_scadenza: b.looksLikeMaturity,
           })),
           totale_buoni: r2(t.bonds),
         };

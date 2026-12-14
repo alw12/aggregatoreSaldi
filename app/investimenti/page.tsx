@@ -70,7 +70,7 @@ export default async function InvestmentsPage() {
       key: `b-${b.id}`,
       name: b.name,
       type: "Buoni postali",
-      where: `dal ${new Date(`${b.subscribedAt}T00:00:00Z`).toLocaleDateString("it-IT", { month: "short", year: "numeric", timeZone: "UTC" })}${b.valueSource === "stima" ? ", valore stimato" : ""}${b.matured ? ", scaduto" : ""}`,
+      where: `dal ${new Date(`${b.subscribedAt}T00:00:00Z`).toLocaleDateString("it-IT", { month: "short", year: "numeric", timeZone: "UTC" })}${b.valueSource === "stima" || b.valueSource === "scadenza" ? ", valore stimato" : ""}${b.looksLikeMaturity ? ", valore a scadenza?" : ""}${b.matured ? ", scaduto" : ""}`,
       value: b.value,
       cost: b.capital,
       brokers: ["Poste"],

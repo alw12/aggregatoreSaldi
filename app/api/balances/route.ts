@@ -45,6 +45,15 @@ export async function POST(request: NextRequest) {
     return home(request);
   }
 
+  // Il valore inserito era quello a scadenza: lo sposta lì e il valore di oggi torna una stima
+  if (kind === "bond" && action === "maturity") {
+    const bond = await getBond(id);
+    if (!bond) return home(request, "Buono non trovato");
+    if (bond.manualValue === null || bond.maturityYears === null) return home(request, "Per il valore a scadenza serve la durata del buono");
+    await saveBond({ ...bond, maturityValue: bond.manualValue, manualValue: null, updatedAt: new Date().toISOString() });
+    return home(request);
+  }
+
   if (kind === "card" && action === "zero") {
     const card = await getCard(id);
     if (!card) return home(request, "Carta non trovata");

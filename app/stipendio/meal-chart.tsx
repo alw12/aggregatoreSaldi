@@ -35,9 +35,8 @@ export function MealChart({ months }: { months: MealMonth[] }) {
           );
         })}
       </div>
-      <figcaption className="chart-note">
-        {months.some((m) => m.count !== null && m.total > 0) ? "Sopra ogni colonna il numero di buoni" : "Sopra ogni colonna l’importo"}.
-      </figcaption>
+      {/* Gli importi in euro si leggono da soli; il numero di buoni no */}
+      {months.some((m) => m.count !== null && m.total > 0) && <figcaption className="chart-note">Sopra ogni colonna il numero di buoni.</figcaption>}
     </figure>
   );
 }

@@ -896,6 +896,11 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 .stat-tiles .tile { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-items: center; }
 .stat-tiles .tile > .icon-bubble { grid-row: span 3; }
 .stat-tiles .tile > :not(.icon-bubble) { grid-column: 2; }
+/* Prossimi pagamenti: una riga per pagamento, i giorni allineati a destra */
+.pay-rows { display: flex; flex-direction: column; gap: 2px; margin: 2px 0; }
+.pay-row { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.pay-row strong { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pay-row strong.neg { color: var(--negative); }
 .hero-stamp .live-dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; vertical-align: 1px; }
 .tx-list .tx-link { border-radius: var(--radius-sm); }
 
@@ -1400,8 +1405,9 @@ html:has(.pv[open]) { overflow: hidden; }
 .mv-fact .tile-label:first-letter { text-transform: uppercase; }
 .mv-fact strong { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .mv-chart { margin: 14px 0 0; }
-.mv-cols { display: flex; align-items: stretch; gap: 6px; height: 150px; }
-.mv-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+/* Con pochi mesi le colonne restano strette e vicine, non sparse su tutta la larghezza */
+.mv-cols { display: flex; align-items: stretch; justify-content: center; gap: 6px; height: 150px; }
+.mv-col { flex: 1 1 0; min-width: 0; max-width: 64px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .mv-col.is-year { border-left: 1px dashed var(--border); padding-left: 4px; }
 .mv-val { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mv-track { flex: 1; width: 100%; max-width: 34px; display: flex; align-items: flex-end; }
@@ -1411,10 +1417,11 @@ html:has(.pv[open]) { overflow: hidden; }
 }
 .mv-col.is-last .mv-bar { background: var(--s3); box-shadow: 0 0 18px color-mix(in srgb, var(--s3) 35%, transparent); }
 .mv-col.is-last .mv-val { color: var(--text); font-weight: 600; }
-.mv-col:hover .mv-bar { background: var(--s3); }
+.mv-col:not(.is-last):hover .mv-bar { background: color-mix(in srgb, var(--s3) 70%, transparent); }
 .mv-lbl { position: relative; font-size: 11px; color: var(--faint); white-space: nowrap; }
 .mv-yr { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); font-size: 10px; color: var(--muted); font-weight: 600; }
 .mv-chart figcaption { margin-top: 18px; }
+.mv-cols:has(.is-year) { margin-bottom: 14px; }
 @media (prefers-reduced-motion: no-preference) {
   .mv-bar { animation: grow-up .6s calc(var(--k, 0) * 45ms + .1s) cubic-bezier(.2, .8, .2, 1) backwards; }
   .mv-val { animation: fade .4s calc(var(--k, 0) * 45ms + .45s) backwards; }
