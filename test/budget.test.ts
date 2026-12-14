@@ -62,12 +62,22 @@ describe("budget", () => {
     expect(spesa).toMatchObject({ key: "spesa", limit: 100, spent: 60, usual: 60 });
   });
 
-  it("obiettivo: entrate meno uscite, il messo da parte non è una spesa", () => {
-    const h = goalHistory(moves, 1300, "2026-11-15");
+  it("obiettivo: il risparmio è quello messo da parte, il conto è entrate − uscite − risparmio", () => {
+    const h = goalHistory(moves, 150, "2026-11-15");
     expect(h.map((x) => x.month)).toEqual(["2026-09", "2026-10"]);
-    expect(h[0].saved).toBeCloseTo(1900 - 450 - 13.99 - 60 - 25.5 - 3.2);
-    expect(h[0].reached).toBe(true);
-    expect(h[1].saved).toBeCloseTo(1950 - 450 - 13.99 - 60 - 25.5);
+    expect(h[0]).toMatchObject({ saved: 0, reached: false });
+    expect(h[0].balance).toBeCloseTo(1900 - 450 - 13.99 - 60 - 25.5 - 3.2);
+    expect(h[1]).toMatchObject({ saved: 200, reached: true });
+    expect(h[1].balance).toBeCloseTo(1950 - 450 - 13.99 - 60 - 25.5 - 200);
+    expect(goalHistory(moves, null, "2026-11-15").every((x) => !x.reached)).toBe(true);
+  });
+
+  it("previsione del risparmio: messo da parte finora più quello che di solito arriva dopo oggi", () => {
+    // Il 15 ottobre sono andati 200 € a Scalable: il 10 del mese di solito ne arrivano ancora 100 (media di settembre e ottobre)
+    const f = forecastMonth(moves, "2026-11-10");
+    expect(f.invested).toBe(0);
+    expect(f.saved).toBeCloseTo(100);
+    expect(f.balance).toBeCloseTo(f.income.expected - f.spending.expected - 100);
   });
 });
 

@@ -261,11 +261,11 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             <div className="tiles stat-tiles">
               {forecast && forecast.basis > 0 && (
                 <Link href="/budget" className="tile tile-link">
-                  <IconBubble name="arrows" tone={forecast.saved < 0 ? "neg" : "s1"} />
+                  <IconBubble name="arrows" tone={forecast.balance < 0 ? "neg" : "s1"} />
                   <span className="tile-label">Fine {monthLong(forecast.month)}</span>
-                  <span className={`tile-value${forecast.saved < 0 ? " neg" : ""}`}>{eur0(forecast.saved)}</span>
+                  <span className="tile-value">{eur0(forecast.saved)}</span>
                   <span className="tile-sub">
-                    {forecast.saved >= 0 ? "risparmio previsto" : "spenderai più di quanto entra"} · {forecast.daysLeft}{" "}
+                    risparmio previsto · conto {forecast.balance >= 0 ? "+" : "−"}{eur0(Math.abs(forecast.balance))} · {forecast.daysLeft}{" "}
                     {forecast.daysLeft === 1 ? "giorno" : "giorni"} alla fine
                   </span>
                 </Link>

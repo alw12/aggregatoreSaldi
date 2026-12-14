@@ -89,9 +89,10 @@ export function coachMessage({ moves, limits, goal, today, cat = {}, p = CALENDA
         out.push("", `⚠️ Questo mese l'obiettivo di ${eur0(goal)} non si raggiunge: anche senza altre spese mancano <b>${eur0(short)}</b>.`);
       }
     }
-    out.push(`📈 Previsione di fine mese: ${signed0(f.saved)} (entrate ${eur0(f.income.expected)}, uscite ${eur0(f.spending.expected)}).`);
+    out.push(`📈 Previsione di fine mese: risparmio ${eur0(f.saved)}, conto ${signed0(f.balance)} (entrate ${eur0(f.income.expected)}, uscite ${eur0(f.spending.expected)}).`);
     if (goal === null || goal <= 0) out.push("Imposta un obiettivo di risparmio nella pagina Budget: ti dirò quanto puoi spendere al giorno.");
-    if (goal && f.saved < goal) short = Math.max(short, goal - f.saved);
+    // Quanto manca per mettere da parte l'obiettivo senza intaccare il conto
+    if (goal && f.income.expected - f.spending.expected < goal) short = Math.max(short, goal - (f.income.expected - f.spending.expected));
   } else {
     out.push("", "Per la previsione servono almeno un mese intero di movimenti: intanto guarda i tetti qui sotto.");
   }

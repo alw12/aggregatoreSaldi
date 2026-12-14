@@ -1,6 +1,6 @@
 /** Budget, obiettivo di risparmio, previsione del mese e spese ricorrenti: logica pura (testata in budget.test.ts). */
 
-import type { Movement } from "./flows";
+import { flowDate, type Movement } from "./flows";
 import { CATEGORIES, categorize, type CategoryKey, type CatOpts } from "./categories";
 import { partyKey } from "./party";
 import { CALENDAR, addMonths, daysInMonth, periodDay, periodDays, periodOf, periodStart, type PeriodCfg } from "./period";
@@ -53,8 +53,9 @@ export type Forecast = {
   basis: number; // mesi interi usati per la stima (0 = non abbastanza dati)
   income: { sofar: number; expected: number };
   spending: { sofar: number; expected: number };
-  invested: number; // messo da parte finora (broker, buoni…): non è una spesa
-  saved: number; // entrate previste − uscite previste
+  invested: number; // messo da parte finora (broker, buoni, bonifici di accantonamento): non è una spesa
+  saved: number; // risparmio previsto: messo da parte finora + quello che di solito arriva dopo oggi
+  balance: number; // come finisce il conto: entrate previste − uscite previste − risparmio previsto
   planned: number; // spese programmate da oggi a fine mese, già dentro le uscite previste
 };
 
@@ -71,7 +72,9 @@ export function forecastMonth(moves: Movement[], today: string, p: PeriodCfg = C
   const sums = (ym: string, upTo: number, skipOneOff = false) => {
     let income = 0, spending = 0, invested = 0;
     for (const m of moves) {
-      if (!counts(m) || periodOf(m.date, p) !== ym || periodDay(m.date, p) > upTo || (skipOneOff && m.oneOff)) continue;
+      // Il bonifico a un tuo conto conta nel giorno in cui arriva
+      const day = flowDate(m);
+      if (!counts(m) || periodOf(day, p) !== ym || periodDay(day, p) > upTo || (skipOneOff && m.oneOff)) continue;
       if (m.kind === "in") income += m.amount;
       else if (m.kind === "invest") invested -= m.amount;
       else spending -= m.amount;
@@ -82,6 +85,8 @@ export function forecastMonth(moves: Movement[], today: string, p: PeriodCfg = C
   const avg = (f: (ym: string) => number) => (full.length ? full.reduce((s, ym) => s + f(ym), 0) / full.length : 0);
   const avgIncome = avg((ym) => sums(ym, Infinity).income);
   const restSpending = avg((ym) => sums(ym, Infinity, true).spending - sums(ym, Math.min(d, periodDays(ym, p)), true).spending);
+  // Come per le uscite: i soldi che di solito metti da parte dopo questo giorno del mese
+  const restInvested = avg((ym) => sums(ym, Infinity).invested - sums(ym, Math.min(d, periodDays(ym, p))).invested);
   const income = { sofar: now.income, expected: Math.max(now.income, avgIncome) };
   // Le spese programmate (un regalo, il bollo) si aggiungono: nei mesi passati di solito non c'erano
   const plannedSum = planned.reduce((t, x) => t + x.amount, 0);
@@ -93,7 +98,8 @@ export function forecastMonth(moves: Movement[], today: string, p: PeriodCfg = C
     income,
     spending,
     invested: now.invested,
-    saved: income.expected - spending.expected,
+    saved: now.invested + Math.max(0, restInvested),
+    balance: income.expected - spending.expected - (now.invested + Math.max(0, restInvested)),
     planned: plannedSum,
   };
 }
@@ -225,16 +231,23 @@ export function budgetLines(
 
 export const BUDGET_WARN = 0.8;
 
-export type GoalMonth = { month: string; saved: number; reached: boolean };
+export type GoalMonth = { month: string; saved: number; balance: number; reached: boolean };
 
-/** Risparmio dei mesi interi rispetto all'obiettivo (entrate − uscite, come in Movimenti). */
-export function goalHistory(moves: Movement[], goal: number, today: string, p: PeriodCfg = CALENDAR): GoalMonth[] {
+/**
+ * Risparmio dei mesi interi (quello messo da parte, come nel Report) e come è finito il conto
+ * (entrate − uscite − risparmio). Senza obiettivo `reached` è sempre falso.
+ */
+export function goalHistory(moves: Movement[], goal: number | null, today: string, p: PeriodCfg = CALENDAR): GoalMonth[] {
   return completeMonths(moves, periodOf(today, p), p)
     .slice(-6)
     .map((month) => {
-      let saved = 0;
-      for (const m of moves) if (counts(m) && m.kind !== "invest" && periodOf(m.date, p) === month) saved += m.amount;
-      return { month, saved, reached: saved >= goal };
+      let saved = 0, net = 0;
+      for (const m of moves) {
+        if (!counts(m) || periodOf(flowDate(m), p) !== month) continue;
+        if (m.kind === "invest") saved -= m.amount;
+        else net += m.amount;
+      }
+      return { month, saved, balance: net - saved, reached: goal !== null && goal > 0 && saved >= goal };
     });
 }
 
