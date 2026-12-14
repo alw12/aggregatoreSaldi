@@ -156,7 +156,7 @@ export function SplitChart({ cash, etf, bonds }: { cash: number; etf: number; bo
 
 export type FlowRow = { key: string; label: string; income: number; spending: number; invested: number };
 
-/** Entrate, uscite e investito mese per mese: barre affiancate sulla stessa scala, importi scritti. */
+/** Entrate, uscite e investito mese per mese: barre affiancate sulla stessa scala, importi scritti, risparmio e tasso di risparmio del mese. */
 export function FlowChart({ rows }: { rows: FlowRow[] }) {
   const max = Math.max(0, ...rows.flatMap((r) => [r.income, r.spending, r.invested]));
   if (max <= 0) return null;
@@ -175,7 +175,16 @@ export function FlowChart({ rows }: { rows: FlowRow[] }) {
       </div>
       {rows.map((r) => (
         <div key={r.key} className="flow-month">
-          <div className="flow-label">{r.label}</div>
+          <div className="flow-label">
+            <span className="flow-name">{r.label}</span>
+            {r.income > 0 && (
+              <span className={`flow-rate${r.income - r.spending < 0 ? " neg" : ""}`} title="Tasso di risparmio: (entrate − uscite) / entrate">
+                {r.income - r.spending >= 0 ? "risparmio" : "in rosso"} {eur(Math.abs(r.income - r.spending))}
+                {/* Oltre il ±100% (un mese con poche entrate, come il primo letto) la percentuale non dice niente */}
+                {Math.abs(r.income - r.spending) <= r.income && <> · {pct((r.income - r.spending) / r.income)}</>}
+              </span>
+            )}
+          </div>
           {shown.map((s) => (
             <div key={s.k} className="flow-row" title={`${s.label} ${r.label}: ${eur(r[s.k])}`}>
               <span className="flow-track">
