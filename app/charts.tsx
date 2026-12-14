@@ -199,3 +199,52 @@ export function FlowChart({ rows }: { rows: FlowRow[] }) {
     </figure>
   );
 }
+
+export type SavingsRow = {
+  key: string;
+  label: string;
+  saved: number; // messo da parte (per il mese in corso: finora)
+  expected: number | null; // solo per il mese in corso: risparmio previsto a fine mese
+  balance: number | null; // come è finito (o finirà) il conto: entrate − uscite − risparmio
+};
+
+/**
+ * Risparmio mese per mese contro l'obiettivo: barra del messo da parte, tacca dell'obiettivo e, per
+ * il mese in corso, la parte prevista più chiara. Sotto, se l'obiettivo è raggiunto e come è andato il conto.
+ */
+export function SavingsChart({ goal, rows }: { goal: number | null; rows: SavingsRow[] }) {
+  const max = Math.max(goal ?? 0, ...rows.map((r) => Math.max(r.saved, r.expected ?? 0))) * 1.08;
+  if (max <= 0) return <p className="chart-note" style={{ marginBottom: 0 }}>Nessun soldo messo da parte nei mesi letti.</p>;
+  const e0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
+  const w = (n: number) => `${Math.max(0, Math.min(100, (n / max) * 100))}%`;
+  return (
+    <figure className="goals savings" aria-label="Risparmio mese per mese">
+      {rows.map((r) => {
+        const end = r.expected ?? r.saved;
+        const hit = goal !== null && goal > 0 && end >= goal;
+        const missing = goal !== null && goal > 0 && !hit ? goal - end : null;
+        return (
+          <div key={r.key} className={`goal-row${hit ? " hit" : ""}${r.expected !== null ? " now" : ""}`}>
+            <span className="goal-month">{r.label}</span>
+            <span className="goal-track" title={`${r.label}: ${eur(r.saved)}${r.expected !== null ? `, previsti ${eur(r.expected)}` : ""}`}>
+              {r.expected !== null && r.expected > r.saved && <span className="goal-ahead" style={{ width: w(r.expected) }} />}
+              <span className="goal-fill" style={{ width: w(r.saved) }} />
+              {goal !== null && goal > 0 && <span className="goal-mark" style={{ left: w(goal) }} aria-hidden />}
+            </span>
+            <span className="goal-value">{e0(r.saved)}</span>
+            <span className="goal-state">
+              {r.expected !== null ? <>in corso, previsti {e0(r.expected)} · </> : null}
+              {hit ? <span className="ok-text">✓ obiettivo</span> : missing !== null ? `mancano ${e0(missing)}` : null}
+              {r.balance !== null && (
+                <>
+                  {(hit || missing !== null) && " · "}
+                  conto <span className={r.balance < 0 ? "neg-text" : undefined}>{r.balance > 0 ? "+" : r.balance < 0 ? "−" : ""}{e0(Math.abs(r.balance))}</span>
+                </>
+              )}
+            </span>
+          </div>
+        );
+      })}
+    </figure>
+  );
+}

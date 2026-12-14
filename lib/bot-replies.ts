@@ -196,7 +196,7 @@ export function monthReply(o: Overview, today: string): Reply {
   lines.push(`Entrate: ${eur(f.income.sofar)}${f.basis ? ` · previste ${eur(f.income.expected)}` : ""}`);
   lines.push(`Uscite: ${eur(f.spending.sofar)}${f.basis ? ` · previste ${eur(f.spending.expected)}` : ""}`);
   if (f.invested) lines.push(`Messo da parte: ${eur(f.invested)}`);
-  if (f.basis) lines.push(`Risparmio previsto: <b>${signed(f.saved)}</b>`);
+  if (f.basis) lines.push(`Risparmio previsto: <b>${eur(f.saved)}</b> · conto ${signed(f.balance)}`);
   const goal = o.budget.goal;
   if (goal && f.basis) lines.push(`Obiettivo: ${eur(goal)} · ${f.saved >= goal ? "✅ ci sei" : `mancano ${eur(goal - f.saved)}`}`);
   if (goal && f.basis && f.daysLeft > 0) {
@@ -281,7 +281,7 @@ export function budgetReply(o: Overview, today: string): Reply {
     for (const l of tetti) lines.push(`${h(l.label)}: ${eur(l.spent)} di ${eur(l.limit)}\n${bar(l.spent / l.limit)} ${Math.round((l.spent / l.limit) * 100)}%${l.spent > l.limit ? " ⚠️" : ""}`);
   } else lines.push("Nessun tetto di spesa: si impostano dalla pagina Budget di Saldi.");
   const f = forecastMonth(o.moves, today, p);
-  if (o.budget.goal) lines.push("", `Obiettivo di risparmio: ${eur(o.budget.goal)}${f.basis ? ` · previsto ${signed(f.saved)}` : ""}`);
+  if (o.budget.goal) lines.push("", `Obiettivo di risparmio: ${eur(o.budget.goal)}${f.basis ? ` · previsto ${eur(f.saved)}, conto ${signed(f.balance)}` : ""}`);
   const due = recurringDue(recurringSpending(o.moves, today, cat), today, p);
   if (due.length) lines.push("", "<b>Ancora da pagare questo mese</b>", ...due.map((d) => `• ${shortDay(d.next)} ${h(displayParty(d.party))}: ${eur(d.amount)}`));
   return { text: lines.join("\n") + movesNote(o), buttons: [[{ text: "🗓 Mese", data: "c:mese" }, { text: "🔁 Ricorrenti", data: "c:ricorrenti" }], BACK] };

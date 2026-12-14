@@ -141,9 +141,9 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
             <Tile label={r.partial ? "Risparmiati finora" : "Risparmiati"} k="saved" t={r.totals} prev={r.prev} good="up" />
             {forecast && forecast.basis > 0 && (
               <Link href="/budget" className="tile tile-link">
-                <span className="tile-label">Ti avanza a fine mese</span>
-                <span className={`tile-value${forecast.saved < 0 ? " neg" : ""}`}>{eur0(forecast.saved)}</span>
-                <span className="tile-sub">entrate − uscite previste</span>
+                <span className="tile-label">Conto a fine mese</span>
+                <span className={`tile-value${forecast.balance < 0 ? " neg" : ""}`}>{forecast.balance > 0 ? "+" : forecast.balance < 0 ? "−" : ""}{eur0(Math.abs(forecast.balance))}</span>
+                <span className="tile-sub">previsto, con {eur0(forecast.saved)} di risparmio</span>
               </Link>
             )}
           </div>
@@ -151,7 +151,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
             {r.prevLabel && r.prev && <>Le frecce sono {r.prevLabel}. </>}
             {r.totals.rate !== null && <>Hai messo da parte il <strong>{pct(r.totals.rate)}</strong> delle entrate. </>}
             <>Il conto corrente {r.totals.balance >= 0 ? "è salito" : "è sceso"} di <strong>{eur0(Math.abs(r.totals.balance))}</strong> (entrate − uscite − risparmi){r.totals.balance < 0 ? ": hai usato soldi che avevi già" : ""}. </>
-            {r.goal && !r.partial && (r.goal.reached ? <>✓ Obiettivo del Budget ({eur0(r.goal.amount)} di entrate − uscite) raggiunto. </> : <>Obiettivo del Budget ({eur0(r.goal.amount)} di entrate − uscite) mancato di {eur0(r.goal.amount - (r.totals.income - r.totals.spending))}. </>)}
+            {r.goal && !r.partial && (r.goal.reached ? <>✓ Obiettivo di {eur0(r.goal.amount)} raggiunto. </> : <>Obiettivo di {eur0(r.goal.amount)} mancato di {eur0(r.goal.amount - r.totals.saved)}. </>)}
             {!r.prev && <>Il mese prima non è stato letto tutto: niente confronto.</>}
           </p>
 

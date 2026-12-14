@@ -601,6 +601,13 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 .goal-value.neg { color: var(--negative); }
 .goal-state { grid-area: s; font-size: 12px; color: var(--muted); }
 .goal-row.hit .goal-state { color: var(--accent); }
+.savings { margin: 0; }
+.savings .goal-fill { background: var(--s2); }
+.savings .goal-row.hit .goal-fill { background: var(--s2); }
+.goal-ahead { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: color-mix(in srgb, var(--s2) 35%, transparent); }
+.savings .goal-row.hit .goal-state { color: var(--muted); }
+.ok-text { color: var(--accent); }
+.neg-text { color: var(--negative); }
 @media (max-width: 479px) { .goal-row { grid-template-columns: minmax(0, 1fr) 7ch; grid-template-areas: "m v" "t t" "s s"; } }
 
 .rec { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); }
@@ -612,7 +619,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 @media (min-width: 560px) { .limit-grid { grid-template-columns: 1fr 1fr; } }
 .limit-label { display: flex; align-items: center; gap: 8px; color: var(--text); }
 .limit-usual { margin-left: auto; font-size: 12px; color: var(--muted); }
-[data-private] :is(.bline-figs, .goal-value, .due-amt, .limit-usual, .budget-left strong) { filter: blur(7px); user-select: none; }
+[data-private] :is(.bline-figs, .goal-value, .savings .goal-state, .due-amt, .limit-usual, .budget-left strong) { filter: blur(7px); user-select: none; }
 
 /* ── Investimenti ────────────────────────────────────── */
 

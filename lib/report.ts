@@ -102,8 +102,7 @@ export function monthReport(moves: Movement[], month: string, today: string, cat
     prevLabel,
     categories,
     biggest,
-    // L'obiettivo del Budget è su entrate − uscite (quanto ti avanza), come la previsione di fine mese
-    goal: goal ? { amount: goal, reached: totals.income - totals.spending >= goal } : null,
+    goal: goal ? { amount: goal, reached: totals.saved >= goal } : null,
   };
 }
 

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { RunwayCard } from "@/app/runway";
+import { SavingsChart } from "@/app/charts";
 import { liquidAccounts, runwayFunds, runwayOn, type FundAccount } from "@/lib/runway-funds";
 import { noSpend } from "@/lib/no-spend";
 import { loadCards } from "@/lib/cards";
@@ -46,6 +47,7 @@ const monthName = (ym: string, year = true) =>
   new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
 const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
 const it = (n: number) => String(n).replace(".", ",");
+const signed0 = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${eur0(Math.abs(n))}`;
 
 // Le rate hanno già il loro piano in Debiti: niente tetto
 // Calcolate a ogni richiesta: comprendono le categorie personalizzate, registrate leggendo le regole
@@ -113,7 +115,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
   const micro = microCfg(budget.micro);
   const usual = usualByCategory(moves, today, cat, p);
   const goal = budget.goal;
-  const history = goal ? goalHistory(moves, goal, today, p) : [];
+  const history = goalHistory(moves, goal, today, p);
   const pace = (periodDay(today, p) / periodDays(month, p)) * 100;
   const available = goal !== null ? f.income.expected - goal - f.spending.sofar - dueTotal - plannedTotal : null;
   const loans = debts
@@ -167,9 +169,10 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
             {f.basis > 0 && (
               <div className="tile">
                 <span className="tile-label">Risparmio previsto</span>
-                <span className={`tile-value${f.saved < 0 ? " neg" : ""}`}>{eur0(f.saved)}</span>
+                <span className="tile-value">{eur0(f.saved)}</span>
                 <span className="tile-sub">
-                  {goal === null ? "nessun obiettivo impostato" : f.saved >= goal ? `✓ obiettivo di ${eur0(goal)} raggiunto` : `${eur0(goal - f.saved)} sotto l’obiettivo`}
+                  {goal === null ? "nessun obiettivo impostato" : f.saved >= goal ? `✓ obiettivo di ${eur0(goal)} raggiunto` : `${eur0(goal - f.saved)} sotto l’obiettivo`} · conto{" "}
+                  <span className={f.balance < 0 ? "neg-text" : undefined}>{signed0(f.balance)}</span>
                 </span>
               </div>
             )}
@@ -178,12 +181,12 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
             <p className="chart-note budget-left">
               {available > 0 ? (
                 <>
-                  Per mettere da parte {eur0(goal!)} puoi spendere ancora <strong>{eur0(available)}</strong> fino a fine mese, circa{" "}
+                  Per mettere da parte {eur0(goal!)} senza intaccare il conto puoi spendere ancora <strong>{eur0(available)}</strong> fino a fine mese, circa{" "}
                   <strong>{eur0(available / f.daysLeft)} al giorno</strong> per {f.daysLeft} {f.daysLeft === 1 ? "giorno" : "giorni"}.
                 </>
               ) : (
                 <>
-                  Questo mese l’obiettivo di {eur0(goal!)} non si raggiunge: anche senza altre spese ti mancano <strong>{eur0(-available)}</strong>.
+                  Questo mese mettere da parte {eur0(goal!)} senza intaccare il conto non si riesce: anche senza altre spese ti mancano <strong>{eur0(-available)}</strong>, che verrebbero dai soldi che hai già.
                 </>
               )}
               {due.length > 0 && <> Ho già tolto le spese fisse che devono ancora passare ({eur0(dueTotal)}).</>}
@@ -324,39 +327,35 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
 
       {hasMoves && (
         <section className="card chart-card">
-          <div className="chart-title">Obiettivo di risparmio</div>
-          {goal === null ? (
-            <p className="chart-note" style={{ marginBottom: 0 }}>
-              Scegli quanto vuoi mettere da parte ogni mese <a href="#imposta">qui sotto</a>: vedi se sei in linea e quanto puoi ancora spendere.
-            </p>
-          ) : history.length === 0 ? (
-            <p className="chart-note" style={{ marginBottom: 0 }}>Obiettivo: {eur0(goal)} al mese. Lo storico compare dopo il primo mese intero di movimenti.</p>
-          ) : (
-            <>
-              <p className="chart-note">
-                {eur0(goal)} al mese: entrate meno uscite, come nel <Link href="/report">Report</Link>. Raggiunto {history.filter((h) => h.reached).length} volte su {history.length}.
-              </p>
-              <div className="goals">
-                {(() => {
-                  const max = Math.max(goal, ...history.map((h) => h.saved)) * 1.08;
-                  return history
-                    .slice()
-                    .reverse()
-                    .map((h) => (
-                      <div key={h.month} className={`goal-row${h.reached ? " hit" : ""}`}>
-                        <span className="goal-month">{monthName(h.month)}</span>
-                        <span className="goal-track" title={`${monthName(h.month)}: ${eur(h.saved)}`}>
-                          <span className="goal-fill" style={{ width: `${Math.max(0, (h.saved / max) * 100)}%` }} />
-                          <span className="goal-mark" style={{ left: `${(goal / max) * 100}%` }} aria-hidden />
-                        </span>
-                        <span className={`goal-value${h.saved < 0 ? " neg" : ""}`}>{eur0(h.saved)}</span>
-                        <span className="goal-state">{h.reached ? "✓ raggiunto" : `mancano ${eur0(goal - h.saved)}`}</span>
-                      </div>
-                    ));
-                })()}
-              </div>
-            </>
-          )}
+          <div className="chart-title">Risparmio mese per mese</div>
+          <p className="chart-note">
+            Quello che metti da parte (broker, buoni, salvadanai, bonifici di accantonamento), come nel <Link href="/report">Report</Link>; “conto” è quanto è
+            salito o sceso il conto corrente: entrate − uscite − risparmio.{" "}
+            {goal === null ? (
+              <>Scegli quanto vuoi mettere da parte ogni mese <a href="#imposta">qui sotto</a>: vedi se sei in linea e quanto puoi ancora spendere.</>
+            ) : (
+              <>
+                Obiettivo: {eur0(goal)} al mese
+                {history.length > 0 && <>, raggiunto {history.filter((h) => h.reached).length} {history.filter((h) => h.reached).length === 1 ? "volta" : "volte"} su {history.length}</>}.
+              </>
+            )}
+          </p>
+          <SavingsChart
+            goal={goal}
+            rows={[
+              {
+                key: month,
+                label: monthName(month),
+                saved: f.invested,
+                expected: f.basis > 0 ? f.saved : null,
+                balance: f.basis > 0 ? f.balance : null,
+              },
+              ...history
+                .slice()
+                .reverse()
+                .map((h) => ({ key: h.month, label: monthName(h.month), saved: h.saved, expected: null, balance: h.balance })),
+            ]}
+          />
         </section>
       )}
 

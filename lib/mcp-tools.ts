@@ -284,7 +284,7 @@ export function buildTools(): Tool[] {
       name: "budget",
       title: "Budget del mese",
       description:
-        "Tetti di spesa per categoria con lo speso del mese e la spesa abituale, l'obiettivo di risparmio, la previsione di fine mese (entrate, uscite, risparmio) e gli addebiti ricorrenti ancora attesi questo mese. `speso` e `netto` sono la quota dell'utente senza le spese una tantum (quelle confrontate con il tetto), `lordo` quanto è uscito dal conto in quella categoria, `una_tantum` le spese una tantum del mese, fuori dal tetto e dalla spesa abituale. `spese_programmate` sono le scadenze con importo e categoria che cadono da oggi a fine mese: sono già dentro le uscite previste e, per categoria, in `programmate`.",
+        "Tetti di spesa per categoria con lo speso del mese e la spesa abituale, l'obiettivo di risparmio (quanto mettere da parte al mese), la previsione di fine mese (entrate, uscite, risparmio = messo da parte, variazione del conto = entrate − uscite − risparmio) e gli addebiti ricorrenti ancora attesi questo mese. `speso` e `netto` sono la quota dell'utente senza le spese una tantum (quelle confrontate con il tetto), `lordo` quanto è uscito dal conto in quella categoria, `una_tantum` le spese una tantum del mese, fuori dal tetto e dalla spesa abituale. `spese_programmate` sono le scadenze con importo e categoria che cadono da oggi a fine mese: sono già dentro le uscite previste e, per categoria, in `programmate`.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const [o, deadlines] = await Promise.all([ctx.overview(), listDeadlines().catch(() => [])]);
@@ -321,6 +321,7 @@ export function buildTools(): Tool[] {
                   uscite: { finora: r2(f.spending.sofar), previste: r2(f.spending.expected) },
                   messo_da_parte_finora: r2(f.invested),
                   risparmio_previsto: r2(f.saved),
+                  variazione_conto_prevista: r2(f.balance),
                   di_cui_spese_programmate: r2(f.planned),
                   mesi_usati_per_la_stima: f.basis,
                 }
