@@ -18,6 +18,8 @@ export type Tool = {
   title: string;
   description: string;
   inputSchema: InputSchema;
+  /** Assente = sola lettura. "change" cambia dati di Saldi, "delete" ne toglie (Claude chiede più conferme). */
+  write?: "change" | "delete";
   run: (args: Record<string, unknown>) => Promise<unknown>;
 };
 
@@ -60,14 +62,23 @@ export function validateArgs(schema: InputSchema, args: unknown): string | null 
   return null;
 }
 
-/** Come appaiono gli strumenti al client: tutti in sola lettura, solo sui tuoi dati. */
+/**
+ * Come appaiono gli strumenti al client, solo sui tuoi dati: quelli di lettura con readOnlyHint, quelli che
+ * scrivono senza, così Claude chiede il permesso prima di usarli (e con destructiveHint se tolgono qualcosa).
+ */
 export function toolList(tools: Tool[]) {
   return tools.map((t) => ({
     name: t.name,
     title: t.title,
     description: t.description,
     inputSchema: t.inputSchema,
-    annotations: { title: t.title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: {
+      title: t.title,
+      readOnlyHint: !t.write,
+      destructiveHint: t.write === "delete",
+      idempotentHint: !t.write,
+      openWorldHint: false,
+    },
   }));
 }
 

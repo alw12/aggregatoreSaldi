@@ -4,6 +4,7 @@ import { bearer, resourceUrl } from "@/lib/oauth-core";
 import { checkAccessToken, logCall } from "@/lib/oauth";
 import { handleMessage, INVALID_REQUEST, PARSE_ERROR, type Response as RpcResponse } from "@/lib/mcp";
 import { buildTools, INSTRUCTIONS } from "@/lib/mcp-tools";
+import { buildWriteTools, READ_ONLY_NOTE, WRITE_INSTRUCTIONS, writeEnabled } from "@/lib/mcp-write-tools";
 import { hasStore } from "@/lib/store";
 import { requestOrigin } from "@/lib/origin";
 
@@ -41,10 +42,13 @@ export async function POST(request: NextRequest) {
     return rpcError(PARSE_ERROR, "JSON non valido");
   }
 
-  const tools = buildTools();
-  // Il registro delle letture si scrive dopo la risposta, per non rallentarla
+  // Gli strumenti che scrivono ci sono solo se le modifiche da Claude sono accese nella pagina Claude
+  const write = await writeEnabled();
+  const tools = write ? [...buildTools(), ...buildWriteTools()] : buildTools();
+  const instructions = `${INSTRUCTIONS} ${write ? WRITE_INSTRUCTIONS : READ_ONLY_NOTE}`;
+  // Il registro delle chiamate si scrive dopo la risposta, per non rallentarla
   const onCall = (tool: string, ok: boolean) => void after(() => logCall(grant, tool, ok).catch(() => undefined));
-  const handle = (m: unknown) => handleMessage(m, tools, INSTRUCTIONS, onCall);
+  const handle = (m: unknown) => handleMessage(m, tools, instructions, onCall);
 
   if (Array.isArray(body)) {
     if (!body.length) return rpcError(INVALID_REQUEST, "Batch vuoto");

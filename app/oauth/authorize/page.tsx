@@ -5,6 +5,7 @@ import { parseAuthorize, redirectBack } from "@/lib/oauth-core";
 import { getClient, startConsent } from "@/lib/oauth";
 import { hasStore } from "@/lib/store";
 import { requestOrigin } from "@/lib/origin";
+import { writeEnabled } from "@/lib/mcp-write-tools";
 
 export const dynamic = "force-dynamic";
 
@@ -57,14 +58,14 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
   if ("error" in parsed) redirect(redirectBack(parsed.redirectUri, { error: parsed.error, error_description: parsed.description, state: parsed.state }, origin));
 
   const p = parsed.ok;
-  const nonce = await startConsent(p);
+  const [nonce, write] = await Promise.all([startConsent(p), writeEnabled()]);
   const back = new URL(p.redirectUri);
 
   return (
     <Shell>
       <h1>Connetti Claude</h1>
       <p>
-        <strong>{client!.client_name}</strong> chiede di leggere i tuoi dati di Saldi.
+        <strong>{client!.client_name}</strong> chiede di {write ? "leggere e sistemare" : "leggere"} i tuoi dati di Saldi.
       </p>
       <ul className="consent-list">
         {READS.map((r) => (
@@ -72,8 +73,10 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
         ))}
       </ul>
       <p className="consent-note">
-        Solo lettura: non può spostare soldi, modificare nulla né leggere di nuovo le banche. Puoi revocare l’accesso quando vuoi dalla
-        pagina Claude di Saldi. Dopo il sì torni a <strong>{back.host}</strong>.
+        {write
+          ? "Può anche cambiare etichette, categorie, scadenze, obiettivi, crediti, budget e saldi scritti a mano, quando glielo chiedi; mai spostare soldi né leggere di nuovo le banche. Le modifiche si spengono dalla pagina Claude di Saldi."
+          : "Solo lettura: non può spostare soldi, modificare nulla né leggere di nuovo le banche."}{" "}
+        Puoi revocare l’accesso quando vuoi dalla pagina Claude di Saldi. Dopo il sì torni a <strong>{back.host}</strong>.
       </p>
       <form method="post" action="/api/oauth/authorize" className="consent-actions">
         <input type="hidden" name="nonce" value={nonce} />
