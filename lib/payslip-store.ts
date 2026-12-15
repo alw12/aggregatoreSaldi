@@ -1,6 +1,6 @@
 import "server-only";
 import { redis } from "./store";
-import type { Payslip } from "./payslip";
+import { payslipId, sortSlips, type Payslip } from "./payslip";
 
 export type { Payslip } from "./payslip";
 
@@ -12,50 +12,53 @@ export type PayslipPdfMeta = { size: number; uploadedAt: string };
 
 const KEY = "saldi:payslips";
 const SETTINGS_KEY = "saldi:payslip-settings";
-/** Mese → PayslipPdfMeta, per sapere quali PDF ci sono senza leggerli. */
+/** Cedolino (payslipId) → PayslipPdfMeta, per sapere quali PDF ci sono senza leggerli. */
 const PDF_INDEX_KEY = "saldi:payslip-pdfs";
-const pdfKey = (month: string) => `saldi:payslip-pdf:${month}`;
+const pdfKey = (id: string) => `saldi:payslip-pdf:${id}`;
 
-/** Cedolini dal più vecchio: i numeri letti. Il PDF, se c'è, sta a parte (getPayslipPdf). */
+/**
+ * Cedolini dal più vecchio: i numeri letti. Il PDF, se c'è, sta a parte (getPayslipPdf).
+ * Chiave: il mese, o il mese con "-13"/"-14" per tredicesima e quattordicesima (payslipId).
+ */
 export async function listPayslips(): Promise<Payslip[]> {
   const r = redis();
   if (!r) return [];
   const data = await r.hgetall<Record<string, Payslip>>(KEY);
-  return Object.values(data ?? {}).sort((a, b) => a.month.localeCompare(b.month));
+  return sortSlips(Object.values(data ?? {}));
 }
 
 export async function savePayslip(p: Payslip): Promise<void> {
   const r = redis();
   if (!r) throw new Error("Storage non configurato");
-  await r.hset(KEY, { [p.month]: p });
+  await r.hset(KEY, { [payslipId(p)]: p });
 }
 
-export async function removePayslip(month: string): Promise<void> {
+export async function removePayslip(id: string): Promise<void> {
   const r = redis();
   if (!r) return;
-  await Promise.all([r.hdel(KEY, month), r.hdel(PDF_INDEX_KEY, month), r.del(pdfKey(month))]);
+  await Promise.all([r.hdel(KEY, id), r.hdel(PDF_INDEX_KEY, id), r.del(pdfKey(id))]);
 }
 
-/** I PDF salvati, per mese. I cedolini caricati prima che Saldi li conservasse non ci sono. */
+/** I PDF salvati, per cedolino (payslipId). I cedolini caricati prima che Saldi li conservasse non ci sono. */
 export async function listPayslipPdfs(): Promise<Record<string, PayslipPdfMeta>> {
   const r = redis();
   if (!r) return {};
   return (await r.hgetall<Record<string, PayslipPdfMeta>>(PDF_INDEX_KEY)) ?? {};
 }
 
-/** Salva il PDF del mese (in base64, accanto ai numeri). Un nuovo caricamento dello stesso mese lo sostituisce. */
-export async function savePayslipPdf(month: string, pdf: Uint8Array): Promise<void> {
+/** Salva il PDF del cedolino (in base64, accanto ai numeri). Un nuovo caricamento dello stesso cedolino lo sostituisce. */
+export async function savePayslipPdf(id: string, pdf: Uint8Array): Promise<void> {
   const r = redis();
   if (!r) throw new Error("Storage non configurato");
   const meta: PayslipPdfMeta = { size: pdf.byteLength, uploadedAt: new Date().toISOString() };
-  await r.set(pdfKey(month), Buffer.from(pdf).toString("base64"));
-  await r.hset(PDF_INDEX_KEY, { [month]: meta });
+  await r.set(pdfKey(id), Buffer.from(pdf).toString("base64"));
+  await r.hset(PDF_INDEX_KEY, { [id]: meta });
 }
 
-export async function getPayslipPdf(month: string): Promise<Uint8Array | null> {
+export async function getPayslipPdf(id: string): Promise<Uint8Array | null> {
   const r = redis();
   if (!r) return null;
-  const b64 = await r.get<string>(pdfKey(month));
+  const b64 = await r.get<string>(pdfKey(id));
   if (typeof b64 !== "string" || !b64) return null;
   return new Uint8Array(Buffer.from(b64, "base64"));
 }

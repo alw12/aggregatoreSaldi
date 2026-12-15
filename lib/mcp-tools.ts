@@ -22,7 +22,7 @@ import { periodCfg, periodEnd, periodOf, periodStart, type PeriodCfg } from "./p
 import { monthsUntil } from "./pension-calc";
 import { publicPensionNet } from "./pension-tax";
 import { listPayslips } from "./payslip-store";
-import { employerPension, pensionInflow } from "./payslip";
+import { employerPension, pensionInflow, regularSlips } from "./payslip";
 import { subscriptions } from "./subscriptions";
 import { calendarFor, listDeadlines } from "./deadline-store";
 import { daysUntil, repeatLabel } from "./deadlines";
@@ -803,7 +803,7 @@ export function buildTools(): Tool[] {
         const birthDate = settings.birthDate ?? slips.findLast((x) => x.birthDate)?.birthDate ?? null;
         const retireMonth = retirementMonth(birthDate, settings.retireAge, p?.from ?? null);
         const pr = retireMonth ? projectPension(funds, retireMonth, ctx.today) : null;
-        const netToday = slips.at(-1)?.net ?? null;
+        const netToday = regularSlips(slips).at(-1)?.net ?? null;
         // Come la pagina Pensione: netto INPS più rendita del fondo nello scenario intermedio, tassata a parte
         const scenario = (label: string, from: string, monthly: number) => {
           const x = projectPension(funds, from, ctx.today);
@@ -861,13 +861,14 @@ export function buildTools(): Tool[] {
       name: "stipendio",
       title: "Stipendio",
       description:
-        "Cedolini caricati dall'utente (PDF letti, solo i numeri): per mese azienda e sede, data di assunzione, banca dell'accredito, netto, lordo, IRPEF, INPS, addizionali, buoni pasto (importo, numero e valore del singolo buono se indicati), fondo pensione (tua quota, azienda, TFR), TFR maturato, ferie e permessi residui in ore.",
+        "Cedolini caricati dall'utente (PDF letti, solo i numeri): per mese (`tipo` dice se è la tredicesima o la quattordicesima, un cedolino a parte nello stesso mese di quello normale) azienda e sede, data di assunzione, banca dell'accredito, netto, lordo, IRPEF, INPS, addizionali, buoni pasto (importo, numero e valore del singolo buono se indicati), fondo pensione (tua quota, azienda, TFR), TFR maturato, ferie e permessi residui in ore.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const slips = await listPayslips();
         return {
           cedolini: slips.map((p) => ({
             mese: p.month,
+            tipo: p.extra ?? "mensile",
             azienda: p.employer,
             sede: p.employerCity ?? null,
             assunto_il: p.hiredAt ?? null,

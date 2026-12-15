@@ -1,6 +1,6 @@
 /** Deduzione dei contributi al fondo pensione (art. 10 TUIR), dai cedolini. Logica pura. */
 
-import type { Payslip } from "./payslip";
+import { regularSlips, type Payslip } from "./payslip";
 import type { PublicPension } from "./pension-calc";
 
 /** Tetto annuo dei contributi deducibili (tuoi + datore di lavoro; il TFR non conta). */
@@ -62,7 +62,7 @@ export function fundPayoutTax(years: number): number {
 
 export type PensionDeduction = {
   year: string;
-  months: number; // cedolini dell'anno con il fondo pensione
+  months: number; // cedolini del mese (non tredicesima) dell'anno con il fondo pensione
   deducted: number; // dedotto in busta finora
   projected: number; // a fine anno, se i versamenti restano quelli dell'ultimo mese
   room: number; // spazio sotto il tetto a fine anno
@@ -75,20 +75,26 @@ export type PensionDeduction = {
 /** null se nell'anno non c'è nessun cedolino con contributi deducibili. */
 export function pensionDeduction(slips: Payslip[], year: string): PensionDeduction | null {
   const inYear = slips.filter((p) => p.month.startsWith(`${year}-`)).sort((a, b) => a.month.localeCompare(b.month));
+  // Dedotto: tutti i cedolini, tredicesima compresa; il ritmo dei mesi che mancano viene da quelli del mese
   const withFund = inYear.filter((p) => (p.pensionDeductible ?? 0) > 0);
-  const last = inYear.at(-1);
+  const regular = regularSlips(inYear);
+  const regularFund = regular.filter((p) => (p.pensionDeductible ?? 0) > 0);
+  const last = regular.at(-1) ?? inYear.at(-1);
   if (!withFund.length || !last) return null;
   const deducted = withFund.reduce((s, p) => s + (p.pensionDeductible ?? 0), 0);
   const lastMonth = Number(last.month.slice(5, 7));
-  const projected = Math.min(PENSION_CAP, deducted + (withFund.at(-1)!.pensionDeductible ?? 0) * (12 - lastMonth));
-  // L'imponibile progressivo del cedolino, portato a 13 mensilità
-  const ytd = last.taxableYear ?? inYear.reduce((s, p) => s + (p.taxable ?? 0), 0);
-  const taxableYear = (ytd / lastMonth) * 13;
+  const projected = Math.min(PENSION_CAP, deducted + ((regularFund.at(-1) ?? withFund.at(-1)!).pensionDeductible ?? 0) * (12 - lastMonth));
+  // L'imponibile progressivo più alto dell'anno (tredicesima e cedolino di dicembre hanno lo stesso mese), portato
+  // a 12 mensilità più la tredicesima: quella vera se c'è già, altrimenti stimata come un mese
+  const progressive = Math.max(0, ...inYear.map((p) => p.taxableYear ?? 0));
+  const ytd = progressive || inYear.reduce((s, p) => s + (p.taxable ?? 0), 0);
+  const extras = inYear.filter((p) => p.extra).reduce((s, p) => s + (p.taxable ?? 0), 0);
+  const taxableYear = extras > 0 ? ((ytd - extras) / lastMonth) * 12 + extras : (ytd / lastMonth) * 13;
   const rate = marginalRate(taxableYear);
   const r2 = (n: number) => Math.round(n * 100) / 100;
   return {
     year,
-    months: withFund.length,
+    months: regularFund.length,
     deducted: r2(deducted),
     projected: r2(projected),
     room: r2(Math.max(0, PENSION_CAP - projected)),

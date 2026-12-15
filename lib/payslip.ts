@@ -7,6 +7,8 @@ import type { TextItem } from "./pdf-text";
  */
 export type Payslip = {
   month: string; // YYYY-MM, periodo di competenza
+  /** Mensilità aggiuntiva: un cedolino a parte, nello stesso mese di quello normale (assente = cedolino del mese). */
+  extra?: Extra | null;
   payDate: string | null; // YYYY-MM-DD, data valuta dell'accredito
   employer: string | null;
   /** Dove: sede dell'azienda, data di assunzione, banca e IBAN su cui arriva il netto (assenti nei cedolini letti prima). */
@@ -40,6 +42,34 @@ export type Payslip = {
   rolHours: number | null; // permessi (ROL) residui
   uploadedAt: string;
 };
+
+export type Extra = "tredicesima" | "quattordicesima";
+
+/**
+ * Chiave del cedolino: il mese ("2026-12") per quello normale, con "-13" o "-14" per tredicesima e
+ * quattordicesima, che hanno lo stesso periodo di competenza ma sono un cedolino a parte.
+ */
+export const payslipId = (p: Pick<Payslip, "month" | "extra">) => (p.extra ? `${p.month}-${p.extra === "tredicesima" ? 13 : 14}` : p.month);
+export const PAYSLIP_ID_RE = /^\d{4}-(0[1-9]|1[0-2])(-1[34])?$/;
+/** "2026-12-13" → "Tredicesima 2026"; "2026-12" → null (è un mese normale). */
+export const extraOfId = (id: string): Extra | null => (id.endsWith("-13") && id.length === 10 ? "tredicesima" : id.endsWith("-14") && id.length === 10 ? "quattordicesima" : null);
+
+/** I cedolini del mese, senza tredicesima e quattordicesima: per "l'ultimo stipendio", medie e versamenti mensili. */
+export const regularSlips = <P extends Pick<Payslip, "extra">>(slips: P[]) => slips.filter((p) => !p.extra);
+
+/** In ordine di tempo: per mese, e nello stesso mese per data dell'accredito (la tredicesima di solito arriva prima). */
+export function sortSlips<P extends Pick<Payslip, "month" | "extra" | "payDate">>(slips: P[]): P[] {
+  const when = (p: P) => p.payDate ?? `${p.month}-${p.extra ? "15" : "27"}`;
+  return [...slips].sort((a, b) => a.month.localeCompare(b.month) || when(a).localeCompare(when(b)));
+}
+
+/** Tredicesima o quattordicesima, da una scritta del cedolino ("Tredicesima", "13ma mensilità", "XIV mensilità"…). */
+function extraOf(text: string): Extra | null {
+  const t = text.toLowerCase();
+  if (/^(tredicesima|13\s*(ma|a|°|ª)?\s*mensilit[aà]|xiii\s*mensilit[aà]|mensilit[aà]\s*aggiuntiva)$/.test(t.trim())) return "tredicesima";
+  if (/^(quattordicesima|14\s*(ma|a|°|ª)?\s*mensilit[aà]|xiv\s*mensilit[aà])$/.test(t.trim())) return "quattordicesima";
+  return null;
+}
 
 const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 
@@ -93,6 +123,8 @@ function parseZucchetti(all: TextItem[], now: Date): Payslip {
   const month = ymOf(period(head)!);
   const pages = new Set(all.filter((i) => period(i)?.[0] === period(head)![0]).map((i) => i.page));
   const items = all.filter((i) => pages.has(i.page));
+  // Tredicesima o quattordicesima: scritta nell'intestazione, accanto al periodo (le voci stanno più in basso)
+  const extra = items.filter((i) => i.y > 700).map((i) => extraOf(i.text)).find(Boolean) ?? null;
   const near = (y: number, x0: number, x1: number, tol = 2.5) => items.filter((i) => Math.abs(i.y - y) <= tol && i.x >= x0 && i.x < x1);
   const num = (y: number, x0: number, x1: number, tol = 2.5) => near(y, x0, x1, tol).map((i) => itNumber(i.text)).find((n) => n !== null) ?? null;
   /** Il valore sotto un'etichetta (riquadri dei progressivi e delle ferie). */
@@ -172,6 +204,7 @@ function parseZucchetti(all: TextItem[], now: Date): Payslip {
 
   return {
     month,
+    extra,
     payDate: null,
     employer,
     employerCity: city,
@@ -245,12 +278,14 @@ function parseLul(items: TextItem[], now: Date): Payslip {
     return null;
   };
 
-  // Periodo di competenza: "Novembre 2026"
+  // Periodo di competenza: "Novembre 2026", con accanto "Tredicesima" se è la mensilità aggiuntiva
   let month: string | null = null;
+  let extra: Extra | null = null;
   for (const i of items) {
     const m = i.text.toLowerCase().match(/^(gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\s+(\d{4})$/);
     if (m && i.y > 500) {
       month = `${m[2]}-${String(MONTHS.indexOf(m[1]) + 1).padStart(2, "0")}`;
+      extra = items.filter((x) => Math.abs(x.y - i.y) <= 3 && x.x > i.x).map((x) => extraOf(x.text)).find(Boolean) ?? null;
       break;
     }
   }
@@ -259,7 +294,15 @@ function parseLul(items: TextItem[], now: Date): Payslip {
   const valuta = items.map((i) => i.text.match(/Data valuta:\s*(\d{2})-(\d{2})-(\d{4})/)).find(Boolean);
   const payDate = valuta ? `${valuta[3]}-${valuta[2]}-${valuta[1]}` : null;
   const birth = near(706, 4).map((i) => i.text.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)).find((m) => m && Number(m[3]) < now.getUTCFullYear() - 14);
-  const employer = items.filter((i) => i.y > 735 && i.x < 120 && /[A-Za-z]{3}/.test(i.text)).sort((a, b) => b.y - a.y)[0]?.text ?? null;
+  // L'azienda è la prima scritta in alto a sinistra, sotto il titolo del Libro Unico se c'è
+  const employer = items.filter((i) => i.y > 735 && i.x < 120 && /[A-Za-z]{3}/.test(i.text) && !/libro unico/i.test(i.text)).sort((a, b) => b.y - a.y)[0]?.text ?? null;
+  // Sede: la città dopo il CAP ("20154  MILANO"); assunzione: la data sotto "Data Assunzione"
+  const cap = items.find((i) => i.y > 700 && i.x < 60 && /^\d{5}$/.test(i.text));
+  const city = cap ? (items.find((i) => Math.abs(i.y - cap.y) <= 1.5 && i.x > cap.x && i.x < 200 && /^[A-Za-zÀ-ÿ' ]{3,}$/.test(i.text))?.text.trim() ?? null) : null;
+  const hiredLabel = items.find((i) => /^data assunzione$/i.test(i.text.trim()));
+  const hired = hiredLabel
+    ? items.map((i) => (i.y < hiredLabel.y && i.y > hiredLabel.y - 12 && Math.abs(i.x - hiredLabel.x) <= 12 ? i.text.match(/^(\d{2})\/(\d{2})\/(\d{4})$/) : null)).find(Boolean)
+    : null;
 
   // Riquadri in fondo (griglia fissa)
   const gross = at(218.5, 512, 600);
@@ -321,10 +364,11 @@ function parseLul(items: TextItem[], now: Date): Payslip {
 
   return {
     month,
+    extra,
     payDate,
     employer,
-    employerCity: null,
-    hiredAt: null,
+    employerCity: city,
+    hiredAt: hired ? `${hired[3]}-${hired[2]}-${hired[1]}` : null,
     bank: null,
     iban: iban ? iban.text.replace(/\s/g, "") : null,
     birthDate: birth ? `${birth[3]}-${birth[2]}-${birth[1]}` : null,
