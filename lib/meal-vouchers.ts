@@ -1,4 +1,4 @@
-import type { Payslip } from "./payslip";
+import { regularSlips, type Payslip } from "./payslip";
 
 /** I buoni pasto di un mese, dal cedolino. count e value solo se il cedolino li dice. */
 export type MealMonth = { month: string; total: number; count: number | null; value: number | null };
@@ -24,7 +24,8 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Riepilogo dei buoni pasto dai cedolini (dal più vecchio); null se nessun cedolino ne ha. */
 export function mealVoucherSummary(slips: Payslip[]): MealSummary | null {
-  const sorted = [...slips].sort((a, b) => a.month.localeCompare(b.month));
+  // Tredicesima e quattordicesima non hanno buoni: conterebbero come un mese a zero
+  const sorted = regularSlips(slips).sort((a, b) => a.month.localeCompare(b.month));
   const first = sorted.findIndex((p) => (p.mealVouchers ?? 0) > 0);
   if (first < 0) return null;
   const months: MealMonth[] = sorted.slice(first).map((p) => {

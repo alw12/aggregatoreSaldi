@@ -1,7 +1,10 @@
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { pdfTextItems, type TextItem } from "@/lib/pdf-text";
-import { employerPension, itNumber, parsePayslip, pensionInflow } from "@/lib/payslip";
+import { employerPension, extraOfId, itNumber, parsePayslip, PAYSLIP_ID_RE, payslipId, pensionInflow, regularSlips, sortSlips } from "@/lib/payslip";
+import { pensionMix } from "@/lib/pension-mix";
+import { pensionDeduction } from "@/lib/pension-tax";
+import { mealVoucherSummary } from "@/lib/meal-vouchers";
 
 /** Un PDF minimo con un flusso di testo compresso, come quelli dei programmi paghe. */
 function tinyPdf(lines: [number, number, string][]): Uint8Array {
@@ -91,5 +94,73 @@ describe("cedolino", () => {
   });
   it("formato sconosciuto: errore chiaro", () => {
     expect(() => parsePayslip([it_(500, 10, "Fattura n. 12")])).toThrow("mese del cedolino");
+  });
+});
+
+/** La tredicesima dello stesso formato: "Tredicesima" accanto al periodo, intestazione completa del Libro Unico. */
+const thirteenth: TextItem[] = [
+  it_(755.4, 21.3, "LIBRO UNICO DEL LAVORO"),
+  it_(743.8, 22.2, "ESEMPIO SPA"),
+  it_(731.9, 22, "Via Roma"),
+  it_(721, 22.2, "00100"), it_(721, 60.4, "ROMA"),
+  it_(728.9, 275.3, "Data Ass. Conv."), it_(728.9, 336.8, "Data Assunzione"),
+  it_(721.9, 277.7, "01/01/2015"), it_(721.9, 341, "01/03/2020"),
+  it_(705.9, 277.7, "01/02/1990"),
+  it_(561.9, 336.7, "Dicembre  2026"), it_(561.9, 449.4, "Tredicesima"),
+  it_(514.8, 21.3, "R4100"), it_(514.8, 58.2, "Tredicesima"), it_(514.9, 253.3, "12,00"), it_(514.8, 310.4, "200,00000"), it_(514.9, 536.4, "2.400,00"),
+  it_(446.3, 21.3, "005"), it_(446.3, 58.2, "INPS-FPLD/IVS"), it_(446.3, 196.4, "c/DIP"), it_(446.3, 312.6, "2.400,00"), it_(446.3, 403.9, "9,190"), it_(446.5, 475.6, "220,56"),
+  it_(407.2, 21.3, "F00065"), it_(407.2, 58.2, "FONDO PENSIONE"), it_(407.2, 323.7, "84,00"),
+  it_(243, 295.2, "2.179,44"),
+  it_(218.5, 475.3, "700,00"), it_(218.5, 538.9, "2.400,00"),
+  it_(202.6, 234, "Data valuta: 15-12-2026"),
+  it_(167.3, 493.7, "1.700,00"),
+  it_(144.7, 544.1, "479,44"),
+  it_(121.3, 231.3, "30.000,00"),
+];
+
+describe("tredicesima e quattordicesima", () => {
+  const p = parsePayslip(thirteenth, new Date("2026-12-20T00:00:00Z"));
+  it("riconosciuta dal periodo, con i suoi numeri", () => {
+    expect(p).toMatchObject({ month: "2026-12", extra: "tredicesima", payDate: "2026-12-15", gross: 2400, net: 1700, irpef: 479.44, inps: 220.56, pensionDeductible: 84 });
+    expect(payslipId(p)).toBe("2026-12-13");
+  });
+  it("azienda sotto il titolo del Libro Unico, sede dal CAP, data di assunzione", () => {
+    expect(p).toMatchObject({ employer: "ESEMPIO SPA", employerCity: "ROMA", hiredAt: "2020-03-01", birthDate: "1990-02-01" });
+  });
+  it("il cedolino normale resta del mese", () => {
+    expect(parsePayslip(slip).extra).toBeNull();
+    expect(payslipId(parsePayslip(slip))).toBe("2027-03");
+  });
+  it("quattordicesima e altre scritte", () => {
+    const q = parsePayslip(thirteenth.map((i) => (i.text === "Tredicesima" && i.x > 400 ? { ...i, text: "Quattordicesima" } : i)));
+    expect(payslipId(q)).toBe("2026-12-14");
+    const r = parsePayslip(thirteenth.map((i) => (i.text === "Tredicesima" && i.x > 400 ? { ...i, text: "13ma mensilità" } : i)));
+    expect(r.extra).toBe("tredicesima");
+  });
+  it("chiavi", () => {
+    for (const id of ["2026-12", "2026-12-13", "2026-06-14"]) expect(PAYSLIP_ID_RE.test(id)).toBe(true);
+    for (const id of ["2026-13", "2026-12-12", "2026-12-1"]) expect(PAYSLIP_ID_RE.test(id)).toBe(false);
+    expect([extraOfId("2026-12-13"), extraOfId("2026-06-14"), extraOfId("2026-12")]).toEqual(["tredicesima", "quattordicesima", null]);
+  });
+
+  // Dicembre: cedolino normale (con il fondo e i buoni) accreditato il 27, tredicesima il 15
+  const dec = { ...parsePayslip(slip), month: "2026-12", payDate: "2026-12-27", taxable: 2300, taxableYear: 32_000 };
+  const nov = { ...parsePayslip(slip), month: "2026-11", payDate: "2026-11-27", taxable: 2300, taxableYear: 27_500 };
+  const all = sortSlips([dec, p, nov]);
+  it("in ordine di tempo, e fuori dai conti del mese", () => {
+    expect(all.map(payslipId)).toEqual(["2026-11", "2026-12-13", "2026-12"]);
+    expect(regularSlips(all).map(payslipId)).toEqual(["2026-11", "2026-12"]);
+    // Versamenti al fondo del mese: quelli del cedolino normale, anche se la tredicesima fosse l'ultima
+    expect(pensionMix([nov, dec, p])?.month).toBe("2026-12");
+    expect(pensionMix([nov, dec, p])?.total).toBe(pensionInflow(dec));
+    // Buoni pasto: la tredicesima non è un mese senza buoni
+    expect(mealVoucherSummary(all)?.months.map((m) => m.month)).toEqual(["2026-11", "2026-12"]);
+  });
+  it("deduzione del fondo: conta anche la tredicesima, e l'imponibile annuo non la stima due volte", () => {
+    const d = pensionDeduction(all, "2026")!;
+    expect(d.months).toBe(2);
+    expect(d.deducted).toBe(91 + 91 + 84);
+    // 32.000 progressivo − 2.179,44 di tredicesima, su 12 mesi, più la tredicesima vera
+    expect(d.taxableYear).toBe(32_000);
   });
 });

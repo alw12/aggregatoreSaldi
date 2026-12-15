@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { HoldingBars } from "@/app/charts";
 import { TrendChart } from "@/app/trend-chart";
-import { byEmployer, employerPension, findCredit, pensionInflow, prettyName, type Payslip } from "@/lib/payslip";
+import { byEmployer, employerPension, extraOfId, findCredit, payslipId, pensionInflow, prettyName, regularSlips, type Payslip } from "@/lib/payslip";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
@@ -19,6 +19,12 @@ export const dynamic = "force-dynamic";
 const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(n);
 const num = (n: number) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 }).format(n);
 const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" });
+/** "dicembre 2026", oppure "tredicesima 2026" per le mensilità aggiuntive (dalla chiave del cedolino, payslipId). */
+const slipLabel = (id: string) => {
+  const extra = extraOfId(id);
+  return extra ? `${extra} ${id.slice(0, 4)}` : monthLabel(id);
+};
+const labelOf = (p: Payslip) => slipLabel(payslipId(p));
 const fullDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const maskIban = (iban: string) => `${iban.slice(0, 4)}…${iban.slice(-4)}`;
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -61,18 +67,21 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
   const groups = byEmployer(slips);
   // Il movimento più vecchio salvato: prima di quella data l'accredito non si può cercare
   const oldestMove = moves.reduce<string | null>((a, m) => (a === null || m.date < a ? m.date : a), null);
-  const last = slips.at(-1);
-  const recent = slips.slice(-12);
+  // Riquadri, medie e andamento sugli stipendi del mese: tredicesima e quattordicesima si vedono nell'elenco
+  const regular = regularSlips(slips);
+  const last = regular.at(-1) ?? slips.at(-1);
+  const monthly = regular.length ? regular : slips;
+  const recent = monthly.slice(-12);
   const avgNet = recent.length ? recent.reduce((s, p) => s + p.net, 0) / recent.length : 0;
   const linked = funds.find((f) => f.id === settings.pensionFundId) ?? null;
   // I cedolini di cui c'è il PDF, dal più vecchio: il visualizzatore li scorre con le frecce
   const docs: PayslipDoc[] = slips
-    .filter((p) => pdfs[p.month])
+    .filter((p) => pdfs[payslipId(p)])
     .map((p) => ({
-      month: p.month,
-      label: monthLabel(p.month),
+      month: payslipId(p),
+      label: labelOf(p),
       sub: `netto ${eur(p.net)}`,
-      url: `/api/payslip/pdf/${p.month}?v=${encodeURIComponent(pdfs[p.month].uploadedAt)}`,
+      url: `/api/payslip/pdf/${payslipId(p)}?v=${encodeURIComponent(pdfs[payslipId(p)].uploadedAt)}`,
     }));
   const docOf = new Map(docs.map((d) => [d.month, d]));
   const lastDoc = docs.at(-1);
@@ -91,7 +100,7 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
 
       {error && <div className="notice error">{error}</div>}
       {loadError && <div className="notice error">{loadError}</div>}
-      {ok.length > 0 && <div className="notice">Letti: {ok.map(monthLabel).join(", ")}.</div>}
+      {ok.length > 0 && <div className="notice">Letti: {ok.map(slipLabel).join(", ")}.</div>}
 
       {last ? (
         <>
@@ -112,7 +121,7 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
           )}
 
           <div className="tiles">
-            <Tile label={`Netto di ${monthLabel(last.month)}`} value={eur(last.net)} sub={last.payDate ? `accreditato il ${day(last.payDate)}` : undefined} />
+            <Tile label={`Netto di ${labelOf(last)}`} value={eur(last.net)} sub={last.payDate ? `accreditato il ${day(last.payDate)}` : undefined} />
             <Tile label="Lordo" value={eur(last.gross)} sub={`trattenute ${eur(last.deductions)}`} />
             <Tile label="Netto medio" value={eur(avgNet)} sub={recent.length === 1 ? "1 mese" : `ultimi ${recent.length} mesi`} />
             {last.mealVouchers ? (
@@ -126,7 +135,7 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
 
           <section className="card chart-card">
             <HoldingBars
-              caption={`Dove va il lordo di ${monthLabel(last.month)}: ${eur(last.gross)}`}
+              caption={`Dove va il lordo di ${labelOf(last)}: ${eur(last.gross)}`}
               rows={[
                 { key: "net", label: "Netto in busta", value: last.net },
                 { key: "irpef", label: "IRPEF", value: last.irpef ?? 0 },
@@ -142,10 +151,10 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
             />
           </section>
 
-          {slips.length >= 2 && (
+          {monthly.length >= 2 && (
             <section className="card chart-card">
               <div className="chart-title">Netto mese per mese</div>
-              <TrendChart points={slips.map((p) => ({ date: p.payDate ?? `${p.month}-27`, value: p.net }))} label="Netto" />
+              <TrendChart points={monthly.map((p) => ({ date: p.payDate ?? `${p.month}-27`, value: p.net }))} label="Netto" />
             </section>
           )}
 
@@ -303,9 +312,9 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
                 const when = credit?.date ?? p.payDate;
                 const where = credit?.account ?? (p.bank ? `${prettyName(p.bank)}${p.iban ? `, IBAN ${maskIban(p.iban)}` : ""}` : p.iban ? `IBAN ${maskIban(p.iban)}` : null);
                 return (
-                  <div key={p.month} className="account">
+                  <div key={payslipId(p)} className="account">
                     <div>
-                      <div className="account-label">{monthLabel(p.month)}</div>
+                      <div className="account-label">{p.extra ? `${monthLabel(p.month)} · ${p.extra}` : monthLabel(p.month)}</div>
                       <div className="account-iban">
                         lordo {eur(p.gross)} · IRPEF {eur(p.irpef ?? 0)} · INPS {eur(p.inps)}
                         {p.mealVouchers ? ` · buoni pasto ${eur(p.mealVouchers)}` : ""}
@@ -321,14 +330,14 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
                     <div style={{ textAlign: "right" }}>
                       <div className="amount">{eur(p.net)}</div>
                       <div className="row-actions">
-                        {docOf.has(p.month) && (
-                          <OpenPayslip month={p.month} url={docOf.get(p.month)!.url} label={`Vedi il cedolino di ${monthLabel(p.month)}`}>
+                        {docOf.has(payslipId(p)) && (
+                          <OpenPayslip month={payslipId(p)} url={docOf.get(payslipId(p))!.url} label={`Vedi il cedolino di ${labelOf(p)}`}>
                             Vedi
                           </OpenPayslip>
                         )}
                         <form method="post" action="/api/payslip">
                           <input type="hidden" name="action" value="delete" />
-                          <input type="hidden" name="month" value={p.month} />
+                          <input type="hidden" name="month" value={payslipId(p)} />
                           <button className="btn btn-ghost danger" type="submit">Elimina</button>
                         </form>
                       </div>

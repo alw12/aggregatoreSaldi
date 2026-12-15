@@ -6,6 +6,7 @@ import { CountUp } from "@/app/count-up";
 import { ProjectionChart } from "./projection-chart";
 import { DEFAULT_RETIRE_AGE, getPensionSettings, getPublicPension, listPensionFunds, type PensionFund, type PensionSettings, type PublicPension } from "@/lib/pension";
 import { listPayslips, type Payslip } from "@/lib/payslip-store";
+import { regularSlips } from "@/lib/payslip";
 import { INFLATION, PAYOUT_YEARS, isTfr, projectionPath, projectPension, retirementMonth, tfrAt, TFR_REVALUATION } from "@/lib/pension-projection";
 import { pensionMix } from "@/lib/pension-mix";
 import { fundView, monthsUntil, summarizeFunds, untilLabel } from "@/lib/pension-calc";
@@ -41,7 +42,8 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
   }
   const today = todayRome();
   const funds = stored.map((f) => fundView(f, today));
-  const lastSlip = slips.at(-1);
+  // L'ultimo stipendio del mese: la tredicesima non è il netto di riferimento
+  const lastSlip = regularSlips(slips).at(-1);
   const birthDate = settings.birthDate ?? slips.findLast((p) => p.birthDate)?.birthDate ?? null;
   const retireMonth = retirementMonth(birthDate, settings.retireAge, pub?.from ?? null);
   const projection = retireMonth ? projectPension(funds, retireMonth, today) : null;
