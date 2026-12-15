@@ -4,6 +4,7 @@ import { hasStore } from "@/lib/store";
 import { listGrants, recentLog, type Grant, type LogEntry } from "@/lib/oauth";
 import { resourceUrl } from "@/lib/oauth-core";
 import { requestOrigin } from "@/lib/origin";
+import { writeEnabled } from "@/lib/mcp-write-tools";
 import { CopyField } from "./copy-field";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +32,27 @@ const TOOL_LABELS: Record<string, string> = {
   inflazione: "Inflazione",
   spese_730: "Spese 730",
   costo_auto: "Costo dell’auto",
+  etichetta_movimento: "✏️ Etichetta a un movimento",
+  categoria_controparte: "✏️ Categoria di una controparte",
+  aggiorna_conto_manuale: "✏️ Saldo di un conto manuale",
+  salva_scadenza: "✏️ Scadenza salvata",
+  chiudi_scadenza: "✏️ Scadenza fatta o eliminata",
+  salva_obiettivo: "✏️ Obiettivo salvato",
+  elimina_obiettivo: "✏️ Obiettivo eliminato",
+  registra_credito: "✏️ Credito registrato",
+  aggiorna_credito: "✏️ Credito aggiornato",
+  imposta_tetto_budget: "✏️ Tetto del budget",
+  viaggio: "✏️ Modalità viaggio",
 };
+
+/** Cosa può cambiare Claude quando le modifiche sono accese. */
+const WRITES = [
+  "Etichette e categorie dei movimenti",
+  "Scadenze e obiettivi di risparmio",
+  "Soldi anticipati e rimborsi",
+  "Tetti del budget e modalità viaggio",
+  "Saldi dei conti inseriti a mano",
+];
 
 /** Collegare Claude ai propri dati: indirizzo del connettore, accessi attivi da revocare, ultime letture. */
 export default async function ClaudePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -39,10 +60,11 @@ export default async function ClaudePage({ searchParams }: { searchParams: Promi
   const url = resourceUrl(requestOrigin(await headers()));
   let grants: Grant[] = [];
   let log: LogEntry[] = [];
+  let write = false;
   let error: string | null = null;
   if (hasStore()) {
     try {
-      [grants, log] = await Promise.all([listGrants(), recentLog(30)]);
+      [grants, log, write] = await Promise.all([listGrants(), recentLog(30), writeEnabled()]);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -53,11 +75,15 @@ export default async function ClaudePage({ searchParams }: { searchParams: Promi
       <Nav current="/claude" />
       <h1 className="page-title">Claude</h1>
       <p className="page-lead">
-        Collega Saldi a Claude e fagli domande sui tuoi soldi dall’app Claude o da claude.ai, con l’abbonamento che hai già. Claude legge
-        soltanto: non può spostare soldi né cambiare nulla.
+        Collega Saldi a Claude e fagli domande sui tuoi soldi dall’app Claude o da claude.ai, con l’abbonamento che hai già.{" "}
+        {write
+          ? "Claude può anche sistemare i tuoi dati di Saldi (scadenze, obiettivi, etichette…), ma non può mai spostare soldi né toccare le banche."
+          : "Claude legge soltanto: non può spostare soldi né cambiare nulla."}
       </p>
       {error && <div className="notice error">{error}</div>}
       {sp.revocato && <div className="notice">Accesso revocato: Claude non può più leggere i dati con quel collegamento.</div>}
+      {sp.modifiche === "on" && <div className="notice">Modifiche accese: Claude può cambiare i dati di Saldi quando glielo chiedi.</div>}
+      {sp.modifiche === "off" && <div className="notice">Modifiche spente: Claude torna a leggere soltanto.</div>}
 
       <section className="card chart-card">
         <div className="chart-title">Collega Claude</div>
@@ -73,6 +99,28 @@ export default async function ClaudePage({ searchParams }: { searchParams: Promi
         <p className="chart-note" style={{ margin: "10px 0 0" }}>
           Il connettore vale anche nell’app Claude per telefono e computer. Usa i saldi già letti da Saldi: non interroga le banche.
         </p>
+      </section>
+
+      <section className="card chart-card">
+        <div className="chart-title">Modifiche da Claude: {write ? "accese" : "spente"}</div>
+        <p className="chart-note" style={{ margin: "6px 0 0" }}>
+          {write ? "Quando glielo chiedi, Claude può cambiare:" : "Se le accendi, quando glielo chiedi Claude potrà cambiare:"}
+        </p>
+        <ul className="consent-list">
+          {WRITES.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+        <p className="chart-note" style={{ margin: "6px 0 10px" }}>
+          Mai spostare soldi né leggere le banche. Di norma Claude ti chiede il permesso prima di ogni modifica (lo puoi regolare nelle impostazioni del connettore su claude.ai) e ogni modifica finisce nel registro qui sotto.
+          Se ti sembrava già collegato, riapri la chat perché veda gli strumenti nuovi.
+        </p>
+        <form method="post" action="/api/oauth/write">
+          <input type="hidden" name="on" value={write ? "0" : "1"} />
+          <button className={write ? "btn btn-ghost danger" : "btn btn-primary"} type="submit">
+            {write ? "Spegni le modifiche" : "Accendi le modifiche"}
+          </button>
+        </form>
       </section>
 
       <h2 className="section-head">Accessi attivi</h2>
@@ -103,7 +151,7 @@ export default async function ClaudePage({ searchParams }: { searchParams: Promi
         <p className="chart-note">Nessun accesso: Claude non può leggere i tuoi dati.</p>
       )}
 
-      <h2 className="section-head">Ultime letture</h2>
+      <h2 className="section-head">Ultime chiamate</h2>
       {log.length ? (
         <section className="card bank claude-list">
           {log.map((l, i) => (
@@ -120,7 +168,7 @@ export default async function ClaudePage({ searchParams }: { searchParams: Promi
           ))}
         </section>
       ) : (
-        <p className="chart-note">Ancora nessuna lettura.</p>
+        <p className="chart-note">Ancora nessuna chiamata.</p>
       )}
     </main>
   );

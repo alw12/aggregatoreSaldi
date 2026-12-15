@@ -51,6 +51,15 @@ describe("protocollo MCP", () => {
     expect(r.result.tools.every((t) => t.annotations.readOnlyHint && !t.annotations.destructiveHint)).toBe(true);
   });
 
+  it("tools/list: chi scrive non è in sola lettura, chi toglie è distruttivo", async () => {
+    const list = [echo, { ...echo, name: "cambia", write: "change" as const }, { ...echo, name: "togli", write: "delete" as const }];
+    const r = (await handleMessage({ jsonrpc: "2.0", id: 1, method: "tools/list" }, list, "")) as { result: { tools: { name: string; annotations: Record<string, boolean> }[] } };
+    const ann = Object.fromEntries(r.result.tools.map((t) => [t.name, t.annotations]));
+    expect(ann.eco).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });
+    expect(ann.cambia).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: false });
+    expect(ann.togli).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+  });
+
   it("tools/call: risultato in testo JSON e registro", async () => {
     const onCall = vi.fn();
     const r = await handleMessage({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "eco", arguments: { testo: "ciao", n: 2 } } }, tools, "", onCall);

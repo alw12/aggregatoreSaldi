@@ -47,7 +47,7 @@ import { SUB_STATUS_LABELS, subMarkKey } from "./sub-reminders";
 import { plannedInPeriod } from "./planned";
 
 /**
- * Gli strumenti del connettore di Claude: solo lettura, solo dati già salvati (mai una lettura dalle
+ * Gli strumenti di lettura del connettore di Claude (quelli che scrivono sono in mcp-write-tools.ts): solo dati già salvati (mai una lettura dalle
  * banche), importi in EUR arrotondati al centesimo, date YYYY-MM-DD, IBAN mascherati.
  */
 
@@ -151,6 +151,7 @@ export function buildTools(): Tool[] {
             consenso_scaduto: b.expired,
             giorni_al_rinnovo_consenso: b.daysLeft,
             conti: b.accounts.map((a) => ({
+              id: a.uid,
               nome: a.label,
               iban: maskIban(a.iban),
               valuta: a.currency,
@@ -160,7 +161,7 @@ export function buildTools(): Tool[] {
               banca_non_raggiungibile_dal: a.staleAt ?? null,
             })),
           })),
-          conti_manuali: o.manual.map((a) => ({ nome: a.name, valuta: a.currency, saldo: r2(a.amount), aggiornato: a.updatedAt })),
+          conti_manuali: o.manual.map((a) => ({ id: a.id, nome: a.name, valuta: a.currency, saldo: r2(a.amount), aggiornato: a.updatedAt })),
         };
       },
     },
@@ -214,6 +215,7 @@ export function buildTools(): Tool[] {
           totale_entrate: r2(eur.filter((m) => m.amount > 0).reduce((s, m) => s + m.amount, 0)),
           totale_uscite: r2(-eur.filter((m) => m.amount < 0).reduce((s, m) => s + m.amount, 0)),
           movimenti: found.slice(0, limit).map((m) => ({
+            id: m.id,
             data: m.date,
             importo: r2(m.amount),
             valuta: m.currency,
@@ -351,6 +353,7 @@ export function buildTools(): Tool[] {
           totale_da_ricevere: r2(ledger.reduce((s, p) => s + p.remaining, 0)),
           persone: ledger.map((p) => ({ persona: p.person, anticipato: r2(p.lent), restituito: r2(p.returned), di_cui_a_mano: r2(p.cash), manca: r2(p.remaining), crediti_aperti: p.open, giorni_del_piu_vecchio: p.oldest, ultimo_anticipo: p.last })),
           crediti: keep.slice(0, 100).map((s) => ({
+            id: s.credit.id,
             persona: s.credit.person,
             data: s.credit.date,
             importo: r2(s.credit.amount),
@@ -429,7 +432,7 @@ export function buildTools(): Tool[] {
             origine: i.source,
             si_ripete: repeatLabel(i.repeat, i.years),
           })),
-          inserite_dall_utente: manual.map((d) => ({ cosa: d.name, data: d.date, importo: r2n(d.amount), si_ripete: repeatLabel(d.repeat, d.years), promemoria_giorni_prima: d.remindDays, nota: d.note, spesa_programmata: !!(d.category && d.amount), categoria: d.category ? catLabel(d.category) : null })),
+          inserite_dall_utente: manual.map((d) => ({ id: d.id, cosa: d.name, data: d.date, importo: r2n(d.amount), si_ripete: repeatLabel(d.repeat, d.years), promemoria_giorni_prima: d.remindDays, nota: d.note, spesa_programmata: !!(d.category && d.amount), categoria: d.category ? catLabel(d.category) : null })),
           nota: "Le scadenze singole già passate restano finché l'utente non le segna come fatte (tra_giorni negativo).",
         };
       },
@@ -451,7 +454,7 @@ export function buildTools(): Tool[] {
           risparmio_medio_mensile: avg ? r2(avg.saved) : null,
           obiettivi: goals.map((g) => {
             const current = goalCurrent(g, o);
-            const base = { nome: g.name, traguardo: r2(g.target), entro: g.deadline, fonte: source(g.link), nota: g.note };
+            const base = { id: g.id, nome: g.name, traguardo: r2(g.target), entro: g.deadline, fonte: source(g.link), nota: g.note };
             if (current === null) return { ...base, errore: "Il conto collegato non è stato letto o non c'è più." };
             const pr = goalProgress(g, current, avg?.saved ?? null, ctx.today);
             return {
@@ -1006,7 +1009,7 @@ export function buildTools(): Tool[] {
 /** Le istruzioni che Claude riceve collegandosi: cosa c'è e come leggere i numeri. */
 export const INSTRUCTIONS = [
   "Saldi è l'app personale di finanza dell'utente: conti bancari letti via PSD2, conti manuali, ETF e crypto, buoni postali, carte, debiti, beni, pensione, cedolini dello stipendio, scadenze e obiettivi di risparmio.",
-  "Tutti gli strumenti sono in sola lettura. Gli importi sono in euro, le date in YYYY-MM-DD, l'ora di riferimento è Europe/Rome.",
+  "Gli importi sono in euro, le date in YYYY-MM-DD, l'ora di riferimento è Europe/Rome.",
   "Parti da `riepilogo`; per le spese usa `spese_per_categoria`, `movimenti` e `report_mese`; per abbonamenti e spese fisse `spese_ricorrenti`; per bollo, assicurazioni e addebiti in arrivo `scadenze`; per i traguardi di risparmio `obiettivi`; per stipendio e pensione `stipendio` e `pensione`.",
   "I saldi sono l'ultima lettura salvata (campo `letto`), non una lettura in tempo reale; i movimenti arrivano fino a 13 mesi indietro, ma la banca ne dà solo 90-120 giorni: quelli più vecchi ci sono solo se Saldi li aveva già letti (vedi il campo `dati_disponibili`).",
   `Categorie di spesa: ${CAT_KEYS.map((k) => `${k} = ${catLabel(k)}`).join(", ")}; l'utente può averne di personalizzate (chiave x_…), con regole per nome (es. Bim* → Spesa).`,
