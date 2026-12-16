@@ -57,13 +57,13 @@ export async function notifyNewSpending(moves: Movement[]): Promise<number> {
   const run: SpendRun = { at: new Date().toISOString(), notified: 0, silent: pick.silent.length };
   try {
     if (claimed.length > MAX_SINGLE) {
-      await sendTelegram(spendSummary(claimed, today), [[{ text: "🧾 Oggi", data: "c:oggi" }, { text: "📋 Movimenti", data: "c:movimenti" }], BACK]);
+      await sendTelegram(spendSummary(claimed, today), [[{ text: "Oggi", data: "c:oggi" }, { text: "Movimenti", data: "c:movimenti" }], BACK]);
       run.notified = claimed.length;
     } else {
       // Le etichette (anche quella del viaggio in corso, data appena prima) compaiono nel messaggio
       const tags = await loadTags(claimed).catch(() => new Map<string, string[]>());
       for (const m of claimed) {
-        const tagLine = tags.get(m.id)?.length ? `\n🔖 ${tags.get(m.id)!.map((t) => t.replace(/[<>&]/g, "")).join(", ")}` : "";
+        const tagLine = tags.get(m.id)?.length ? `\n${tags.get(m.id)!.map((t) => t.replace(/[<>&]/g, "")).join(", ")}` : "";
         await sendTelegram(spendMessage(m, today, moves, { rules, patterns }, periodCfg(budget)) + tagLine, spendButtons(m, { rules, patterns }, { trial: isFirstSubscriptionCharge(m, moves, { rules, patterns }) }));
         run.notified++;
       }
@@ -80,7 +80,7 @@ export async function notifyNewSpending(moves: Movement[]): Promise<number> {
     if (!twin || warned.has(twin.id)) continue;
     warned.add(m.id);
     try {
-      await sendTelegram(duplicateMessage(m, twin, today), [[{ text: "🔎 Dettagli", data: `mv:${moveKey(m.id)}` }, { text: "📋 Movimenti", data: "c:movimenti" }], BACK]);
+      await sendTelegram(duplicateMessage(m, twin, today), [[{ text: "Dettagli", data: `mv:${moveKey(m.id)}` }, { text: "Movimenti", data: "c:movimenti" }], BACK]);
       run.duplicates = (run.duplicates ?? 0) + 1;
     } catch (e) {
       run.error ??= e instanceof Error ? e.message.slice(0, 200) : String(e);
@@ -105,7 +105,7 @@ export async function notifyLivePayment(p: { amount: number; currency: string; m
   if (!r) throw new Error("Storage non configurato");
   const now = new Date();
   const time = new Intl.DateTimeFormat("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }).format(now);
-  const sent = await sendTelegram(liveMessage({ ...p, time }, { rules: await listCatRules().catch(() => ({})) }), [[{ text: "🧾 Oggi", data: "c:oggi" }, { text: "🗓 Mese", data: "c:mese" }], BACK]);
+  const sent = await sendTelegram(liveMessage({ ...p, time }, { rules: await listCatRules().catch(() => ({})) }), [[{ text: "Oggi", data: "c:oggi" }, { text: "Mese", data: "c:mese" }], BACK]);
   if (!sent) throw new Error("Telegram non collegato: collega il bot dalla pagina Avvisi");
   if (p.currency === "EUR") {
     const entry: LiveSpend = { id: crypto.randomUUID(), cents: Math.round(p.amount * 100), date: todayRome(now), merchant: p.merchant };

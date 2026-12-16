@@ -148,5 +148,5 @@ const when = (today: string, date: string) => {
 /** Messaggio Telegram (HTML) con i promemoria. */
 export function reminderMessage(items: DueItem[], today: string): string {
   const lines = items.map((i) => `• <b>${esc(i.name)}</b>${i.amount !== null ? `, ${eur(i.amount)}` : ""}: ${when(today, i.date)}`);
-  return `⏰ <b>${items.length === 1 ? "Scadenza in arrivo" : "Scadenze in arrivo"}</b>\n${lines.join("\n")}`;
+  return `<b>${items.length === 1 ? "Scadenza in arrivo" : "Scadenze in arrivo"}</b>\n${lines.join("\n")}`;
 }

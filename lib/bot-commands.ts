@@ -27,7 +27,7 @@ export const COMMANDS: [string, string][] = [
   ["aiuto", "Come funziona"],
 ];
 
-export const BACK: Button[] = [{ text: "☰ Menu", data: "c:menu" }];
+export const BACK: Button[] = [{ text: "Menu", data: "c:menu" }];
 
 /** Chiave corta e stabile di un movimento per i pulsanti (Telegram accetta al massimo 64 byte). */
 export function moveKey(id: string): string {
@@ -48,10 +48,10 @@ export function spendButtons(m: Movement, cat: CatOpts, opts: { trial?: boolean 
   const key = categorize(m, cat);
   const k = moveKey(m.id);
   const rows: Button[][] = [
-    [{ text: "🔎 Dettagli", data: `mv:${k}` }, { text: "🏷 Etichetta", data: `tm:${k}` }],
-    [{ text: `📂 ${CATEGORIES[key].label}`, data: `cm:${k}` }, { text: "💸 Anticipata", data: `ca:${k}` }],
+    [{ text: "Dettagli", data: `mv:${k}` }, { text: "Etichetta", data: `tm:${k}` }],
+    [{ text: CATEGORIES[key].label, data: `cm:${k}` }, { text: "Anticipata", data: `ca:${k}` }],
   ];
-  if (opts.trial) rows.push([{ text: "⏰ Ricordami di disdirlo", data: `pr:${k}` }]);
-  rows.push([{ text: "🧾 Oggi", data: "c:oggi" }, ...BACK]);
+  if (opts.trial) rows.push([{ text: "Ricordami di disdirlo", data: `pr:${k}` }]);
+  rows.push([{ text: "Oggi", data: "c:oggi" }, ...BACK]);
   return rows;
 }

@@ -43,7 +43,7 @@ const eur = (n: number) => escapeHtml(money(n));
 /** Il conto della sera su Telegram (HTML). */
 export function tripEveningMessage(t: Trip, s: TripSummary): string {
   const lines = [
-    `🧳 <b>${escapeHtml(t.name)}</b> · giorno ${s.days}`,
+    `<b>${escapeHtml(t.name)}</b> · giorno ${s.days}`,
     `Oggi <b>${eur(s.today)}</b> · in tutto <b>${eur(s.total)}</b>`,
     `${eur(s.perDay)} al giorno, ${s.count} ${s.count === 1 ? "spesa" : "spese"}`,
   ];
@@ -54,8 +54,8 @@ export function tripEveningMessage(t: Trip, s: TripSummary): string {
 
 /** Stato del viaggio come risposta a /viaggio (HTML). */
 export function tripStatusMessage(t: Trip | null, s: TripSummary | null): string {
-  if (!t) return "🧳 <b>Nessun viaggio in corso</b>\nScrivi <code>/viaggio Lisbona 2026</code>: da oggi ogni spesa prende quell’etichetta e la sera ti mando il conto.";
-  const head = t.until ? `🏁 <b>${escapeHtml(t.name)}</b>, finito` : `🧳 <b>${escapeHtml(t.name)}</b>, in corso`;
+  if (!t) return "<b>Nessun viaggio in corso</b>\nScrivi <code>/viaggio Lisbona 2026</code>: da oggi ogni spesa prende quell’etichetta e la sera ti mando il conto.";
+  const head = t.until ? `<b>${escapeHtml(t.name)}</b>, finito` : `<b>${escapeHtml(t.name)}</b>, in corso`;
   const lines = [head];
   if (s) lines.push(`${s.days} ${s.days === 1 ? "giorno" : "giorni"}, ${eur(s.total)} in tutto, ${eur(s.perDay)} al giorno (${s.count} ${s.count === 1 ? "spesa" : "spese"})`);
   if (!t.until) lines.push("", "Per chiuderlo: <code>/viaggio fine</code>.");

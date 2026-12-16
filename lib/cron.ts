@@ -24,5 +24,5 @@ export function cronFailureMessage(run: CronRun): string | null {
     run.error && `• Controllo serale: ${esc(run.error)}`,
     run.backupError && `• Backup su GitHub: ${esc(run.backupError)}`,
   ].filter(Boolean);
-  return lines.length ? `⚠️ <b>Qualcosa non è andato stasera</b>\n${lines.join("\n")}\nDettagli in Avvisi.` : null;
+  return lines.length ? `<b>Qualcosa non è andato stasera</b>\n${lines.join("\n")}\nDettagli in Avvisi.` : null;
 }

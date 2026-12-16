@@ -67,7 +67,7 @@ export async function notifyRepayments(moves: Movement[]): Promise<number> {
     const date = s.repaid.at(-1)?.date ?? todayRome();
     await saveCredit({ ...s.credit, closed: { date, how: "auto" } });
     // Rimborsi solo a mano (contanti): li hai scritti tu, niente messaggio
-    if (tg && s.repaid.length && (await sendTelegram(repaidMessage(s), [[{ text: "💸 Da ricevere", data: "c:daricevere" }, ...BACK]]).catch(() => false))) sent++;
+    if (tg && s.repaid.length && (await sendTelegram(repaidMessage(s), [[{ text: "Da ricevere", data: "c:daricevere" }, ...BACK]]).catch(() => false))) sent++;
   }
   return sent;
 }
@@ -83,7 +83,7 @@ export async function sendCreditReminder(moves: Movement[], now = new Date()): P
   const key = `saldi:tg:credits:${today}`;
   if (!(await r.set(key, 1, { nx: true, ex: 8 * 86_400 }))) return false;
   try {
-    if (await sendTelegram(text, [[{ text: "💸 Da ricevere", data: "c:daricevere" }, ...BACK]])) return true;
+    if (await sendTelegram(text, [[{ text: "Da ricevere", data: "c:daricevere" }, ...BACK]])) return true;
   } catch {
     // si riprova al controllo dopo
   }

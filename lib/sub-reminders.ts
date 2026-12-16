@@ -41,5 +41,5 @@ const esc = (s: string) => s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;
 export function subReminderMessage(list: SubReminder[], name: (party: string) => string = (p) => p): string {
   const when = (d: number) => (d === 0 ? "oggi" : d === 1 ? "domani" : `tra ${d} giorni`);
   const lines = list.map((r) => `• <b>${esc(name(r.party))}</b> (${SUB_STATUS_LABELS[r.status]}): si rinnova ${when(r.daysLeft)}, ${eur(r.amount)}`);
-  return `🔁 <b>${list.length === 1 ? "Abbonamento da sistemare" : "Abbonamenti da sistemare"}</b>\n${lines.join("\n")}\nSe lo tieni, togli il segno da Abbonamenti.`;
+  return `<b>${list.length === 1 ? "Abbonamento da sistemare" : "Abbonamenti da sistemare"}</b>\n${lines.join("\n")}\nSe lo tieni, togli il segno da Abbonamenti.`;
 }

@@ -27,7 +27,7 @@ export async function sendYearReview(o: Overview, now = new Date()): Promise<str
   try {
     if (telegramConfigured() && (await telegramChat())) {
       const site = await siteUrl();
-      const buttons: Button[][] = [site ? [{ text: "🎆 Apri il riepilogo", url: `${site}/anno?anno=${year}` }] : [], BACK].filter((row) => row.length);
+      const buttons: Button[][] = [site ? [{ text: "Apri il riepilogo", url: `${site}/anno?anno=${year}` }] : [], BACK].filter((row) => row.length);
       sent = await sendTelegram(yearMessage({ ...review, partial: false }), buttons);
     }
     const t = review.totals;

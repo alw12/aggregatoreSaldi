@@ -71,8 +71,8 @@ describe("messaggi", () => {
     const all = [m, mv("2026-12-01", -10, "Pizzeria Da Mario"), mv("2026-11-30", -99, "Ristorante Vecchio")];
     const text = spendMessage(m, today, all);
     expect(text).toContain("<b>4,50 €</b> · Bar Centrale");
-    expect(text).toContain("📍 Lecce · 🕘 oggi alle 08:15 · di persona");
-    expect(text).toContain("🏷 Ristoranti e bar · BancoPosta, Conto");
+    expect(text).toContain("Lecce · oggi alle 08:15 · di persona");
+    expect(text).toContain("Ristoranti e bar · BancoPosta, Conto");
     expect(text).toContain("Ristoranti e bar a dicembre: 14,50 €");
     expect(text).toContain("google.com/maps/search");
   });
@@ -83,12 +83,12 @@ describe("messaggi", () => {
 
   it("riepilogo quando le spese sono tante", () => {
     const moves = [mv("2026-12-02", -10, "Conad"), mv(today, -5.5, "Bar")];
-    expect(spendSummary(moves, today)).toBe("💸 <b>2 spese nuove</b>, 15,50 € in tutto\n• 10,00 € Conad, ieri\n• 5,50 € Bar, oggi");
+    expect(spendSummary(moves, today)).toBe("<b>2 spese nuove</b>, 15,50 € in tutto\n• 10,00 € Conad, ieri\n• 5,50 € Bar, oggi");
   });
 
   it("pagamento dal telefono", () => {
     expect(liveMessage({ amount: 3.2, currency: "EUR", merchant: "Esselunga", card: "Revolut", place: "Milano", time: "18:04" })).toBe(
-      "💳 <b>3,20 €</b> · Esselunga\n📍 Milano · 🕘 18:04 · Revolut\n🏷 Spesa",
+      "<b>3,20 €</b> · Esselunga\nMilano · 18:04 · Revolut\nCategoria: Spesa",
     );
   });
 });

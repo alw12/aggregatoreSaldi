@@ -43,7 +43,7 @@ describe("azioni del bot", () => {
     expect(await botAction("esselunga", o, today)).toBeNull();
   });
 
-  it("🏷 etichetta: menu, poi /etichetta scritta va sull'ultima spesa toccata", async () => {
+  it("etichetta: menu, poi /etichetta scritta va sull'ultima spesa toccata", async () => {
     const menu = await botAction(`tm:${moveKey(cena.id)}`, o, today);
     expect(menu?.text).toContain("Etichetta per");
     const r = await botAction("/etichetta Compleanno Anna", o, today);
@@ -57,14 +57,14 @@ describe("azioni del bot", () => {
     expect(Object.keys(await loadTagStore())).toHaveLength(2);
   });
 
-  it("📂 categoria: si sceglie e diventa la regola della controparte", async () => {
+  it("categoria: si sceglie e diventa la regola della controparte", async () => {
     const menu = await botAction(`cm:${moveKey(cena.id)}`, o, today);
     expect(data(menu)).toContain(`cs:${moveKey(cena.id)}:spesa`);
     const r = await botAction(`cs:${moveKey(cena.id)}:spesa`, o, today);
     expect(r?.text).toContain("ora è in <b>Spesa</b>");
   });
 
-  it("💸 anticipata: col pulsante e poi il nome, o tutto in un comando", async () => {
+  it("anticipata: col pulsante e poi il nome, o tutto in un comando", async () => {
     await botAction(`ca:${moveKey(cena.id)}`, o, today);
     await botAction("/anticipo Marco Bianchi 30", o, today);
     await botAction("/anticipo Giulia 12,50", o, today);
@@ -78,7 +78,7 @@ describe("azioni del bot", () => {
     expect((await listCredits()).map((c) => [c.person, c.amount, c.moveId, c.date])).toEqual([["Paolo", 15, null, today]]);
   });
 
-  it("🧳 viaggio: parte, etichetta le spese di oggi e si chiude", async () => {
+  it("viaggio: parte, etichetta le spese di oggi e si chiude", async () => {
     const r = await botAction("/viaggio Lisbona 2026", o, today);
     expect(r?.text).toContain("Buon viaggio");
     expect((await getTrip())?.name).toBe("Lisbona 2026");
@@ -88,7 +88,7 @@ describe("azioni del bot", () => {
     expect((await getTrip())?.until).toBe(today);
   });
 
-  it("⏰ prova gratuita: una scadenza sola al rinnovo", async () => {
+  it("prova gratuita: una scadenza sola al rinnovo", async () => {
     await botAction(`pr:${moveKey(disney.id)}`, o, today);
     const r = await botAction(`pr:${moveKey(disney.id)}`, o, today);
     expect(r?.text).toContain("Disney Plus");

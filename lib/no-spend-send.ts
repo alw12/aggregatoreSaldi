@@ -18,7 +18,7 @@ export async function sendNoSpendEvening(o: Overview, now = new Date()): Promise
   const key = `saldi:tg:nospend:${today}`;
   if (!(await r.set(key, 1, { nx: true, ex: 3 * 86_400 }))) return false;
   try {
-    if (await sendTelegram(text, [[{ text: "🎯 Budget", data: "c:budget" }, ...BACK]])) return true;
+    if (await sendTelegram(text, [[{ text: "Budget", data: "c:budget" }, ...BACK]])) return true;
   } catch {
     // si riprova al prossimo job
   }

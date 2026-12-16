@@ -26,10 +26,10 @@ export async function POST(request: NextRequest) {
       }
       case "commands":
         await setupBot(requestOrigin(request.headers));
-        await sendTelegram("✅ Comandi attivi: tocca ☰ accanto al campo di testo, oppure scrivi /menu.", [[{ text: "☰ Menu", data: "c:menu" }]]);
+        await sendTelegram("Comandi attivi: tocca ☰ accanto al campo di testo, oppure scrivi /menu.", [[{ text: "Menu", data: "c:menu" }]]);
         return NextResponse.json({ ok: true });
       case "test":
-        return NextResponse.json({ ok: await sendTelegram("👋 Prova da <b>Saldi</b>: gli avvisi sulle spese arrivano qui.") });
+        return NextResponse.json({ ok: await sendTelegram("Prova da <b>Saldi</b>: gli avvisi sulle spese arrivano qui.") });
       case "unlink":
         await unlinkTelegram();
         return NextResponse.json({ ok: true });

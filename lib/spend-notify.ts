@@ -110,7 +110,7 @@ export function duplicateMessage(m: Movement, twin: Movement, today: string): st
   const who = escapeHtml(displayParty(m.party));
   const when = (x: Movement) => `${dayLabel(x.date, today)} da ${escapeHtml(x.account)}`;
   return [
-    `⚠️ <b>Bonifico doppio?</b>`,
+    `<b>Bonifico doppio?</b>`,
     `${escapeHtml(money(-m.amount, m.currency))} a <b>${who}</b>, due volte:`,
     `• ${when(twin)}`,
     `• ${when(m)}`,
@@ -156,17 +156,17 @@ export function spendMessage(m: Movement, today: string, all: Movement[] = [], c
   const d = moveDetails(m);
   const key = categorize(m, cat);
   const label = CATEGORIES[key].label;
-  const lines = [`💸 <b>${escapeHtml(money(-m.amount, m.currency))}</b> · ${escapeHtml(d.merchant)}`];
+  const lines = [`<b>${escapeHtml(money(-m.amount, m.currency))}</b> · ${escapeHtml(d.merchant)}`];
   const when = [dayLabel(d.date, today), d.time && `alle ${d.time}`].filter(Boolean).join(" ");
-  const where = [d.place && `📍 ${escapeHtml(d.place)}`, `🕘 ${when}`, SHORT_CHANNEL[d.channel]].filter(Boolean).join(" · ");
+  const where = [d.place && escapeHtml(d.place), when, SHORT_CHANNEL[d.channel]].filter(Boolean).join(" · ");
   lines.push(where);
-  if (d.original) lines.push(`🌍 ${escapeHtml(d.original)}`);
-  lines.push(`🏷 ${escapeHtml(label)} · ${escapeHtml(m.account)}`);
+  if (d.original) lines.push(`In valuta: ${escapeHtml(d.original)}`);
+  lines.push(`${escapeHtml(label)} · ${escapeHtml(m.account)}`);
   if (m.currency === "EUR" && key !== "altro") {
     const month = periodOf(m.date, p);
-    lines.push(`📊 ${escapeHtml(label)} a ${periodName(month)}: ${escapeHtml(money(monthTotal(all, month, key, cat, p)))}`);
+    lines.push(`${escapeHtml(label)} a ${periodName(month)}: ${escapeHtml(money(monthTotal(all, month, key, cat, p)))}`);
   }
-  if (d.pending) lines.push("⏳ In attesa di contabilizzazione");
+  if (d.pending) lines.push("In attesa di contabilizzazione");
   if (d.mapQuery) lines.push(`<a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(d.mapQuery)}">Apri sulla mappa</a>`);
   return lines.join("\n");
 }
@@ -179,15 +179,15 @@ export function spendSummary(moves: Movement[], today: string): string {
     return `• ${escapeHtml(money(-m.amount, m.currency))} ${escapeHtml(d.merchant)}${d.place ? ` (${escapeHtml(d.place)})` : ""}, ${dayLabel(d.date, today)}`;
   });
   const more = moves.length > rows.length ? [`…e altre ${moves.length - rows.length}`] : [];
-  return [`💸 <b>${moves.length} spese nuove</b>, ${escapeHtml(money(eur))} in tutto`, ...rows, ...more].join("\n");
+  return [`<b>${moves.length} spese nuove</b>, ${escapeHtml(money(eur))} in tutto`, ...rows, ...more].join("\n");
 }
 
 /** Messaggio per un pagamento arrivato dal telefono nel momento in cui avviene. */
 export function liveMessage(p: { amount: number; currency: string; merchant: string; card?: string; place?: string; time: string }, cat: CatOpts = {}): string {
   const key = categorize({ party: p.merchant, amount: -p.amount, currency: p.currency }, cat);
-  const lines = [`💳 <b>${escapeHtml(money(p.amount, p.currency))}</b> · ${escapeHtml(p.merchant)}`];
-  lines.push([p.place && `📍 ${escapeHtml(p.place)}`, `🕘 ${p.time}`, p.card && escapeHtml(p.card)].filter(Boolean).join(" · "));
-  lines.push(`🏷 ${escapeHtml(CATEGORIES[key].label)}`);
+  const lines = [`<b>${escapeHtml(money(p.amount, p.currency))}</b> · ${escapeHtml(p.merchant)}`];
+  lines.push([p.place && escapeHtml(p.place), p.time, p.card && escapeHtml(p.card)].filter(Boolean).join(" · "));
+  lines.push(`Categoria: ${escapeHtml(CATEGORIES[key].label)}`);
   return lines.join("\n");
 }
 

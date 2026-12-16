@@ -54,7 +54,7 @@ describe("giorni senza spese", () => {
   it("messaggio della sera solo da 2 giorni in su", () => {
     const t = noSpendMessage(noSpend(moves, today));
     expect(t).toContain("4 giorni di fila");
-    expect(t).toContain("Record del mese");
+    expect(t).toContain("record del mese");
     expect(noSpendMessage({ streak: 1, todayFree: true, monthRecord: 1, monthFree: 1, month: [] })).toBeNull();
   });
 

@@ -97,8 +97,8 @@ describe("bot Telegram", () => {
     const t = plain(r);
     expect(t).toContain("<b>-4,50 €</b> · Bar Centrale");
     expect(t).toContain("alle 08:15");
-    expect(t).toContain("📍 Lecce");
-    expect(t).toContain("💳 Carta ****1234");
+    expect(t).toContain("Dove: Lecce");
+    expect(t).toContain("Carta ****1234");
     expect(r.buttons.flat().some((b) => b.url?.includes("google.com/maps"))).toBe(true);
     expect(replyFor("mv:sconosciuto", o, today).text).toContain("non più");
   });

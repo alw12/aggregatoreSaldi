@@ -96,10 +96,10 @@ export function savePlan(salary: number, goals: Goal[], budgetGoal: number | nul
 
 /** Messaggio Telegram (HTML) per lo stipendio appena arrivato. */
 export function salaryMessage(m: Movement, plan: SavePlan, prev: Movement | null): string {
-  const lines = [`💶 <b>È arrivato lo stipendio: ${escapeHtml(money(m.amount))}</b>`, `Su ${escapeHtml(m.account)}.`];
+  const lines = [`<b>È arrivato lo stipendio: ${escapeHtml(money(m.amount))}</b>`, `Su ${escapeHtml(m.account)}.`];
   if (prev) {
     const diff = Math.round((m.amount - prev.amount) * 100) / 100;
-    if (Math.abs(diff) >= 1) lines.push(`${diff > 0 ? "📈" : "📉"} ${diff > 0 ? "+" : "−"}${escapeHtml(money(Math.abs(diff)))} rispetto al precedente.`);
+    if (Math.abs(diff) >= 1) lines.push(`${diff > 0 ? "+" : "−"}${escapeHtml(money(Math.abs(diff)))} rispetto al precedente.`);
   }
   lines.push("", `Metti subito da parte <b>${escapeHtml(money(plan.amount))}</b>?`);
   if (plan.source === "goals") for (const i of plan.items) lines.push(`• ${escapeHtml(i.name)}: ${escapeHtml(money(i.amount))}`);

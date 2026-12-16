@@ -57,9 +57,9 @@ export function noSpend(moves: Movement[], today: string, cat: CatOpts = {}): No
 /** Il messaggio della sera, se oggi non hai speso e la serie è di almeno 2 giorni; altrimenti null. */
 export function noSpendMessage(n: NoSpend): string | null {
   if (!n.todayFree || n.streak < 2) return null;
-  const record = n.streak >= 3 && n.streak >= n.monthRecord ? " Record del mese! 🏆" : "";
+  const record = n.streak >= 3 && n.streak >= n.monthRecord ? " È il record del mese." : "";
   return [
-    `💪 <b>Oggi nessuna spesa: ${n.streak} giorni di fila</b>${record}`,
+    `<b>Oggi nessuna spesa: ${n.streak} giorni di fila</b>${record}`,
     `Questo mese ${n.monthFree} ${n.monthFree === 1 ? "giorno" : "giorni"} senza spese. Le spese fisse (abbonamenti, affitto, rate) non contano.`,
     "<i>Se hai pagato con la carta, la banca può mostrarlo domani: in quel caso la serie si corregge da sola.</i>",
   ].join("\n");

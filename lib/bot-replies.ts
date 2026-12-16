@@ -29,14 +29,14 @@ export { COMMANDS, moveKey, spendButtons } from "./bot-commands";
 export type Reply = { text: string; buttons: Button[][] };
 
 const MENU: Button[][] = [
-  [{ text: "💰 Saldi", data: "c:saldi" }, { text: "🧾 Oggi", data: "c:oggi" }],
-  [{ text: "📅 Settimana", data: "c:settimana" }, { text: "🗓 Mese", data: "c:mese" }],
-  [{ text: "🏷 Categorie", data: "c:categorie" }, { text: "📋 Movimenti", data: "c:movimenti" }],
-  [{ text: "🎯 Budget", data: "c:budget" }, { text: "🔁 Ricorrenti", data: "c:ricorrenti" }],
-  [{ text: "📈 Investimenti", data: "c:investimenti" }, { text: "💳 Debiti e carte", data: "c:debiti" }],
-  [{ text: "🧭 Assistente budget", data: "c:assistente" }, { text: "🎆 Il tuo anno", data: "c:anno" }],
-  [{ text: "🧳 Viaggio", data: "c:viaggio" }, { text: "💸 Da ricevere", data: "c:daricevere" }],
-  [{ text: "⚠️ Avvisi", data: "c:avvisi" }],
+  [{ text: "Saldi", data: "c:saldi" }, { text: "Oggi", data: "c:oggi" }],
+  [{ text: "Settimana", data: "c:settimana" }, { text: "Mese", data: "c:mese" }],
+  [{ text: "Categorie", data: "c:categorie" }, { text: "Movimenti", data: "c:movimenti" }],
+  [{ text: "Budget", data: "c:budget" }, { text: "Ricorrenti", data: "c:ricorrenti" }],
+  [{ text: "Investimenti", data: "c:investimenti" }, { text: "Debiti e carte", data: "c:debiti" }],
+  [{ text: "Assistente budget", data: "c:assistente" }, { text: "Il tuo anno", data: "c:anno" }],
+  [{ text: "Viaggio", data: "c:viaggio" }, { text: "Da ricevere", data: "c:daricevere" }],
+  [{ text: "Avvisi", data: "c:avvisi" }],
 ];
 
 const shift = (iso: string, days: number) => {
@@ -96,7 +96,7 @@ export function balancesReply(o: Overview, today: string): Reply {
   const w = changeSince(o.days, 7);
   const m = changeSince(o.days, 30);
   const rw = overviewRunway(o, today, per(o));
-  const lines = [`💰 <b>Patrimonio netto: ${eur(t.net)}</b>`];
+  const lines = [`<b>Patrimonio netto: ${eur(t.net)}</b>`];
   const parts = [`Liquidità ${eur(t.cash)}`, t.invested ? `Investimenti ${eur(t.invested)}` : null, t.cards ? `Carte −${eur(t.cards)}` : null, t.debts ? `Debiti −${eur(t.debts)}` : null];
   lines.push(parts.filter(Boolean).join(" · "));
   const changes = [w && `7 giorni ${signed(w.delta)}`, m && `30 giorni ${signed(m.delta)}`].filter(Boolean);
@@ -104,15 +104,15 @@ export function balancesReply(o: Overview, today: string): Reply {
   if (rw) lines.push(`Autonomia: ${rw.months.toLocaleString("it-IT", { maximumFractionDigits: 1 })} mesi di spese${rw.account ? ` con ${h(rw.account.name)}` : ""}`);
   if (t.beni) lines.push(`Con i beni: ${eur(t.netWithBeni)}`);
   for (const b of o.banks) {
-    lines.push("", `<b>${h(b.bank)}</b>${b.fetchedAt ? ` · letto ${readAt(b.fetchedAt)}` : ""}${b.expired ? " · ⚠️ consenso scaduto" : ""}`);
+    lines.push("", `<b>${h(b.bank)}</b>${b.fetchedAt ? ` · letto ${readAt(b.fetchedAt)}` : ""}${b.expired ? " · consenso scaduto" : ""}`);
     for (const a of b.accounts) lines.push(`• ${h(a.label)}: ${a.amount === null ? "non letto" : h(money(a.amount, a.currency))}`);
   }
   if (o.manual.length) {
     lines.push("", "<b>Conti a mano</b>");
     for (const a of o.manual) lines.push(`• ${h(a.name)}: ${h(money(a.amount, a.currency))}`);
   }
-  if (o.failed) lines.push("", `⚠️ ${o.failed} ${o.failed === 1 ? "conto non letto" : "conti non letti"}: escluso dai totali.`);
-  return { text: lines.join("\n"), buttons: [[{ text: "📈 Investimenti", data: "c:investimenti" }, { text: "💳 Debiti e carte", data: "c:debiti" }], BACK] };
+  if (o.failed) lines.push("", `${o.failed} ${o.failed === 1 ? "conto non letto" : "conti non letti"}: escluso dai totali.`);
+  return { text: lines.join("\n"), buttons: [[{ text: "Investimenti", data: "c:investimenti" }, { text: "Debiti e carte", data: "c:debiti" }], BACK] };
 }
 
 function moveLine(m: Movement, cat: CatOpts): string {
@@ -126,13 +126,13 @@ export function todayReply(o: Overview, today: string): Reply {
   const out = o.moves.filter((m) => m.date === today && m.kind === "out" && m.currency === "EUR");
   const income = o.moves.filter((m) => m.date === today && m.kind === "in").reduce((s, m) => s + m.amount, 0);
   const total = out.reduce((s, m) => s - m.amount, 0);
-  const lines = [`🧾 <b>Oggi: ${eur(total)}</b> in ${out.length} ${out.length === 1 ? "spesa" : "spese"}`];
+  const lines = [`<b>Oggi: ${eur(total)}</b> in ${out.length} ${out.length === 1 ? "spesa" : "spese"}`];
   lines.push(...out.map((m) => moveLine(m, cat)));
   if (income) lines.push("", `Entrate: ${eur(income)}`);
   const yesterday = o.moves.filter((m) => m.date === shift(today, -1) && m.kind === "out" && m.currency === "EUR").reduce((s, m) => s - m.amount, 0);
   if (yesterday) lines.push(`Ieri: ${eur(yesterday)}`);
   lines.push("", "<i>Le carte arrivano in banca anche 1-2 giorni dopo l’acquisto.</i>");
-  return { text: lines.join("\n") + movesNote(o), buttons: [...out.slice(0, 8).map(moveButton), [{ text: "📅 Settimana", data: "c:settimana" }, ...BACK]] };
+  return { text: lines.join("\n") + movesNote(o), buttons: [...out.slice(0, 8).map(moveButton), [{ text: "Settimana", data: "c:settimana" }, ...BACK]] };
 }
 
 /** Spese per categoria tra `from` e `to`, con un pulsante per categoria. `scope` dice ai pulsanti quale periodo usare. */
@@ -157,14 +157,14 @@ function categoryReply(o: Overview, title: string, from: string, to: string, sco
 
 export function weekReply(o: Overview, today: string): Reply {
   const from = shift(today, -6);
-  return categoryReply(o, "📅 Ultimi 7 giorni", from, today, "7", { from: shift(today, -13), to: shift(today, -7), label: "rispetto ai 7 prima" });
+  return categoryReply(o, "Ultimi 7 giorni", from, today, "7", { from: shift(today, -13), to: shift(today, -7), label: "rispetto ai 7 prima" });
 }
 
 export function categoriesReply(o: Overview, today: string): Reply {
   const p = per(o);
   const month = periodOf(today, p);
   const prev = previousPeriod(month, today, o.moves, p) ?? undefined;
-  return categoryReply(o, `🏷 Spese di ${periodName(month)}${rangeOf(o, month)}`, periodStart(month, p), today, "m", prev);
+  return categoryReply(o, `Spese di ${periodName(month)}${rangeOf(o, month)}`, periodStart(month, p), today, "m", prev);
 }
 
 /** Le spese di una categoria nel periodo scelto (mese in corso o ultimi 7 giorni). */
@@ -178,13 +178,13 @@ export function categoryDetailReply(o: Overview, today: string, key: string, sco
   const when = scope === "7" ? "negli ultimi 7 giorni" : `a ${periodName(month)}${rangeOf(o, month)}`;
   if (!c) return { text: `${h(label)}: nessuna spesa ${when}.`, buttons: [BACK] };
   const limit = o.budget.limits[key as CategoryKey];
-  const lines = [`🏷 <b>${h(label)} ${when}: ${eur(c.total)}</b> in ${c.moves.length} ${c.moves.length === 1 ? "spesa" : "spese"}`];
+  const lines = [`<b>${h(label)} ${when}: ${eur(c.total)}</b> in ${c.moves.length} ${c.moves.length === 1 ? "spesa" : "spese"}`];
   if (limit && scope !== "7") lines.push(`Budget: ${bar(c.total / limit)} ${Math.round((c.total / limit) * 100)}% di ${eur(limit)}`);
   const parties = new Map<string, number>();
   for (const m of c.moves) parties.set(displayParty(m.party), (parties.get(displayParty(m.party)) ?? 0) - m.amount);
   lines.push("", "<b>Dove</b>", ...[...parties.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([p, v]) => `• ${h(p)}: ${eur(v)}`));
   const recent = [...c.moves].sort((a, b) => b.date.localeCompare(a.date));
-  return { text: lines.join("\n"), buttons: [...recent.slice(0, 10).map(moveButton), [{ text: "🏷 Categorie", data: scope === "7" ? "c:settimana" : "c:categorie" }, ...BACK]] };
+  return { text: lines.join("\n"), buttons: [...recent.slice(0, 10).map(moveButton), [{ text: "Categorie", data: scope === "7" ? "c:settimana" : "c:categorie" }, ...BACK]] };
 }
 
 export function monthReply(o: Overview, today: string): Reply {
@@ -192,13 +192,13 @@ export function monthReply(o: Overview, today: string): Reply {
   const month = periodOf(today, p);
   const f = forecastMonth(o.moves, today, p);
   const name = periodName(month);
-  const lines = [`🗓 <b>${name[0].toUpperCase()}${name.slice(1)}</b>${rangeOf(o, month)}`, ""];
+  const lines = [`<b>${name[0].toUpperCase()}${name.slice(1)}</b>${rangeOf(o, month)}`, ""];
   lines.push(`Entrate: ${eur(f.income.sofar)}${f.basis ? ` · previste ${eur(f.income.expected)}` : ""}`);
   lines.push(`Uscite: ${eur(f.spending.sofar)}${f.basis ? ` · previste ${eur(f.spending.expected)}` : ""}`);
   if (f.invested) lines.push(`Messo da parte: ${eur(f.invested)}`);
   if (f.basis) lines.push(`Risparmio previsto: <b>${eur(f.saved)}</b> · conto ${signed(f.balance)}`);
   const goal = o.budget.goal;
-  if (goal && f.basis) lines.push(`Obiettivo: ${eur(goal)} · ${f.saved >= goal ? "✅ ci sei" : `mancano ${eur(goal - f.saved)}`}`);
+  if (goal && f.basis) lines.push(`Obiettivo: ${eur(goal)} · ${f.saved >= goal ? "ci sei" : `mancano ${eur(goal - f.saved)}`}`);
   if (goal && f.basis && f.daysLeft > 0) {
     const room = f.income.expected - goal - f.spending.expected;
     lines.push(`Puoi ancora spendere circa ${eur(Math.max(0, room) / f.daysLeft)} al giorno oltre al solito`);
@@ -207,12 +207,12 @@ export function monthReply(o: Overview, today: string): Reply {
   const top = spendingByCategory(o.moves, periodStart(month, p), today, catOpts(o)).slice(0, 5);
   if (top.length) lines.push("", "<b>Dove vanno i soldi</b>", ...top.map((c) => `• ${h(c.label)}: ${eur(c.total)}`));
   if (!f.basis) lines.push("", "<i>Previsione non disponibile: servono almeno un mese intero di movimenti.</i>");
-  return { text: lines.join("\n") + movesNote(o), buttons: [[{ text: "🏷 Categorie", data: "c:categorie" }, { text: "🎯 Budget", data: "c:budget" }], BACK] };
+  return { text: lines.join("\n") + movesNote(o), buttons: [[{ text: "Categorie", data: "c:categorie" }, { text: "Budget", data: "c:budget" }], BACK] };
 }
 
 export function movesReply(o: Overview): Reply {
   const list = (o.rawMoves ?? o.moves).filter((m) => m.kind !== "internal").slice(0, 12);
-  const lines = ["📋 <b>Ultimi movimenti</b> (tocca per i dettagli)"];
+  const lines = ["<b>Ultimi movimenti</b> (tocca per i dettagli)"];
   if (!list.length) lines.push("Nessun movimento salvato.");
   return { text: lines.join("\n") + movesNote(o), buttons: [...list.map(moveButton), BACK] };
 }
@@ -223,23 +223,23 @@ export function moveDetailReply(o: Overview, key: string): Reply {
   if (!m) return { text: "Movimento non più tra quelli salvati.", buttons: [BACK] };
   const d = moveDetails(m);
   const cat = categorize(m, catOpts(o));
-  const lines = [`${m.amount < 0 ? "💸" : "💶"} <b>${h(money(m.amount, m.currency))}</b> · ${h(d.merchant)}`, ""];
-  lines.push(`📅 ${h(new Date(`${d.date}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }))}${d.time ? ` alle ${d.time}` : ""}`);
+  const lines = [`<b>${h(money(m.amount, m.currency))}</b> · ${h(d.merchant)}`, ""];
+  lines.push(`${h(new Date(`${d.date}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }))}${d.time ? ` alle ${d.time}` : ""}`);
   if (d.booked) lines.push(`Contabilizzato il ${shortDay(d.booked)}`);
-  if (d.place || d.address) lines.push(`📍 ${h([d.address, d.place].filter(Boolean).join(", "))}`);
-  lines.push(`🛒 ${h(d.channelLabel)}${d.why ? ` <i>(${h(d.why)})</i>` : ""}`);
-  if (d.card) lines.push(`💳 Carta ****${h(d.card)}`);
-  if (d.mcc) lines.push(`🏪 ${h(d.mcc)}`);
-  if (d.original) lines.push(`🌍 ${h(d.original)}`);
-  if (m.amount < 0) lines.push(`🏷 ${h(CATEGORIES[cat].label)}`);
-  lines.push(`🏦 ${h(m.account)}`);
-  if (d.pending) lines.push("⏳ In attesa di contabilizzazione");
-  if (d.note) lines.push(`📝 ${h(d.note)}`);
+  if (d.place || d.address) lines.push(`Dove: ${h([d.address, d.place].filter(Boolean).join(", "))}`);
+  lines.push(`Come: ${h(d.channelLabel)}${d.why ? ` <i>(${h(d.why)})</i>` : ""}`);
+  if (d.card) lines.push(`Carta ****${h(d.card)}`);
+  if (d.mcc) lines.push(`Esercente: ${h(d.mcc)}`);
+  if (d.original) lines.push(`In valuta: ${h(d.original)}`);
+  if (m.amount < 0) lines.push(`Categoria: ${h(CATEGORIES[cat].label)}`);
+  lines.push(`Conto: ${h(m.account)}`);
+  if (d.pending) lines.push("In attesa di contabilizzazione");
+  if (d.note) lines.push(`Nota: ${h(d.note)}`);
   lines.push("", `<i>${h(clip(d.text, 400))}</i>`);
   const buttons: Button[][] = [];
-  if (d.mapQuery) buttons.push([{ text: "🗺 Apri sulla mappa", url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.mapQuery)}` }]);
-  if (m.amount < 0) buttons.push([{ text: "🏷 Etichetta", data: `tm:${moveKey(m.id)}` }, { text: `📂 ${CATEGORIES[cat].label}`, data: `cm:${moveKey(m.id)}` }]);
-  if (m.amount < 0) buttons.push([{ text: "💸 Anticipata", data: `ca:${moveKey(m.id)}` }, { text: "🔎 Altre qui", data: `q:${clip(d.merchant, 40)}` }]);
+  if (d.mapQuery) buttons.push([{ text: "Apri sulla mappa", url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.mapQuery)}` }]);
+  if (m.amount < 0) buttons.push([{ text: "Etichetta", data: `tm:${moveKey(m.id)}` }, { text: CATEGORIES[cat].label, data: `cm:${moveKey(m.id)}` }]);
+  if (m.amount < 0) buttons.push([{ text: "Anticipata", data: `ca:${moveKey(m.id)}` }, { text: "Altre qui", data: `q:${clip(d.merchant, 40)}` }]);
   buttons.push(BACK);
   return { text: lines.join("\n"), buttons };
 }
@@ -252,7 +252,7 @@ export function searchReply(o: Overview, query: string, today: string): Reply {
   const spent = hits.filter((m) => m.amount < 0).reduce((s, m) => s - m.amount, 0);
   const cur = periodOf(today, per(o));
   const month = hits.filter((m) => m.amount < 0 && periodOf(m.date, per(o)) === cur).reduce((s, m) => s - m.amount, 0);
-  const lines = [`🔎 <b>«${h(query)}»</b>: ${hits.length} movimenti dal ${shortDay(hits.at(-1)!.date)}`];
+  const lines = [`<b>«${h(query)}»</b>: ${hits.length} movimenti dal ${shortDay(hits.at(-1)!.date)}`];
   if (spent) lines.push(`Speso in tutto: ${eur(spent)}${month ? ` · questo mese ${eur(month)}` : ""}`);
   return { text: lines.join("\n"), buttons: [...hits.slice(0, 10).map(moveButton), BACK] };
 }
@@ -260,37 +260,37 @@ export function searchReply(o: Overview, query: string, today: string): Reply {
 /** L'assistente del budget: cosa fare con i numeri del mese (lo stesso messaggio del lunedì). */
 export function coachReply(o: Overview, today: string): Reply {
   const text = coachMessage({ moves: o.moves, limits: o.budget.limits, goal: o.budget.goal, today, cat: catOpts(o), p: per(o) });
-  return { text: text + movesNote(o), buttons: [[{ text: "🎯 Budget", data: "c:budget" }, { text: "🏷 Categorie", data: "c:categorie" }], BACK] };
+  return { text: text + movesNote(o), buttons: [[{ text: "Budget", data: "c:budget" }, { text: "Categorie", data: "c:categorie" }], BACK] };
 }
 
 /** Il riepilogo dell'anno (quello in corso, o nelle prime settimane di gennaio quello appena finito). */
 export function yearReply(o: Overview, today: string): Reply {
   const year = defaultYear(reviewYears(o.moves), today);
   const r = year ? yearReview(o.moves, year, today, catOpts(o), o.days) : null;
-  return { text: r ? yearMessage(r) + movesNote(o) : "🎆 Nessun movimento letto finora: il riepilogo dell’anno arriva quando Saldi ha i movimenti delle banche.", buttons: [[{ text: "🗓 Mese", data: "c:mese" }, ...BACK]] };
+  return { text: r ? yearMessage(r) + movesNote(o) : "Nessun movimento letto finora: il riepilogo dell’anno arriva quando Saldi ha i movimenti delle banche.", buttons: [[{ text: "Mese", data: "c:mese" }, ...BACK]] };
 }
 
 export function budgetReply(o: Overview, today: string): Reply {
   const cat = catOpts(o);
   const p = per(o);
   const month = periodOf(today, p);
-  const lines = [`🎯 <b>Budget di ${periodName(month)}</b>${rangeOf(o, month)}`];
+  const lines = [`<b>Budget di ${periodName(month)}</b>${rangeOf(o, month)}`];
   const tetti = budgetLines(o.moves, o.budget.limits, today, cat, p);
   if (tetti.length) {
     lines.push("");
-    for (const l of tetti) lines.push(`${h(l.label)}: ${eur(l.spent)} di ${eur(l.limit)}\n${bar(l.spent / l.limit)} ${Math.round((l.spent / l.limit) * 100)}%${l.spent > l.limit ? " ⚠️" : ""}`);
+    for (const l of tetti) lines.push(`${h(l.label)}: ${eur(l.spent)} di ${eur(l.limit)}\n${bar(l.spent / l.limit)} ${Math.round((l.spent / l.limit) * 100)}%${l.spent > l.limit ? ", superato" : ""}`);
   } else lines.push("Nessun tetto di spesa: si impostano dalla pagina Budget di Saldi.");
   const f = forecastMonth(o.moves, today, p);
   if (o.budget.goal) lines.push("", `Obiettivo di risparmio: ${eur(o.budget.goal)}${f.basis ? ` · previsto ${eur(f.saved)}, conto ${signed(f.balance)}` : ""}`);
   const due = recurringDue(recurringSpending(o.moves, today, cat), today, p);
   if (due.length) lines.push("", "<b>Ancora da pagare questo mese</b>", ...due.map((d) => `• ${shortDay(d.next)} ${h(displayParty(d.party))}: ${eur(d.amount)}`));
-  return { text: lines.join("\n") + movesNote(o), buttons: [[{ text: "🗓 Mese", data: "c:mese" }, { text: "🔁 Ricorrenti", data: "c:ricorrenti" }], BACK] };
+  return { text: lines.join("\n") + movesNote(o), buttons: [[{ text: "Mese", data: "c:mese" }, { text: "Ricorrenti", data: "c:ricorrenti" }], BACK] };
 }
 
 export function recurringReply(o: Overview, today: string): Reply {
   const rec = recurringSpending(o.moves, today, catOpts(o));
   const total = rec.reduce((s, r) => s + r.amount, 0);
-  const lines = [`🔁 <b>Spese ricorrenti: ${eur(total)} al mese</b>`, ""];
+  const lines = [`<b>Spese ricorrenti: ${eur(total)} al mese</b>`, ""];
   for (const r of rec) lines.push(`• ${h(displayParty(r.party))}: ${eur(r.amount)} · ${h(CATEGORIES[r.category].label)} · prossima ${shortDay(r.next)}`);
   if (!rec.length) lines.push("Nessuna spesa che torna ogni mese tra i movimenti salvati.");
   return { text: lines.join("\n") + movesNote(o), buttons: [BACK] };
@@ -298,7 +298,7 @@ export function recurringReply(o: Overview, today: string): Reply {
 
 export function investmentsReply(o: Overview): Reply {
   const t = o.totals;
-  const lines = [`📈 <b>Investimenti: ${eur(t.invested)}</b>`];
+  const lines = [`<b>Investimenti: ${eur(t.invested)}</b>`];
   if (t.holdingsGain !== null && t.holdingsCost) lines.push(`Guadagno sul versato: ${signed(t.holdingsGain)} (${((t.holdingsGain / t.holdingsCost) * 100).toLocaleString("it-IT", { maximumFractionDigits: 1 })}%)`);
   const classes = byAssetClass(o.holdings);
   if (classes.length) lines.push(classes.map((c) => `${h(c.label)} ${eur(c.value)}`).join(" · "));
@@ -309,15 +309,15 @@ export function investmentsReply(o: Overview): Reply {
   }
   if (o.bonds.length) {
     lines.push("", `<b>Buoni postali: ${eur(t.bonds)}</b>`);
-    for (const b of o.bonds) lines.push(`• ${h(b.name)}: ${eur(b.value)} (versati ${eur(b.capital)})${b.matured ? " ⚠️ scaduto" : ""}`);
+    for (const b of o.bonds) lines.push(`• ${h(b.name)}: ${eur(b.value)} (versati ${eur(b.capital)})${b.matured ? " · scaduto" : ""}`);
   }
-  if (o.portfolioError) lines.push("", "⚠️ Prezzi non disponibili al momento.");
+  if (o.portfolioError) lines.push("", "Prezzi non disponibili al momento.");
   if (!pos.length && !o.bonds.length) lines.push("Nessun investimento inserito in Saldi.");
-  return { text: lines.join("\n"), buttons: [[{ text: "💰 Saldi", data: "c:saldi" }, ...BACK]] };
+  return { text: lines.join("\n"), buttons: [[{ text: "Saldi", data: "c:saldi" }, ...BACK]] };
 }
 
 export function debtsReply(o: Overview): Reply {
-  const lines = [`💳 <b>Debiti: ${eur(o.totals.debts)}</b>`];
+  const lines = [`<b>Debiti: ${eur(o.totals.debts)}</b>`];
   for (const d of o.debts) {
     const p = d.installment && d.rate !== null && d.rate !== undefined ? payoff(d.amount, d.installment, d.rate) : null;
     const info = [d.installment ? `rata ${eur(d.installment)}` : null, p ? `${p.months} mesi` : null, d.dueDate ? `scade ${shortDay(d.dueDate)}` : null].filter(Boolean);
@@ -335,8 +335,8 @@ export function debtsReply(o: Overview): Reply {
 
 export function alertsReply(o: Overview, today: string): Reply {
   const alerts = computeAlerts(o, today);
-  const lines = [`⚠️ <b>Avvisi</b>`];
-  lines.push(...(alerts.length ? alerts.map((a) => `${a.level === "error" ? "🔴" : "🟡"} ${h(a.text)}`) : ["Niente da sistemare. ✅"]));
+  const lines = [`<b>Avvisi</b>`];
+  lines.push(...(alerts.length ? alerts.map((a) => (a.level === "error" ? `• <b>${h(a.text)}</b>` : `• ${h(a.text)}`)) : ["Niente da sistemare."]));
   return { text: lines.join("\n"), buttons: [BACK] };
 }
 
@@ -401,13 +401,13 @@ export function replyFor(input: string, o: Overview, today: string): Reply {
     // resta solo un aiuto, se per qualche motivo non ci arrivano
     case "viaggio":
       return {
-        text: "🧳 <b>Modalità viaggio</b>\nScrivi <code>/viaggio Lisbona 2026</code> per partire: ogni spesa fino al rientro avrà quell'etichetta e la sera ti arriva il totale. Per chiudere: <code>/viaggio fine</code>.",
+        text: "<b>Modalità viaggio</b>\nScrivi <code>/viaggio Lisbona 2026</code> per partire: ogni spesa fino al rientro avrà quell'etichetta e la sera ti arriva il totale. Per chiudere: <code>/viaggio fine</code>.",
         buttons: [[{ text: "Menu", data: "c:menu" }]],
       };
     case "daricevere":
     case "crediti":
       return {
-        text: "💸 <b>Da ricevere</b>\nTocca «💸 Anticipata» sotto una spesa, oppure scrivi <code>/anticipo Marco 20</code>: quando arriva il bonifico di rimborso lo riconosco da solo.",
+        text: "<b>Da ricevere</b>\nTocca «Anticipata» sotto una spesa, oppure scrivi <code>/anticipo Marco 20</code>: quando arriva il bonifico di rimborso lo riconosco da solo.",
         buttons: [[{ text: "Menu", data: "c:menu" }]],
       };
   }

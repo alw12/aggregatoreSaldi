@@ -114,7 +114,7 @@ const monthLabel = periodName;
 export function reportMessage(r: MonthReport): { title: string; body: string } {
   const t = r.totals;
   const top = r.categories.filter((c) => c.key !== "altro").slice(0, 3);
-  const goal = r.goal ? (r.goal.reached ? " ✓ obiettivo" : ` (obiettivo ${eur0(r.goal.amount)})`) : "";
+  const goal = r.goal ? (r.goal.reached ? " obiettivo raggiunto" : ` (obiettivo ${eur0(r.goal.amount)})`) : "";
   return {
     title: `Report di ${monthLabel(r.month)}`,
     body:

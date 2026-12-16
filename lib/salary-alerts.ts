@@ -27,8 +27,8 @@ export async function notifySalary(moves: Movement[]): Promise<number> {
     if (!(await r.set(KEY(m), today, { nx: true, ex: 70 * 86_400 }))) continue;
     const plan = savePlan(m.amount, goals, budget?.goal ?? null, today);
     const buttons: Button[][] = [
-      site ? [{ text: "🎯 Apri gli obiettivi", url: `${site}/obiettivi` }] : [{ text: "🧭 Assistente budget", data: "c:assistente" }],
-      [{ text: "🗓 Mese", data: "c:mese" }, ...BACK],
+      site ? [{ text: "Apri gli obiettivi", url: `${site}/obiettivi` }] : [{ text: "Assistente budget", data: "c:assistente" }],
+      [{ text: "Mese", data: "c:mese" }, ...BACK],
     ];
     try {
       if (await sendTelegram(salaryMessage(m, plan, previousSalary(m, moves)), buttons)) sent++;

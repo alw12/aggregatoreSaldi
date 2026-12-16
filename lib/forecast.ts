@@ -134,7 +134,7 @@ export function lowBalanceMessage(f: BalanceForecast, threshold: number, account
   const b = f.below!;
   const left = daysBetween(today, b.date);
   const lines = [
-    `⚠️ <b>${esc(account)} sotto ${eur0(threshold)} ${left <= 0 ? "già oggi" : left === 1 ? "domani" : `tra ${left} giorni`}</b>`,
+    `<b>${esc(account)} sotto ${eur0(threshold)} ${left <= 0 ? "già oggi" : left === 1 ? "domani" : `tra ${left} giorni`}</b>`,
     `Previsto ${eur0(b.balance)} ${left <= 0 ? "" : `${dayLong(b.date)} `}(oggi ${eur0(f.start)}).`,
   ];
   const before = f.events.filter((e) => e.date <= b.date && e.amount < 0).sort((a, c) => a.amount - c.amount).slice(0, 4);

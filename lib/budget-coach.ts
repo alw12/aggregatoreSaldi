@@ -65,7 +65,7 @@ export function coachMessage({ moves, limits, goal, today, cat = {}, p = CALENDA
   const pace = Math.min(1, periodDay(today, p) / periodDays(month, p));
 
   const out: string[] = [];
-  out.push(`🧭 <b>Il tuo budget</b> · ${periodName(month)}`);
+  out.push(`<b>Il tuo budget</b> · ${periodName(month)}`);
   out.push(`${f.daysLeft} ${f.daysLeft === 1 ? "giorno" : "giorni"} alla fine del mese dei conti (${shortDay(periodEnd(month, p))})`);
 
   // La settimana appena passata, contro quella prima
@@ -73,7 +73,7 @@ export function coachMessage({ moves, limits, goal, today, cat = {}, p = CALENDA
   const prev = spentBetween(moves, shift(today, -14), shift(today, -8), cat);
   if (week.total > 0 || prev.total > 0) {
     const top = week.top ? `, soprattutto ${h(CATEGORIES[week.top.key].label)} (${eur0(week.top.total)})` : "";
-    out.push("", `📆 Negli ultimi 7 giorni hai speso <b>${eur0(week.total)}</b>${prev.total > 0 ? ` (i 7 prima ${eur0(prev.total)})` : ""}${top}.`);
+    out.push("", `Negli ultimi 7 giorni hai speso <b>${eur0(week.total)}</b>${prev.total > 0 ? ` (i 7 prima ${eur0(prev.total)})` : ""}${top}.`);
   }
 
   // Quanto si può ancora spendere: come nella pagina Budget (entrate previste − obiettivo − spese fatte − fisse in arrivo)
@@ -83,13 +83,13 @@ export function coachMessage({ moves, limits, goal, today, cat = {}, p = CALENDA
       const available = f.income.expected - goal - f.spending.sofar - dueTotal;
       if (available > 0) {
         const daily = available / Math.max(1, f.daysLeft);
-        out.push("", `🎯 Per mettere da parte ${eur0(goal)} puoi spendere ancora <b>${eur0(available)}</b>: circa <b>${eur0(daily)} al giorno</b>, ${eur0(daily * 7)} a settimana.`);
+        out.push("", `Per mettere da parte ${eur0(goal)} puoi spendere ancora <b>${eur0(available)}</b>: circa <b>${eur0(daily)} al giorno</b>, ${eur0(daily * 7)} a settimana.`);
       } else {
         short = -available;
-        out.push("", `⚠️ Questo mese l'obiettivo di ${eur0(goal)} non si raggiunge: anche senza altre spese mancano <b>${eur0(short)}</b>.`);
+        out.push("", `Questo mese l'obiettivo di ${eur0(goal)} non si raggiunge: anche senza altre spese mancano <b>${eur0(short)}</b>.`);
       }
     }
-    out.push(`📈 Previsione di fine mese: risparmio ${eur0(f.saved)}, conto ${signed0(f.balance)} (entrate ${eur0(f.income.expected)}, uscite ${eur0(f.spending.expected)}).`);
+    out.push(`Previsione di fine mese: risparmio ${eur0(f.saved)}, conto ${signed0(f.balance)} (entrate ${eur0(f.income.expected)}, uscite ${eur0(f.spending.expected)}).`);
     if (goal === null || goal <= 0) out.push("Imposta un obiettivo di risparmio nella pagina Budget: ti dirò quanto puoi spendere al giorno.");
     // Quanto manca per mettere da parte l'obiettivo senza intaccare il conto
     if (goal && f.income.expected - f.spending.expected < goal) short = Math.max(short, goal - (f.income.expected - f.spending.expected));
@@ -101,27 +101,27 @@ export function coachMessage({ moves, limits, goal, today, cat = {}, p = CALENDA
   const over = lines.filter((l) => l.spent > l.limit);
   const near = lines.filter((l) => l.spent <= l.limit && (l.spent / l.limit >= 0.8 || (l.spent / l.limit >= 0.5 && l.spent / l.limit > pace + 0.2)));
   if (over.length || near.length) out.push("");
-  if (over.length) out.push(`🔴 Oltre il tetto: ${list(over.map((l) => `${h(l.label)} ${eur0(l.spent)} su ${eur0(l.limit)}`))}.`);
+  if (over.length) out.push(`Oltre il tetto: ${list(over.map((l) => `${h(l.label)} ${eur0(l.spent)} su ${eur0(l.limit)}`))}.`);
   if (near.length)
-    out.push(`🟠 Da tenere d'occhio: ${list(near.map((l) => `${h(l.label)} al ${Math.round((l.spent / l.limit) * 100)}%`))} (il mese è al ${Math.round(pace * 100)}%).`);
+    out.push(`Da tenere d'occhio: ${list(near.map((l) => `${h(l.label)} al ${Math.round((l.spent / l.limit) * 100)}%`))} (il mese è al ${Math.round(pace * 100)}%).`);
 
   // Spese fisse che devono ancora passare
   if (due.length) {
     const first = due.slice(0, 4).map((d) => `${h(displayParty(d.party))} ${eur(d.amount)} ${onDay(d.next)}`);
-    out.push("", `📅 Ancora in arrivo (${eur0(dueTotal)}): ${list(first)}${due.length > 4 ? ` e altre ${due.length - 4}` : ""}.`);
+    out.push("", `Ancora in arrivo (${eur0(dueTotal)}): ${list(first)}${due.length > 4 ? ` e altre ${due.length - 4}` : ""}.`);
   }
 
   // Tetti che non tornano: troppo bassi per come spendi di solito
   const low = lines.filter((l) => l.usual !== null && l.limit < l.usual * LOW_CAP && l.usual - l.limit >= LOW_CAP_MIN);
   if (low.length)
-    out.push("", `✏️ Tetti sotto la tua spesa normale: ${list(low.map((l) => `${h(l.label)} ${eur0(l.limit)} (di solito ${eur0(l.usual!)})`))}. O li alzi in Budget, o decidi dove tagliare davvero.`);
+    out.push("", `Tetti sotto la tua spesa normale: ${list(low.map((l) => `${h(l.label)} ${eur0(l.limit)} (di solito ${eur0(l.usual!)})`))}. O li alzi in Budget, o decidi dove tagliare davvero.`);
 
   // Dove conviene tagliare quando l'obiettivo non torna: la spesa flessibile più grande
   if (short > 0) {
     const pick = FLEXIBLE.map((k) => ({ k, usual: usual.get(k) ?? 0 })).sort((a, b) => b.usual - a.usual)[0];
     if (pick && pick.usual >= 50) {
       const third = pick.usual / 3;
-      out.push("", `💡 Per rientrare: ${h(CATEGORIES[pick.k].label)} ti costa di solito ${eur0(pick.usual)} al mese. Un terzo in meno vale ${eur0(third)}${third >= short ? ", abbastanza per l'obiettivo" : ""}.`);
+      out.push("", `Per rientrare: ${h(CATEGORIES[pick.k].label)} ti costa di solito ${eur0(pick.usual)} al mese. Un terzo in meno vale ${eur0(third)}${third >= short ? ", abbastanza per l'obiettivo" : ""}.`);
     }
   }
   return out.join("\n");

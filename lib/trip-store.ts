@@ -63,7 +63,7 @@ export async function sendTripEvening(moves: Movement[], now = new Date()): Prom
   if (!(await r.set(key, 1, { nx: true, ex: 3 * 86_400 }))) return false;
   try {
     await tagTripSpends(moves, today).catch(() => 0);
-    if (await sendTelegram(tripEveningMessage(t, tripSummary(moves, t, today)), [[{ text: "🏁 Fine viaggio", data: "c:viaggiofine" }, ...BACK]])) return true;
+    if (await sendTelegram(tripEveningMessage(t, tripSummary(moves, t, today)), [[{ text: "Fine viaggio", data: "c:viaggiofine" }, ...BACK]])) return true;
   } catch {
     // si riprova al prossimo job
   }

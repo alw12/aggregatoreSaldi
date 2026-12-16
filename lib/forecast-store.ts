@@ -71,7 +71,7 @@ export async function sendLowBalanceAlert(o: Overview, now = new Date()): Promis
   const key = `saldi:tg:low:${b.date}`;
   if (!(await r.set(key, today, { nx: true, ex: 14 * 86_400 }))) return false;
   const site = await siteUrl();
-  const buttons: Button[][] = [site ? [{ text: "📉 Apri la previsione", url: `${site}/previsione` }] : [], [{ text: "💰 Saldi", data: "c:saldi" }, ...BACK]].filter((x) => x.length);
+  const buttons: Button[][] = [site ? [{ text: "Apri la previsione", url: `${site}/previsione` }] : [], [{ text: "Saldi", data: "c:saldi" }, ...BACK]].filter((x) => x.length);
   try {
     if (await sendTelegram(lowBalanceMessage(forecast, settings.threshold, accountName, today), buttons)) return true;
   } catch {

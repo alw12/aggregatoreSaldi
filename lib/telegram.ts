@@ -115,7 +115,7 @@ export async function linkChat(chatId: string, text: string): Promise<boolean> {
   await r.set(CHAT, chatId);
   await r.del(CODE);
   await markSince();
-  await sendTelegram("✅ Collegato a <b>Saldi</b>: da ora ti scrivo qui ogni spesa nuova, con importo, posto e categoria. Tocca ☰ o scrivi /menu per vedere i tuoi conti.", undefined, chatId);
+  await sendTelegram("Collegato a <b>Saldi</b>: da ora ti scrivo qui ogni spesa nuova, con importo, posto e categoria. Tocca ☰ o scrivi /menu per vedere i tuoi conti.", undefined, chatId);
   return true;
 }
 

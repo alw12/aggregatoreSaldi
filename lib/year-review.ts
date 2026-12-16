@@ -170,25 +170,25 @@ const signed = (n: number) => `${n >= 0 ? "+" : "−"}${eur0(Math.abs(n))}`;
 export function yearMessage(r: YearReview): string {
   const t = r.totals;
   const h = escapeHtml;
-  const lines = [`🎆 <b>Il tuo ${r.year}${r.partial ? " (finora)" : ""}</b>`];
+  const lines = [`<b>Il tuo ${r.year}${r.partial ? " (finora)" : ""}</b>`];
   if (!r.fullYear) lines.push(`<i>Dal ${dayShort(r.from)}: prima Saldi non aveva i movimenti.</i>`);
   lines.push(
     "",
-    `💶 Entrate <b>${eur0(t.income)}</b>`,
-    `🧾 Uscite <b>${eur0(t.spending)}</b>`,
-    `🐷 Risparmiati <b>${eur0(t.saved)}</b>${t.rate !== null && t.saved > 0 ? ` (${pct(t.rate)} delle entrate)` : ""} · conto ${signed(t.balance)}`,
+    `Entrate <b>${eur0(t.income)}</b>`,
+    `Uscite <b>${eur0(t.spending)}</b>`,
+    `Risparmiati <b>${eur0(t.saved)}</b>${t.rate !== null && t.saved > 0 ? ` (${pct(t.rate)} delle entrate)` : ""} · conto ${signed(t.balance)}`,
   );
-  if (t.invested > 0) lines.push(`📈 Messi negli investimenti ${eur0(t.invested)}`);
-  if (r.net) lines.push(`🏦 Patrimonio ${signed(r.net.delta)}, da ${eur0(r.net.start)} a ${eur0(r.net.end)}`);
+  if (t.invested > 0) lines.push(`Messi negli investimenti ${eur0(t.invested)}`);
+  if (r.net) lines.push(`Patrimonio ${signed(r.net.delta)}, da ${eur0(r.net.start)} a ${eur0(r.net.end)}`);
   if (r.prev) lines.push("", `Rispetto al ${Number(r.year) - 1}: uscite ${signed(t.spending - r.prev.spending)}, risparmio ${signed(t.saved - r.prev.saved)}.`);
   lines.push("");
-  if (r.bestMonth && r.bestMonth.saved > 0) lines.push(`🏆 Mese migliore: ${monthLong(r.bestMonth.month)}, ${eur0(r.bestMonth.saved)} risparmiati`);
-  if (r.priciestMonth) lines.push(`💸 Mese più caro: ${monthLong(r.priciestMonth.month)}, ${eur0(r.priciestMonth.spending)} di uscite`);
+  if (r.bestMonth && r.bestMonth.saved > 0) lines.push(`Mese migliore: ${monthLong(r.bestMonth.month)}, ${eur0(r.bestMonth.saved)} risparmiati`);
+  if (r.priciestMonth) lines.push(`Mese più caro: ${monthLong(r.priciestMonth.month)}, ${eur0(r.priciestMonth.spending)} di uscite`);
   const topCat = r.categories.find((c) => c.key !== "altro");
-  if (topCat) lines.push(`🥇 Categoria più cara: ${topCat.label}, ${eur0(topCat.total)} (${pct(topCat.share)})`);
-  if (r.frequent) lines.push(`📍 Dove sei andato più spesso: ${h(r.frequent.party)}, ${r.frequent.count} volte`);
-  if (r.biggest) lines.push(`🧨 Spesa più grande: ${eur0(r.biggest.amount)} a ${h(r.biggest.party)} il ${dayShort(r.biggest.date)}`);
-  if (r.subscriptions > 0) lines.push(`🔁 Abbonamenti: ${eur0(r.subscriptions)}`);
-  lines.push(`🛒 ${r.purchases} spese, ${eur0(r.perDay)} al giorno`);
+  if (topCat) lines.push(`Categoria più cara: ${topCat.label}, ${eur0(topCat.total)} (${pct(topCat.share)})`);
+  if (r.frequent) lines.push(`Dove sei andato più spesso: ${h(r.frequent.party)}, ${r.frequent.count} volte`);
+  if (r.biggest) lines.push(`Spesa più grande: ${eur0(r.biggest.amount)} a ${h(r.biggest.party)} il ${dayShort(r.biggest.date)}`);
+  if (r.subscriptions > 0) lines.push(`Abbonamenti: ${eur0(r.subscriptions)}`);
+  lines.push(`${r.purchases} spese, ${eur0(r.perDay)} al giorno`);
   return lines.join("\n");
 }

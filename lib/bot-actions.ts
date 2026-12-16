@@ -23,7 +23,7 @@ import type { Reply } from "./bot-replies";
  * promemoria per disdire, modalità viaggio. Restituisce null per tutto il resto (lo gestisce replyFor).
  */
 
-/** L'ultima spesa toccata con 🏷 o 💸: a lei vanno /etichetta e /anticipo scritti dopo. */
+/** L'ultima spesa toccata con Etichetta o Anticipata: a lei vanno /etichetta e /anticipo scritti dopo. */
 const TARGET = "saldi:tg:target";
 type Target = { moveId: string; kind: "tag" | "credit" };
 
@@ -35,7 +35,7 @@ const shift = (iso: string, days: number) => {
   return d.toISOString().slice(0, 10);
 };
 const what = (m: Movement) => `<b>${eur(-m.amount)}</b> · ${h(displayParty(m.party))}`;
-const gone: Reply = { text: "Questa spesa non è più tra quelle salvate: riaprila dall’elenco dei movimenti.", buttons: [[{ text: "📋 Movimenti", data: "c:movimenti" }, ...BACK]] };
+const gone: Reply = { text: "Questa spesa non è più tra quelle salvate: riaprila dall’elenco dei movimenti.", buttons: [[{ text: "Movimenti", data: "c:movimenti" }, ...BACK]] };
 
 async function setTarget(t: Target): Promise<void> {
   await redis()?.set(TARGET, t, { ex: 15 * 60 });
@@ -63,9 +63,9 @@ async function tagMenu(m: Movement, today: string): Promise<Reply> {
   const buttons: Button[][] = [];
   const k = moveKey(m.id);
   const choices = names.filter((n) => !current.some((c) => sameTag(c, n)));
-  for (let i = 0; i < choices.length; i += 2) buttons.push(choices.slice(i, i + 2).map((n) => ({ text: `🏷 ${n}`, data: `ta:${k}:${moveKey(n)}` })));
+  for (let i = 0; i < choices.length; i += 2) buttons.push(choices.slice(i, i + 2).map((n) => ({ text: n, data: `ta:${k}:${moveKey(n)}` })));
   buttons.push(BACK);
-  const lines = [`🏷 Etichetta per ${what(m)}`];
+  const lines = [`Etichetta per ${what(m)}`];
   if (current.length) lines.push(`Ha già: ${current.map(h).join(", ")}`);
   lines.push(choices.length ? "Tocca un’etichetta, o scrivine una nuova:" : "Scrivine una:", "<code>/etichetta Lisbona 2026</code>");
   return { text: lines.join("\n"), buttons };
@@ -76,8 +76,8 @@ async function applyTag(m: Movement, name: string): Promise<Reply> {
   const store = await loadTagStore();
   const all = Object.values(store).filter((e) => e.tags.some((t) => sameTag(t, saved))).length;
   return {
-    text: `✅ 🏷 <b>${h(saved)}</b> su ${what(m)}\n${all} ${all === 1 ? "movimento" : "movimenti"} con questa etichetta. Il totale è in Saldi ▸ Etichette.`,
-    buttons: [[{ text: "🔎 Dettagli", data: `mv:${moveKey(m.id)}` }, ...BACK]],
+    text: `Etichetta <b>${h(saved)}</b> su ${what(m)}\n${all} ${all === 1 ? "movimento" : "movimenti"} con questa etichetta. Il totale è in Saldi › Etichette.`,
+    buttons: [[{ text: "Dettagli", data: `mv:${moveKey(m.id)}` }, ...BACK]],
   };
 }
 
@@ -88,9 +88,9 @@ function categoryMenu(m: Movement, o: Overview): Reply {
   const keys = (Object.keys(CATEGORIES) as CategoryKey[]).filter((c) => c !== now);
   const buttons: Button[][] = [];
   for (let i = 0; i < keys.length; i += 2) buttons.push(keys.slice(i, i + 2).map((c) => ({ text: CATEGORIES[c].label, data: `cs:${k}:${c}` })));
-  buttons.push([{ text: `📊 ${CATEGORIES[now].label} del mese`, data: `cat:${now}:m` }, ...BACK]);
+  buttons.push([{ text: `${CATEGORIES[now].label} del mese`, data: `cat:${now}:m` }, ...BACK]);
   return {
-    text: `📂 ${what(m)} è in <b>${h(CATEGORIES[now].label)}</b>.\nScegli quella giusta: vale anche per le prossime spese a ${h(displayParty(m.party))}.`,
+    text: `${what(m)} è in <b>${h(CATEGORIES[now].label)}</b>.\nScegli quella giusta: vale anche per le prossime spese a ${h(displayParty(m.party))}.`,
     buttons,
   };
 }
@@ -102,8 +102,8 @@ async function applyCategory(m: Movement, key: CategoryKey, o: Overview): Promis
   // Se torna quella automatica, la correzione non serve più
   await setCatRule(pk, key === auto ? null : key);
   return {
-    text: `✅ ${h(displayParty(m.party))} ora è in <b>${h(CATEGORIES[key].label)}</b>, anche per le prossime spese.`,
-    buttons: [[{ text: `📊 ${CATEGORIES[key].label} del mese`, data: `cat:${key}:m` }, ...BACK]],
+    text: `${h(displayParty(m.party))} ora è in <b>${h(CATEGORIES[key].label)}</b>, anche per le prossime spese.`,
+    buttons: [[{ text: `${CATEGORIES[key].label} del mese`, data: `cat:${key}:m` }, ...BACK]],
   };
 }
 
@@ -113,7 +113,7 @@ async function trialReminder(m: Movement): Promise<Reply> {
   const exists = (await listDeadlines()).some((d) => d.date === renewal && d.name.toLowerCase() === `disdici ${name}`.toLowerCase());
   if (!exists) await saveDeadline(trialDeadline(name, renewal, -m.amount));
   return {
-    text: `⏰ Ok: ${dayLong(shift(renewal, -TRIAL_REMIND_DAYS))} ti ricordo di disdire <b>${h(name)}</b>, che si rinnova ${dayLong(renewal)}.\nSe decidi di tenerlo, elimina il promemoria da Saldi ▸ Scadenze.`,
+    text: `Ok: ${dayLong(shift(renewal, -TRIAL_REMIND_DAYS))} ti ricordo di disdire <b>${h(name)}</b>, che si rinnova ${dayLong(renewal)}.\nSe decidi di tenerlo, elimina il promemoria da Saldi › Scadenze.`,
     buttons: [BACK],
   };
 }
@@ -129,13 +129,13 @@ async function tripReply(arg: string, o: Overview, today: string): Promise<Reply
     const t = await startTrip(a, today);
     const n = await tagTripSpends((o.rawMoves ?? o.moves), today).catch(() => 0);
     return {
-      text: `🧳 <b>Buon viaggio!</b>\nDa oggi ogni spesa prende l’etichetta <b>${h(t.name)}</b>${n ? ` (già ${n} di oggi)` : ""} e la sera ti mando il conto.\nPer chiudere: <code>/viaggio fine</code>.`,
-      buttons: [[{ text: "🏁 Fine viaggio", data: "c:viaggiofine" }, ...BACK]],
+      text: `<b>Buon viaggio</b>\nDa oggi ogni spesa prende l’etichetta <b>${h(t.name)}</b>${n ? ` (già ${n} di oggi)` : ""} e la sera ti mando il conto.\nPer chiudere: <code>/viaggio fine</code>.`,
+      buttons: [[{ text: "Fine viaggio", data: "c:viaggiofine" }, ...BACK]],
     };
   }
   const t = await getTrip();
   const active = !!t && !t.until;
-  return { text: tripStatusMessage(t, t ? tripSummary((o.rawMoves ?? o.moves), t, today) : null), buttons: active ? [[{ text: "🏁 Fine viaggio", data: "c:viaggiofine" }, ...BACK]] : [BACK] };
+  return { text: tripStatusMessage(t, t ? tripSummary((o.rawMoves ?? o.moves), t, today) : null), buttons: active ? [[{ text: "Fine viaggio", data: "c:viaggiofine" }, ...BACK]] : [BACK] };
 }
 
 /** "Marco Bianchi 20" → persona e importo (facoltativo, alla fine). */
@@ -173,7 +173,7 @@ export async function botAction(input: string, o: Overview, today: string): Prom
       if (!m) return gone;
       await setTarget({ moveId: m.id, kind: "credit" });
       return {
-        text: `💸 Per chi hai anticipato ${what(m)}?\nScrivi <code>/anticipo Marco Bianchi</code>, oppure <code>/anticipo Marco Bianchi 20</code> se ti deve solo una parte (se erano in più, un messaggio per persona).\nUsa il nome come compare sul bonifico: quando arriva lo segno da solo.`,
+        text: `Per chi hai anticipato ${what(m)}?\nScrivi <code>/anticipo Marco Bianchi</code>, oppure <code>/anticipo Marco Bianchi 20</code> se ti deve solo una parte (se erano in più, un messaggio per persona).\nUsa il nome come compare sul bonifico: quando arriva lo segno da solo.`,
         buttons: [BACK],
       };
     }
@@ -194,7 +194,7 @@ export async function botAction(input: string, o: Overview, today: string): Prom
       return tripReply("fine", o, today);
     case "etichetta": {
       const m = await getTarget("tag", o);
-      if (!m) return { text: "Prima tocca 🏷 Etichetta sotto una spesa, poi scrivi <code>/etichetta Nome</code>.", buttons: [BACK] };
+      if (!m) return { text: "Prima tocca «Etichetta» sotto una spesa, poi scrivi <code>/etichetta Nome</code>.", buttons: [BACK] };
       if (!arg.trim()) return tagMenu(m, today);
       return applyTag(m, arg);
     }
@@ -203,17 +203,17 @@ export async function botAction(input: string, o: Overview, today: string): Prom
       const m = await getTarget("credit", o);
       const { person, amount } = parseCredit(arg);
       // Senza una spesa toccata prima serve l'importo: "/anticipo Marco 20"
-      if (!person || (!m && !amount)) return { text: "Tocca 💸 Anticipata sotto una spesa e scrivi <code>/anticipo Marco Bianchi</code>, oppure scrivi direttamente nome e importo: <code>/anticipo Marco Bianchi 20</code>.", buttons: [BACK] };
+      if (!person || (!m && !amount)) return { text: "Tocca «Anticipata» sotto una spesa e scrivi <code>/anticipo Marco Bianchi</code>, oppure scrivi direttamente nome e importo: <code>/anticipo Marco Bianchi 20</code>.", buttons: [BACK] };
       const c = newCredit(person, amount, m, today);
       await saveCredit(c);
       // La spesa resta scelta per 15 minuti: per una cena pagata per più persone si scrive un /anticipo per ognuna
       const forWhat = m ? ` per ${h(displayParty(m.party))}` : "";
-      return { text: `✅ Segnato: <b>${h(c.person)}</b> ti deve ${eur(c.amount)}${forWhat}.\nQuando arriva il bonifico con il suo nome te lo scrivo.`, buttons: [[{ text: "💸 Da ricevere", data: "c:daricevere" }, ...BACK]] };
+      return { text: `Segnato: <b>${h(c.person)}</b> ti deve ${eur(c.amount)}${forWhat}.\nQuando arriva il bonifico con il suo nome te lo scrivo.`, buttons: [[{ text: "Da ricevere", data: "c:daricevere" }, ...BACK]] };
     }
     case "daricevere":
     case "crediti": {
       const text = owedMessage(await loadCreditStatuses((o.rawMoves ?? o.moves), today));
-      return { text: text ?? "💸 Nessuno ti deve soldi. Per segnarne una tocca 💸 Anticipata sotto la spesa.", buttons: [BACK] };
+      return { text: text ?? "Nessuno ti deve soldi. Per segnarne una tocca «Anticipata» sotto la spesa.", buttons: [BACK] };
     }
   }
   return null;

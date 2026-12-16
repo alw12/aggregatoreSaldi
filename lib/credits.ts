@@ -190,7 +190,7 @@ export function parsePeople(raw: string): { person: string; value: number | null
 export function repaidMessage(s: CreditStatus): string {
   const c = s.credit;
   return [
-    `✅ <b>${escapeHtml(c.person)} ti ha restituito ${escapeHtml(money(c.amount))}</b>`,
+    `<b>${escapeHtml(c.person)} ti ha restituito ${escapeHtml(money(c.amount))}</b>`,
     `${c.party ? `Per ${escapeHtml(displayParty(c.party))}, ` : ""}anticipati ${s.days === 0 ? "oggi" : s.days === 1 ? "ieri" : `${s.days} giorni fa`}.`,
   ].join("\n");
 }
@@ -201,7 +201,7 @@ export function owedMessage(statuses: CreditStatus[], minDays = 0): string | nul
   if (!people.length) return null;
   const total = people.reduce((s, p) => s + p.remaining, 0);
   return [
-    `💸 <b>Ti devono ancora ${escapeHtml(money(total))}</b>`,
+    `<b>Ti devono ancora ${escapeHtml(money(total))}</b>`,
     ...people.map((p) => `• ${escapeHtml(p.person)}: ${escapeHtml(money(p.remaining))}${p.count > 1 ? ` (${p.count} volte)` : ""}, da ${p.oldest} ${p.oldest === 1 ? "giorno" : "giorni"}`),
     "",
     "Quando arriva il bonifico con il loro nome lo segno da solo.",
