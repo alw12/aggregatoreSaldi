@@ -30,7 +30,7 @@ export default async function BackupPage({ searchParams }: PageProps<"/backup">)
           </p>
           <input type="file" name="file" accept="application/json,.json" required aria-label="File di backup" />
           <p className="chart-note">
-            <label>
+            <label className="check-line">
               <input type="checkbox" name="confirm" required /> Ho capito: i dati attuali delle voci nel file vengono sostituiti.
             </label>
           </p>

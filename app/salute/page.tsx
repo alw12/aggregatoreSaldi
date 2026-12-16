@@ -64,7 +64,7 @@ export default async function HealthPage(props: PageProps<"/salute">) {
             </div>
             <div className="tile">
               <span className="tile-label">Punto debole</span>
-              <span className="tile-value">{[...health.parts].filter((p) => p.weight).sort((a, b) => a.score - b.score)[0]?.label ?? "—"}</span>
+              <span className="tile-value tile-value-text">{[...health.parts].filter((p) => p.weight).sort((a, b) => a.score - b.score)[0]?.label ?? "—"}</span>
               <span className="tile-sub">la componente con il voto più basso</span>
             </div>
             <div className="tile">

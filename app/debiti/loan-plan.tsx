@@ -43,7 +43,7 @@ export function LoanPlan({ name, balance, installment, rate }: { name: string; b
           <div className="tiles">
             <div className="tile">
               <span className="tile-label">Finisci di pagare</span>
-              <span className="tile-value loan-figure">{monthYear(base.months)}</span>
+              <span className="tile-value tile-value-text loan-figure">{monthYear(base.months)}</span>
               <span className="tile-sub">tra {duration(base.months)}</span>
             </div>
             {rate !== null && (
@@ -66,7 +66,7 @@ export function LoanPlan({ name, balance, installment, rate }: { name: string; b
             <input inputMode="decimal" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="es. 1.000" />
           </label>
           {saving && (
-            <p className="chart-note" style={{ margin: "10px 0 0" }}>
+            <p className="chart-note" style={{ margin: "8px 0 0" }}>
               Restituendo <strong>{eur(x)}</strong> finisci {saving.monthsSaved > 0 ? <><strong>{duration(saving.monthsSaved)}</strong> prima ({monthYear(saving.after.months)})</> : "nello stesso mese"}
               {rate !== null && <> e risparmi circa <strong>{eur(Math.max(0, saving.interestSaved - saving.fee))}</strong> di interessi{saving.fee ? `, già tolta la penale massima di ${eur(saving.fee)}` : ""}</>}.
               {rate !== null && x > 0 && <> È come un investimento senza rischio al {String(rate).replace(".", ",")}% l’anno.</>}

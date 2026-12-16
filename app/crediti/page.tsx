@@ -32,7 +32,7 @@ function Row({ s }: { s: CreditStatus }) {
         {(c.payments ?? []).map((p, i) => (
           <form key={`${p.date}-${i}`} className="tag-chip" method="post" action="/api/credits">
             <span>
-              {p.how === "contanti" ? "💶" : "📱"} {eur(p.amount)} il {day(p.date)}
+              {eur(p.amount)} {p.how === "contanti" ? "in contanti" : "con bonifico"} il {day(p.date)}
               {p.note ? ` (${p.note})` : ""}
             </span>
             <input type="hidden" name="action" value="unpayment" />

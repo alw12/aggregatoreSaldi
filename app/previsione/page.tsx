@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon, type IconName } from "@/app/icons";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { TrendChart } from "@/app/trend-chart";
@@ -19,7 +20,7 @@ const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", c
 const eur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
 const dayShort = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const dayLong = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-const ICON: Record<ForecastKind, string> = { stipendio: "💶", fissa: "🔁", carta: "💳", scadenza: "⏰" };
+const ICON: Record<ForecastKind, IconName> = { stipendio: "wallet", fissa: "repeat", carta: "card", scadenza: "calendar" };
 const it = (n: number | null) => (n === null ? undefined : String(n).replace(".", ","));
 
 /**
@@ -87,7 +88,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
               {daysUntil(today, below.date) <= WARN_DAYS ? " Ti ho avvisato su Telegram." : ` L’avviso arriva su Telegram ${WARN_DAYS} giorni prima.`}
             </div>
           ) : threshold !== null ? (
-            <p className="chart-note">✓ Mai sotto {eur0(threshold)} nei prossimi 30 giorni.</p>
+            <p className="chart-note">Mai sotto {eur0(threshold)} nei prossimi 30 giorni.</p>
           ) : null}
 
           <section className="card chart-card">
@@ -115,7 +116,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
                         <span className="due-date">{dayShort(e.date)}</span>
                         <span className="rec-main">
                           <span className="tx-party">
-                            {ICON[e.kind]} {e.label}
+                            <span className="inline-icon"><Icon name={ICON[e.kind]} size={14} /></span>{e.label}
                           </span>
                           <span className="rec-meta">saldo previsto {eur0(d.balance)}</span>
                         </span>
@@ -153,7 +154,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
               </label>
               <button className="btn btn-primary" type="submit">Salva</button>
             </form>
-            <p className="chart-note" style={{ margin: "10px 0 0" }}>
+            <p className="chart-note" style={{ margin: "8px 0 0" }}>
               Di solito conviene il conto dove arriva lo stipendio e da cui partono le spese. Per un conto solo contano anche i giroconti, per esempio il bonifico al
               conto deposito.
             </p>

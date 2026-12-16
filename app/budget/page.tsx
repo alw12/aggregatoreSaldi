@@ -171,7 +171,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
                 <span className="tile-label">Risparmio previsto</span>
                 <span className="tile-value">{eur0(f.saved)}</span>
                 <span className="tile-sub">
-                  {goal === null ? "nessun obiettivo impostato" : f.saved >= goal ? `✓ obiettivo di ${eur0(goal)} raggiunto` : `${eur0(goal - f.saved)} sotto l’obiettivo`} · conto{" "}
+                  {goal === null ? "nessun obiettivo impostato" : f.saved >= goal ? `obiettivo di ${eur0(goal)} raggiunto` : `${eur0(goal - f.saved)} sotto l’obiettivo`} · conto{" "}
                   <span className={f.balance < 0 ? "neg-text" : undefined}>{signed0(f.balance)}</span>
                 </span>
               </div>
@@ -270,7 +270,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
               </span>
             ))}
           </div>
-          <p className="chart-note" style={{ margin: "10px 0 0" }}>
+          <p className="chart-note" style={{ margin: "8px 0 0" }}>
             In verde i giorni senza spese. Le spese fisse (abbonamenti, affitto, rate) non contano; le spese con la carta valgono nel giorno dell’acquisto. La sera,
             se non hai speso, arriva un messaggio su Telegram.
           </p>
@@ -307,10 +307,10 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
                       </div>
                       <div className="bline-sub">
                         {state === "over" ? (
-                          <span className="bline-state">⚠ Superato di {eur0(b.spent - b.limit)}</span>
+                          <span className="bline-state">Superato di {eur0(b.spent - b.limit)}</span>
                         ) : (
                           <span className={state === "warn" ? "bline-state" : undefined}>
-                            {state === "warn" ? "⚠ " : ""}Restano {eur0(b.limit - b.spent)}
+                            Restano {eur0(b.limit - b.spent)}
                           </span>
                         )}
                         {b.usual !== null && <span>di solito {eur0(b.usual)} al mese</span>}
@@ -420,7 +420,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
             <input name="goal" inputMode="decimal" placeholder="es. 300" defaultValue={goal ? it(goal) : undefined} />
           </label>
           <p className="form-hint">Entrate meno uscite. Lascia vuoto per non avere un obiettivo.</p>
-          <div className="form-title" style={{ fontSize: 15, marginTop: 6 }}>Il mese dei conti</div>
+          <div className="form-title" style={{ fontSize: 15, marginTop: 8 }}>Il mese dei conti</div>
           <label>
             Il mese comincia il giorno
             <input name="startDay" type="number" inputMode="numeric" min={1} max={MAX_START} placeholder="1" defaultValue={p.start > 1 ? p.start : undefined} />
@@ -433,7 +433,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
             <input name="startWeekend" type="checkbox" defaultChecked={p.weekend} />
             Se quel giorno è sabato o domenica, il mese comincia dal venerdì prima
           </label>
-          <div className="form-title" style={{ fontSize: 15, marginTop: 6 }}>Tetto al mese per categoria</div>
+          <div className="form-title" style={{ fontSize: 15, marginTop: 8 }}>Tetto al mese per categoria</div>
           <p className="form-hint">Vuoto = nessun tetto. Accanto vedi quanto spendi di solito.</p>
           <div className="limit-grid">
             {limitable().map((k) => {
@@ -450,7 +450,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
               );
             })}
           </div>
-          <div className="form-title" style={{ fontSize: 15, marginTop: 6 }}>Micro-spese</div>
+          <div className="form-title" style={{ fontSize: 15, marginTop: 8 }}>Micro-spese</div>
           <p className="form-hint">
             Avviso quando in pochi giorni ci sono tanti piccoli acquisti nella stessa categoria o allo stesso negozio (il caffè, la spesina sotto casa). Le
             spese una tantum, le commissioni e le bollette non contano.

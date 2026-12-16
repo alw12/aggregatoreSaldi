@@ -87,9 +87,9 @@ export default async function AlertsPage() {
           {spendRun && <> Ultimo invio: {when(spendRun.at)}, {spendRun.notified} {spendRun.notified === 1 ? "spesa" : "spese"}{spendRun.duplicates ? `, ${spendRun.duplicates} ${spendRun.duplicates === 1 ? "bonifico doppio" : "bonifici doppi"}` : ""}{spendRun.error ? ` (errore: ${spendRun.error})` : ""}.</>}
         </p>
         <p className="chart-note">
-          Sotto ogni spesa: <strong>🏷 Etichetta</strong> (le ultime usate, o una nuova con <code>/etichetta nome</code>),{" "}
-          <strong>📂 Categoria</strong> per cambiarla (vale anche per le prossime dello stesso negozio), <strong>💸 Anticipata</strong> se
-          hai pagato per qualcuno e, al primo addebito di un abbonamento, <strong>⏰ Ricordami di disdirlo</strong> 2 giorni prima del
+          Sotto ogni spesa: <strong>Etichetta</strong> (le ultime usate, o una nuova con <code>/etichetta nome</code>),{" "}
+          <strong>Categoria</strong> per cambiarla (vale anche per le prossime dello stesso negozio), <strong>Anticipata</strong> se
+          hai pagato per qualcuno e, al primo addebito di un abbonamento, <strong>Ricordami di disdirlo</strong> 2 giorni prima del
           rinnovo. Quando arriva il bonifico di chi ti deve dei soldi te lo dico, e il lunedì ricordo chi deve ancora restituire da più di una
           settimana. La sera: se il <a href="/previsione">saldo previsto</a> scende sotto la tua soglia entro una settimana, i giorni di fila
           senza spese (da 2 in su) e, in <a href="/etichette">modalità viaggio</a> (<code>/viaggio Lisbona 2026</code>), il conto del giorno
@@ -104,13 +104,13 @@ export default async function AlertsPage() {
           </p>
         )}
         {tg.linked && token && (
-          <details className="group" style={{ marginTop: 14 }}>
+          <details className="group" style={{ marginTop: 16 }}>
             <summary>In tempo reale con iPhone (Apple Pay)</summary>
             <p className="chart-note">
               La banca mostra le spese con qualche ora di ritardo. Con Comandi di iPhone l’avviso arriva nel momento in cui paghi con
               Apple Pay; quando poi la banca mostra la stessa spesa non te la ripeto.
             </p>
-            <ol className="chart-note" style={{ paddingLeft: 18 }}>
+            <ol className="chart-note" style={{ paddingLeft: 16 }}>
               <li>Comandi ▸ <strong>Automazione</strong> ▸ <strong>+</strong> ▸ <strong>Transazione</strong>: scegli le carte, “Quando tocco”, <strong>Esegui immediatamente</strong>.</li>
               <li>Facoltativo, per il luogo: azione <strong>Ottieni posizione attuale</strong>, poi <strong>Ottieni dettagli delle posizioni</strong> ▸ Città.</li>
               <li>

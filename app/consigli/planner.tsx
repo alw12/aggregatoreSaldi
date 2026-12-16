@@ -362,8 +362,8 @@ function Projection({ P, C, rate, months }: { P: number; C: number; rate: number
   return (
     <figure style={{ margin: "8px 0 0" }}>
       <div className="alloc-legend" style={{ display: "flex", gap: 16, margin: "0 0 8px", fontSize: 13 }}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span className="swatch s1" aria-hidden />Patrimonio</span>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span className="swatch s3" aria-hidden />Versato da te</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span className="swatch s1" aria-hidden />Patrimonio</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span className="swatch s3" aria-hidden />Versato da te</span>
       </div>
       <div
         ref={ref}

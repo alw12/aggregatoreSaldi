@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/app/icons";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { HoldingBars } from "@/app/charts";
@@ -81,7 +82,7 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
           {trip && !trip.until ? (
             <>
               <div className="trip-head">
-                <span className="trip-title">🧳 In viaggio: {trip.name}</span>
+                <span className="trip-title"><span className="inline-icon"><Icon name="suitcase" size={16} /></span>In viaggio: {trip.name}</span>
                 <form method="post" action="/api/trip">
                   <input type="hidden" name="action" value="end" />
                   <button className="btn" type="submit">Fine viaggio</button>
@@ -96,8 +97,8 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
             </>
           ) : (
             <>
-              <div className="trip-title">🧳 Modalità viaggio</div>
-              <p className="chart-note" style={{ margin: "4px 0 10px" }}>
+              <div className="trip-title"><span className="inline-icon"><Icon name="suitcase" size={16} /></span>Modalità viaggio</div>
+              <p className="chart-note" style={{ margin: "4px 0 8px" }}>
                 Da oggi a quando lo chiudi, ogni spesa prende l’etichetta del viaggio e la sera arriva il conto su Telegram. Anche con <code>/viaggio Lisbona 2026</code>{" "}
                 sul bot.
               </p>
@@ -130,7 +131,7 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
 
       {sel && (
         <>
-          <h2 className="report-month">🏷 {sel.name}</h2>
+          <h2 className="report-month"><span className="inline-icon"><Icon name="tag" size={16} /></span>{sel.name}</h2>
           <form method="post" action="/api/tags" className="row-actions" style={{ justifyContent: "flex-start" }}>
             <input type="hidden" name="action" value="oneoff" />
             <input type="hidden" name="tag" value={sel.name} />
@@ -232,7 +233,7 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
                 .filter((t) => t !== sel)
                 .map((t) => (
                   <Link key={t.name} className="tx tx-link" href={`/etichette?t=${encodeURIComponent(t.name)}`}>
-                    <span className="tx-party">🏷 {t.name}</span>
+                    <span className="tx-party"><span className="inline-icon"><Icon name="tag" size={14} /></span>{t.name}</span>
                     <span className="tx-meta">
                       {t.count} {t.count === 1 ? "movimento" : "movimenti"}, {span(t)}
                     </span>

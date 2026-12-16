@@ -151,7 +151,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
             {r.prevLabel && r.prev && <>Le frecce sono {r.prevLabel}. </>}
             {r.totals.rate !== null && <>Hai messo da parte il <strong>{pct(r.totals.rate)}</strong> delle entrate. </>}
             <>Il conto corrente {r.totals.balance >= 0 ? "è salito" : "è sceso"} di <strong>{eur0(Math.abs(r.totals.balance))}</strong> (entrate − uscite − risparmi){r.totals.balance < 0 ? ": hai usato soldi che avevi già" : ""}. </>
-            {r.goal && !r.partial && (r.goal.reached ? <>✓ Obiettivo di {eur0(r.goal.amount)} raggiunto. </> : <>Obiettivo di {eur0(r.goal.amount)} mancato di {eur0(r.goal.amount - r.totals.saved)}. </>)}
+            {r.goal && !r.partial && (r.goal.reached ? <>Obiettivo di {eur0(r.goal.amount)} raggiunto. </> : <>Obiettivo di {eur0(r.goal.amount)} mancato di {eur0(r.goal.amount - r.totals.saved)}. </>)}
             {!r.prev && <>Il mese prima non è stato letto tutto: niente confronto.</>}
           </p>
 
@@ -261,7 +261,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
                 .map((f) => ({ key: f.month, label: monthName(f.month), income: f.income, spending: f.spending, invested: f.invested }))}
             />
             {avg && (
-              <p className="chart-note" style={{ margin: "14px 0 0" }}>
+              <p className="chart-note" style={{ margin: "16px 0 0" }}>
                 Con {eur0(Math.max(0, avg.saved))} al mese il simulatore in <Link href="/consigli">Verso il milione</Link> usa i tuoi numeri veri.
               </p>
             )}

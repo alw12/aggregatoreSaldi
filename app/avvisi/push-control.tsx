@@ -99,7 +99,7 @@ export function PushControl({ publicKey }: { publicKey: string | null }) {
           )}
         </div>
       )}
-      {msg && <p className="chart-note" style={{ margin: "10px 0 0" }}>{msg}</p>}
+      {msg && <p className="chart-note" style={{ margin: "8px 0 0" }}>{msg}</p>}
     </div>
   );
 }

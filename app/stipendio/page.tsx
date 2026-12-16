@@ -234,7 +234,7 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
                   <div className="amount">{eur(employerPension(last) ?? 0)}</div>
                 </div>
                 {last.tfrToFund && <div className="account"><div className="account-label">TFR</div><div className="amount">{eur(last.tfrMonth ?? 0)}</div></div>}
-                <form method="post" action="/api/payslip" style={{ marginTop: 10 }}>
+                <form method="post" action="/api/payslip" style={{ marginTop: 8 }}>
                   <input type="hidden" name="action" value="link" />
                   <label className="account-iban">
                     Aggiorna da solo il versamento mensile di{" "}
@@ -245,7 +245,7 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
                   </label>{" "}
                   <button className="btn btn-ghost" type="submit">Salva</button>
                 </form>
-                {linked && <p className="chart-note" style={{ margin: "6px 0 0" }}>A ogni cedolino nuovo, {linked.name} prende come versamento mensile quello del mese.</p>}
+                {linked && <p className="chart-note" style={{ margin: "8px 0 0" }}>A ogni cedolino nuovo, {linked.name} prende come versamento mensile quello del mese.</p>}
               </section>
             )}
 
@@ -356,7 +356,7 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
         )
       )}
 
-      <form className="card form-grid" method="post" action="/api/payslip" encType="multipart/form-data" style={{ marginTop: 14 }}>
+      <form className="card form-grid" method="post" action="/api/payslip" encType="multipart/form-data" style={{ marginTop: 16 }}>
         <div className="form-title">Carica cedolini</div>
         <input type="hidden" name="action" value="import" />
         <label>

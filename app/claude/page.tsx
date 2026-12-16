@@ -32,19 +32,19 @@ const TOOL_LABELS: Record<string, string> = {
   inflazione: "Inflazione",
   spese_730: "Spese 730",
   costo_auto: "Costo dell’auto",
-  aggiungi_movimento: "✏️ Movimento scritto a mano",
-  elimina_movimento: "✏️ Movimento a mano eliminato",
-  etichetta_movimento: "✏️ Etichetta a un movimento",
-  categoria_controparte: "✏️ Categoria di una controparte",
-  aggiorna_conto_manuale: "✏️ Saldo di un conto manuale",
-  salva_scadenza: "✏️ Scadenza salvata",
-  chiudi_scadenza: "✏️ Scadenza fatta o eliminata",
-  salva_obiettivo: "✏️ Obiettivo salvato",
-  elimina_obiettivo: "✏️ Obiettivo eliminato",
-  registra_credito: "✏️ Credito registrato",
-  aggiorna_credito: "✏️ Credito aggiornato",
-  imposta_tetto_budget: "✏️ Tetto del budget",
-  viaggio: "✏️ Modalità viaggio",
+  aggiungi_movimento: "Movimento scritto a mano",
+  elimina_movimento: "Movimento a mano eliminato",
+  etichetta_movimento: "Etichetta a un movimento",
+  categoria_controparte: "Categoria di una controparte",
+  aggiorna_conto_manuale: "Saldo di un conto manuale",
+  salva_scadenza: "Scadenza salvata",
+  chiudi_scadenza: "Scadenza fatta o eliminata",
+  salva_obiettivo: "Obiettivo salvato",
+  elimina_obiettivo: "Obiettivo eliminato",
+  registra_credito: "Credito registrato",
+  aggiorna_credito: "Credito aggiornato",
+  imposta_tetto_budget: "Tetto del budget",
+  viaggio: "Modalità viaggio",
 };
 
 /** Cosa può cambiare Claude quando le modifiche sono accese. */
@@ -99,14 +99,14 @@ export default async function ClaudePage({ searchParams }: { searchParams: Promi
           <li>Premi <strong>Connetti</strong>: si apre Saldi, entri con la tua password e premi <strong>Consenti</strong>.</li>
           <li>In una chat attiva il connettore Saldi e chiedi, per esempio, “quanto ho speso in bollette questo mese?”.</li>
         </ol>
-        <p className="chart-note" style={{ margin: "10px 0 0" }}>
+        <p className="chart-note" style={{ margin: "8px 0 0" }}>
           Il connettore vale anche nell’app Claude per telefono e computer. Usa i saldi già letti da Saldi: non interroga le banche.
         </p>
       </section>
 
       <section className="card chart-card">
         <div className="chart-title">Modifiche da Claude: {write ? "accese" : "spente"}</div>
-        <p className="chart-note" style={{ margin: "6px 0 0" }}>
+        <p className="chart-note" style={{ margin: "8px 0 0" }}>
           {write ? "Quando glielo chiedi, Claude può cambiare:" : "Se le accendi, quando glielo chiedi Claude potrà cambiare:"}
         </p>
         <ul className="consent-list">
@@ -114,7 +114,7 @@ export default async function ClaudePage({ searchParams }: { searchParams: Promi
             <li key={w}>{w}</li>
           ))}
         </ul>
-        <p className="chart-note" style={{ margin: "6px 0 10px" }}>
+        <p className="chart-note" style={{ margin: "8px 0 8px" }}>
           Mai spostare soldi né leggere le banche. Di norma Claude ti chiede il permesso prima di ogni modifica (lo puoi regolare nelle impostazioni del connettore su claude.ai) e ogni modifica finisce nel registro qui sotto.
           Se ti sembrava già collegato, riapri la chat perché veda gli strumenti nuovi.
         </p>

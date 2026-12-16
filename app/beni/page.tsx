@@ -65,7 +65,7 @@ export default async function PossessionsPage({ searchParams }: PageProps<"/beni
             <div className="bank-sum">{eur(total)}</div>
           </div>
           {groups.length > 1 && (
-            <div style={{ marginTop: 14 }}>
+            <div style={{ marginTop: 16 }}>
               <HoldingBars
                 caption="Per categoria"
                 rows={groups.map((g) => ({ key: g.category, label: g.category, value: g.items.reduce((s, p) => s + p.value, 0) }))}

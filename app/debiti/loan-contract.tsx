@@ -102,7 +102,7 @@ export function LoanContractView({ id, name, loan, today, alternatives }: { id: 
         </label>
       </div>
       {sims && (sims.rata || sims.durata) && (
-        <table className="scenarios" style={{ marginTop: 10 }}>
+        <table className="scenarios" style={{ marginTop: 8 }}>
           <thead>
             <tr>
               <th />
@@ -160,13 +160,13 @@ export function LoanContractView({ id, name, loan, today, alternatives }: { id: 
           </tbody>
         </table>
       )}
-      <p className="chart-note" style={{ marginTop: 10 }}>
+      <p className="chart-note" style={{ marginTop: 8 }}>
         Penale (art. 125-sexies TUB): nessuna fino a 10.000 € rimborsati in 12 mesi, poi 1% (0,5% nell’ultimo anno), mai oltre gli interessi che restano.
         La polizza si rimborsa pro rata dei mesi non goduti{loan.insuranceRefundCost ? `, meno ${eur(loan.insuranceRefundCost)} di spese` : ""}.
       </p>
 
       <div className="form-title" style={{ marginTop: 8 }}>Estinguere o investire</div>
-      <div className="hbars" style={{ marginTop: 6 }}>
+      <div className="hbars" style={{ marginTop: 8 }}>
         {[{ label: "Estinzione (garantito)", net: debtRate, risky: false, better: false }, ...cmp].map((c) => (
           <div key={c.label} className="hbar">
             <div className="hbar-label">{c.label}</div>
@@ -202,7 +202,7 @@ export function LoanContractView({ id, name, loan, today, alternatives }: { id: 
           ))}
         </>
       )}
-      <details className="group" style={{ marginTop: 10 }}>
+      <details className="group" style={{ marginTop: 8 }}>
         <summary>Registra un’estinzione parziale già fatta</summary>
         <form className="form-grid" method="post" action="/api/debts" style={{ marginTop: 8 }}>
           <input type="hidden" name="action" value="prepay" />
@@ -226,7 +226,7 @@ export function LoanContractView({ id, name, loan, today, alternatives }: { id: 
         </form>
       </details>
 
-      <button type="button" className="btn btn-ghost" style={{ marginTop: 10 }} onClick={() => setShowPlan((v) => !v)}>
+      <button type="button" className="btn btn-ghost" style={{ marginTop: 8 }} onClick={() => setShowPlan((v) => !v)}>
         {showPlan ? "Nascondi il piano" : `Piano rata per rata (${plan.length})`}
       </button>
       {showPlan && (

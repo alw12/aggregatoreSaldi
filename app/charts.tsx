@@ -234,7 +234,7 @@ export function SavingsChart({ goal, rows }: { goal: number | null; rows: Saving
             <span className="goal-value">{e0(r.saved)}</span>
             <span className="goal-state">
               {r.expected !== null ? <>in corso, previsti {e0(r.expected)} · </> : null}
-              {hit ? <span className="ok-text">✓ obiettivo</span> : missing !== null ? `mancano ${e0(missing)}` : null}
+              {hit ? <span className="ok-text">obiettivo raggiunto</span> : missing !== null ? `mancano ${e0(missing)}` : null}
               {r.balance !== null && (
                 <>
                   {(hit || missing !== null) && " · "}

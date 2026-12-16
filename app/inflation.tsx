@@ -74,7 +74,7 @@ export function InflationCard({ inf, impact, bare = false }: { inf: Inflation; i
         <span>{monthName(last.month, { month: "short", year: "2-digit" })}</span>
       </div>
 
-      {inf.avg12 !== null && <p className="chart-note" style={{ margin: "10px 0 0" }}>Media degli ultimi 12 mesi {rate1(inf.avg12)}.</p>}
+      {inf.avg12 !== null && <p className="chart-note" style={{ margin: "8px 0 0" }}>Media degli ultimi 12 mesi {rate1(inf.avg12)}.</p>}
 
       {impact && last.rate > 0 && <WealthRows i={impact} />}
 

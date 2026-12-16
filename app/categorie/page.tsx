@@ -178,7 +178,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/categ
             ))}
           </div>
         )}
-        <form className="form-grid" method="post" action="/api/categories" style={{ marginTop: 10 }}>
+        <form className="form-grid" method="post" action="/api/categories" style={{ marginTop: 8 }}>
           <input type="hidden" name="action" value="pattern-add" />
           <label>
             Nome o pattern
@@ -233,7 +233,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/categ
             ))}
           </div>
         )}
-        <form className="tag-add" method="post" action="/api/categories" style={{ marginTop: 10 }}>
+        <form className="tag-add" method="post" action="/api/categories" style={{ marginTop: 8 }}>
           <input type="hidden" name="action" value="custom-add" />
           <input name="label" required maxLength={30} placeholder="es. Caffè" aria-label="Nome della nuova categoria" />
           <button className="btn btn-ghost" type="submit">Crea</button>

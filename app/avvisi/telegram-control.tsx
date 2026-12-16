@@ -99,7 +99,7 @@ export function TelegramControl({ linked: initial, fromEnv, isOwner, commands: i
           <button className="btn btn-primary" type="button" onClick={start} disabled={busy}>Collega Telegram</button>
         )}
       </div>
-      {msg && <p className="chart-note" style={{ margin: "10px 0 0" }}>{msg}</p>}
+      {msg && <p className="chart-note" style={{ margin: "8px 0 0" }}>{msg}</p>}
     </div>
   );
 }

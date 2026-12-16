@@ -105,7 +105,7 @@ export default async function CarPage({ searchParams }: PageProps<"/auto">) {
                   </summary>
                   <div className="pie-detail">
                     {l.moves.length === 0 ? (
-                      <p className="chart-note" style={{ margin: "6px 0" }}>
+                      <p className="chart-note" style={{ margin: "8px 0" }}>
                         {l.source === "annuale" ? "Importo annuale scritto qui sotto." : "Nessun movimento negli ultimi mesi."}
                       </p>
                     ) : (
@@ -120,7 +120,7 @@ export default async function CarPage({ searchParams }: PageProps<"/auto">) {
                       </div>
                     )}
                     {l.source === "annuale" && l.moves.length > 0 && (
-                      <p className="chart-note" style={{ margin: "6px 0" }}>Questi movimenti non contano: vale l’importo annuale scritto qui sotto.</p>
+                      <p className="chart-note" style={{ margin: "8px 0" }}>Questi movimenti non contano: vale l’importo annuale scritto qui sotto.</p>
                     )}
                   </div>
                 </details>

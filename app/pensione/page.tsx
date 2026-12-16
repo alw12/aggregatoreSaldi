@@ -152,7 +152,7 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
             La fascia è tra il più prudente e il più ottimista, la linea tratteggiata è quanto avrai versato.
           </p>
           <ProjectionChart points={path} rates={projection.scenarios.map((x) => x.rate)} />
-          <div className="tiles pc-tiles" style={{ marginTop: 14 }}>
+          <div className="tiles pc-tiles" style={{ marginTop: 16 }}>
             {projection.scenarios.map((sc, k) => (
               <div key={sc.rate} className="tile">
                 <span className="tile-label">
