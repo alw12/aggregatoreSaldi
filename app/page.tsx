@@ -244,73 +244,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             </div>
           </section>
 
-          {/* Le cose che si fanno più spesso, a un tocco, come nelle app delle banche */}
-          <nav className="quick-actions" aria-label="Azioni rapide">
-            {QUICK.map((q) => (
-              <Link key={q.href} href={q.href} className="quick-action">
-                <span className="quick-icon"><Icon name={q.icon} size={22} /></span>
-                <span>{q.label}</span>
-              </Link>
-            ))}
-          </nav>
-
-          {o.failed > 0 && <div className="notice">{o.failed} {o.failed === 1 ? "conto non letto, escluso" : "conti non letti, esclusi"} dai totali.</div>}
-
-          {/* Quello che arriva: come finisce il mese e quanto dura la liquidità */}
-          {((forecast && forecast.basis > 0) || autonomy || health || nextPays.length > 0) && (
-            <div className="tiles stat-tiles">
-              {forecast && forecast.basis > 0 && (
-                <Link href="/budget" className="tile tile-link">
-                  <IconBubble name="arrows" tone={forecast.balance < 0 ? "neg" : "s1"} />
-                  <span className="tile-label">Fine {monthLong(forecast.month)}</span>
-                  <span className="tile-value">{eur0(forecast.saved)}</span>
-                  <span className="tile-sub">
-                    risparmio previsto · conto {forecast.balance >= 0 ? "+" : "−"}{eur0(Math.abs(forecast.balance))} · {forecast.daysLeft}{" "}
-                    {forecast.daysLeft === 1 ? "giorno" : "giorni"} alla fine
-                  </span>
-                </Link>
-              )}
-              {autonomy && (
-                <Link href="/budget" className="tile tile-link">
-                  <IconBubble name="shield" tone={autonomy.months >= 3 ? "s1" : autonomy.months >= 1 ? "warn" : "neg"} />
-                  <span className="tile-label">Autonomia</span>
-                  <span className="tile-value">
-                    {months1(autonomy.months)} {autonomy.months >= 0.95 && autonomy.months < 1.05 ? "mese" : "mesi"}
-                  </span>
-                  <span className="tile-sub">{runwayState(autonomy.months)} · {autonomy.account ? `con ${autonomy.account.name}` : `spese medie ${eur0(autonomy.monthly)} al mese`}</span>
-                </Link>
-              )}
-              {nextPays.length > 0 && (
-                <Link href="/previsione" className="tile tile-link">
-                  <IconBubble name="calendar" tone={nextPays.some((x) => x.pay.days < 0) ? "warn" : "s2"} />
-                  <span className="tile-label">Prossimi pagamenti</span>
-                  <span className="pay-rows">
-                    {nextPays.map((x) => (
-                      <span key={x.key} className="pay-row">
-                        <span>{x.label}</span>
-                        <strong className={x.pay.days < 0 ? "neg" : undefined}>{inDays(x.pay.days)}</strong>
-                      </span>
-                    ))}
-                  </span>
-                  <span className="tile-sub">
-                    {nextPays.map((x) => `${x.key === "stipendio" ? "≈ " : ""}${eur0(x.pay.amount ?? 0)} ${weekDay(x.pay.date)}`).join(" · ")}
-                  </span>
-                </Link>
-              )}
-              {health && (
-                <Link href="/salute" className="tile tile-link">
-                  <IconBubble name="target" tone={health.score >= 7 ? "s1" : health.score >= 5 ? "warn" : "neg"} />
-                  <span className="tile-label">Salute finanziaria</span>
-                  <span className="tile-value">{months1(health.score)} / 10</span>
-                  <span className="tile-sub">
-                    {health.nextScore ? `cosa ti porta a ${health.nextScore}` : "al massimo"} · {[...health.parts].filter((p) => p.weight).sort((a, b) => a.score - b.score)[0]?.label.toLowerCase()} da migliorare
-                  </span>
-                </Link>
-              )}
-            </div>
-          )}
-
-          {/* Il conto del patrimonio netto, come in un libretto: quello che hai, meno quello che devi */}
+          {/* Il conto del patrimonio netto, come in un libretto, subito sotto il totale: quello che hai, meno quello che devi */}
           <section className="card ledger" aria-label="Come si arriva al patrimonio netto">
             <AllocationBar
               parts={[
@@ -343,9 +277,72 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               <span className="ledger-sign" aria-hidden>=</span>
               <span className="alloc-label">Patrimonio netto</span>
               <span className="alloc-pct" />
-              <span className={`alloc-value${t.net < 0 ? " neg" : ""}`}>{fmt(t.net, "EUR")}</span>
+              <span className={`alloc-value${t.net < 0 ? " neg" : ""}`}><span className="total-rule">{fmt(t.net, "EUR")}</span></span>
             </div>
           </section>
+
+          {/* Le cose che si fanno più spesso, a un tocco, come nelle app delle banche */}
+          <nav className="quick-actions" aria-label="Azioni rapide">
+            {QUICK.map((q) => (
+              <Link key={q.href} href={q.href} className="quick-action">
+                <span className="quick-icon"><Icon name={q.icon} size={18} /></span>
+                <span>{q.label}</span>
+              </Link>
+            ))}
+          </nav>
+
+          {o.failed > 0 && <div className="notice">{o.failed} {o.failed === 1 ? "conto non letto, escluso" : "conti non letti, esclusi"} dai totali.</div>}
+
+          {/* Quello che arriva: come finisce il mese e quanto dura la liquidità */}
+          {((forecast && forecast.basis > 0) || autonomy || health || nextPays.length > 0) && (
+            <div className="tiles stat-tiles">
+              {forecast && forecast.basis > 0 && (
+                <Link href="/budget" className="tile tile-link">
+                  <span className="tile-label">{forecast.balance < 0 && <span className="status-dot neg" aria-hidden />}Fine {monthLong(forecast.month)}</span>
+                  <span className="tile-value">{eur0(forecast.saved)}</span>
+                  <span className="tile-sub">
+                    risparmio previsto · conto {forecast.balance >= 0 ? "+" : "−"}{eur0(Math.abs(forecast.balance))} · {forecast.daysLeft}{" "}
+                    {forecast.daysLeft === 1 ? "giorno" : "giorni"} alla fine
+                  </span>
+                </Link>
+              )}
+              {autonomy && (
+                <Link href="/budget" className="tile tile-link">
+                  <span className="tile-label">{autonomy.months < 3 && <span className={`status-dot ${autonomy.months >= 1 ? "warn" : "neg"}`} aria-hidden />}Autonomia</span>
+                  <span className="tile-value">
+                    {months1(autonomy.months)} {autonomy.months >= 0.95 && autonomy.months < 1.05 ? "mese" : "mesi"}
+                  </span>
+                  <span className="tile-sub">{runwayState(autonomy.months)} · {autonomy.account ? `con ${autonomy.account.name}` : `spese medie ${eur0(autonomy.monthly)} al mese`}</span>
+                </Link>
+              )}
+              {nextPays.length > 0 && (
+                <Link href="/previsione" className="tile tile-link">
+                  <span className="tile-label">{nextPays.some((x) => x.pay.days < 0) && <span className="status-dot warn" aria-hidden />}Prossimi pagamenti</span>
+                  <span className="pay-rows">
+                    {nextPays.map((x) => (
+                      <span key={x.key} className="pay-row">
+                        <span>{x.label}</span>
+                        <strong className={x.pay.days < 0 ? "neg" : undefined}>{inDays(x.pay.days)}</strong>
+                      </span>
+                    ))}
+                  </span>
+                  <span className="tile-sub">
+                    {nextPays.map((x) => `${x.key === "stipendio" ? "≈ " : ""}${eur0(x.pay.amount ?? 0)} ${weekDay(x.pay.date)}`).join(" · ")}
+                  </span>
+                </Link>
+              )}
+              {health && (
+                <Link href="/salute" className="tile tile-link">
+                  <span className="tile-label">{health.score < 7 && <span className={`status-dot ${health.score >= 5 ? "warn" : "neg"}`} aria-hidden />}Salute finanziaria</span>
+                  <span className="tile-value">{months1(health.score)}<span className="tile-of"> / 10</span></span>
+                  <span className="tile-sub">
+                    {health.nextScore ? `cosa ti porta a ${health.nextScore}` : "al massimo"} · {[...health.parts].filter((p) => p.weight).sort((a, b) => a.score - b.score)[0]?.label.toLowerCase()} da migliorare
+                  </span>
+                </Link>
+              )}
+            </div>
+          )}
+
 
           {(alerts.length > 0 || reportReady) && (
             <ul className="alerts" aria-label="Da sistemare">

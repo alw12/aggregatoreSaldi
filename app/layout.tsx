@@ -3,8 +3,10 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { RevealOnView } from "./reveal-on-view";
 
-// Font nel repo (OFL, sottoinsieme latin): la build non dipende da Google Fonts
-const sans = localFont({ src: "./fonts/HankenGrotesk-Variable.woff2", weight: "100 900", variable: "--font-sans", display: "swap" });
+// Font nel repo (Geist e Geist Mono, OFL): la build non dipende da Google Fonts
+const sans = localFont({ src: "./fonts/Geist-Variable.woff2", weight: "100 900", variable: "--font-sans", display: "swap" });
+// Mono per date, meta e i segni del libretto (+ − =)
+const mono = localFont({ src: "./fonts/GeistMono-Variable.woff2", weight: "100 900", variable: "--font-mono", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Saldi",
@@ -21,14 +23,14 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover", // la barra in basso usa env(safe-area-inset-bottom)
-  themeColor: "#000000", // l'app è sempre nera
+  themeColor: "#141415", // l'app è sempre scura (grafite)
   colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // data-private è impostato dallo script prima di React
-    <html lang="it" className={sans.variable} suppressHydrationWarning>
+    <html lang="it" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: PRIVACY_BOOT }} />
       </head>
