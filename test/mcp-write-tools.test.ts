@@ -47,6 +47,7 @@ const { loadTagStore } = await import("@/lib/tag-store");
 const { getBudget } = await import("@/lib/budget-store");
 const { getManualAccount } = await import("@/lib/manual");
 const { listCatRules } = await import("@/lib/cat-store");
+const { listManualMoves } = await import("@/lib/manual-moves");
 
 /** Come il server: prima il controllo dello schema, poi lo strumento. */
 const run = async (name: string, args: Record<string, unknown> = {}) => {
@@ -135,6 +136,39 @@ describe("strumenti che scrivono", () => {
     await run("categoria_controparte", { movimento: "a1", categoria: "auto" });
     expect(Object.values(await listCatRules())).not.toContain("shopping");
     await expect(run("categoria_controparte", { movimento: "a1", categoria: "boh" })).rejects.toThrow(/Categoria sconosciuta/);
+  });
+
+  it("movimento a mano: spesa in contanti scala il saldo, eliminarla lo rimette", async () => {
+    const r = await run("aggiungi_movimento", { importo: -12.5, controparte: "Mercato rionale", conto: "contanti", categoria: "spesa", nota: "frutta" });
+    expect(r).toMatchObject({ fatto: "movimento aggiunto", importo: -12.5, data: TODAY, conto: "Contanti", tipo: "out", categoria: "Spesa", saldo_aggiornato: { prima: 50, adesso: 37.5 } });
+    const id = r.id as string;
+    expect(id.startsWith("man:")).toBe(true);
+    expect(await listManualMoves()).toMatchObject([{ id, party: "Mercato rionale", account: "Contanti", currency: "EUR", manual: true, balanceOf: "m1", info: { note: "frutta" } }]);
+    expect((await getManualAccount("m1"))?.amount).toBe(37.5);
+    expect(Object.values(await listCatRules())).toContain("spesa");
+    // Lo stesso movimento due volte: si ferma, a meno di "doppio"
+    await expect(run("aggiungi_movimento", { importo: -12.5, controparte: "Mercato rionale", conto: "m1" })).rejects.toThrow(/già un movimento uguale/);
+    expect(await run("elimina_movimento", { id })).toMatchObject({ fatto: "movimento eliminato", saldo_ripristinato: { prima: 37.5, adesso: 50 } });
+    expect(await listManualMoves()).toEqual([]);
+  });
+
+  it("movimento a mano: senza conto, entrata, saldo lasciato com'è", async () => {
+    expect(await run("aggiungi_movimento", { importo: 100, controparte: "Nonna", data: "2026-12-01" })).toMatchObject({ conto: "A mano", tipo: "in", categoria: null, saldo_aggiornato: null });
+    expect(await run("aggiungi_movimento", { importo: 20, controparte: "Vendita usato", conto: "m1", aggiorna_saldo: "no" })).toMatchObject({ saldo_aggiornato: null });
+    expect((await getManualAccount("m1"))?.amount).toBe(50);
+    expect(await listManualMoves()).toHaveLength(2);
+  });
+
+  it("movimento a mano: errori chiari", async () => {
+    await expect(run("aggiungi_movimento", { importo: 0, controparte: "X" })).rejects.toThrow(/zero/);
+    await expect(run("aggiungi_movimento", { importo: -5, controparte: "X", data: "2027-01-01" })).rejects.toThrow(/futuro/);
+    await expect(run("aggiungi_movimento", { importo: -5, controparte: "X", data: "2024-01-01" })).rejects.toThrow(/tiene i movimenti dal/);
+    await expect(run("aggiungi_movimento", { importo: 5, controparte: "X", tipo: "out" })).rejects.toThrow(/segno meno/);
+    await expect(run("aggiungi_movimento", { importo: -5, controparte: "X", conto: "BBVA" })).rejects.toThrow(/conto collegato/);
+    await expect(run("aggiungi_movimento", { importo: -5, controparte: "X", conto: "Salvadanaio" })).rejects.toThrow(/Contanti \(m1\)/);
+    await expect(run("aggiungi_movimento", { importo: -5, controparte: "X", categoria: "boh" })).rejects.toThrow(/Categoria sconosciuta/);
+    await expect(run("elimina_movimento", { id: "a1" })).rejects.toThrow(/Storno/);
+    await expect(run("elimina_movimento", { id: "man:sparito" })).rejects.toThrow(/non trovato/);
   });
 
   it("budget: un tetto alla volta, 0 lo toglie, risparmio è l'obiettivo mensile", async () => {

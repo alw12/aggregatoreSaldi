@@ -22,6 +22,8 @@ export type Movement = {
   toOwn?: true;
   /** Per un bonifico a un tuo conto: il giorno in cui arriva sull'altro conto (`pairArrivals`), se diverso. */
   arrived?: string;
+  /** Scritto a mano (manual-moves.ts), non letto da una banca. */
+  manual?: true;
 };
 
 /** Il resto di quello che dice la banca sul movimento, per la scheda di dettaglio (campi solo se presenti). */

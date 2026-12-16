@@ -32,6 +32,8 @@ const TOOL_LABELS: Record<string, string> = {
   inflazione: "Inflazione",
   spese_730: "Spese 730",
   costo_auto: "Costo dell’auto",
+  aggiungi_movimento: "✏️ Movimento scritto a mano",
+  elimina_movimento: "✏️ Movimento a mano eliminato",
   etichetta_movimento: "✏️ Etichetta a un movimento",
   categoria_controparte: "✏️ Categoria di una controparte",
   aggiorna_conto_manuale: "✏️ Saldo di un conto manuale",
@@ -47,6 +49,7 @@ const TOOL_LABELS: Record<string, string> = {
 
 /** Cosa può cambiare Claude quando le modifiche sono accese. */
 const WRITES = [
+  "Movimenti scritti a mano (contanti, conti manuali)",
   "Etichette e categorie dei movimenti",
   "Scadenze e obiettivi di risparmio",
   "Soldi anticipati e rimborsi",

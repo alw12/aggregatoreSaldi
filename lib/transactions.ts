@@ -10,6 +10,7 @@ import { notifyNewSpending } from "./spend-alerts";
 import { notifySalary } from "./salary-alerts";
 import { notifyRepayments } from "./credit-store";
 import { tagTripSpends } from "./trip-store";
+import { asMovement, listManualMoves } from "./manual-moves";
 
 /**
  * Movimenti di tutti i conti collegati. La banca dà gli ultimi ~4 mesi, riletti al massimo ogni 6 ore
@@ -124,9 +125,11 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
   const archiveKeys = accounts.flatMap(({ a }) => years.map((y) => archiveKey(a.uid, y)));
   // …e nello stesso giro le letture salvate di ogni conto
   const txKeys = accounts.map(({ a }) => `saldi:tx:${a.uid}`);
-  const [archives, cachedAll] = await Promise.all([
+  const [archives, cachedAll, manualMoves] = await Promise.all([
     r && archiveKeys.length ? r.mget<(Movement[] | null)[]>(...archiveKeys).catch(() => [] as (Movement[] | null)[]) : [],
     r && txKeys.length ? r.mget<(Cached | null)[]>(...txKeys).catch(() => [] as (Cached | null)[]) : [],
+    // Movimenti scritti a mano (contanti, conti non collegati): restano come li hai scritti, senza riclassificarli
+    listManualMoves().catch(() => []),
   ]);
 
   const lists = await Promise.all(
@@ -188,7 +191,8 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
     }),
   );
   // Il bonifico a un tuo conto conta nel giorno in cui arriva sull'altro conto
-  const moves = pairArrivals(lists.flat()).sort((a, b) => b.date.localeCompare(a.date));
+  const manual = manualMoves.filter((m) => m.date >= loadFrom).map(asMovement);
+  const moves = pairArrivals([...lists.flat(), ...manual]).sort((a, b) => b.date.localeCompare(a.date));
   // Le rate dei prestiti con "scala in automatico" vengono tolte dal debito appena compaiono
   // Le spese detraibili si salvano per anno: la banca dà solo gli ultimi mesi, il 730 vuole l'anno intero
   // Modalità viaggio: l'etichetta alle spese nuove, prima del messaggio su Telegram che la mostra

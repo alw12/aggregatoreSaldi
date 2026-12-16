@@ -227,6 +227,7 @@ export function buildTools(): Tool[] {
             etichette: tagged.get(m.id) ?? [],
             una_tantum: !!adjusted.get(m.id)?.oneOff,
             stornato: reversed.has(m.id),
+            scritto_a_mano: !!m.manual,
             quota_mia: adjusted.get(m.id)?.gross !== undefined ? r2(adjusted.get(m.id)!.amount) : adjusted.has(m.id) ? null : 0,
           })),
         };

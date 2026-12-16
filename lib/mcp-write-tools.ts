@@ -3,13 +3,15 @@ import type { Tool } from "./mcp";
 import { redis } from "./store";
 import { loadOverview } from "./overview";
 import { todayRome } from "./history";
-import type { Movement } from "./flows";
-import { autoCategory, CATEGORIES, catOptsOf, isCategory, type CategoryKey } from "./categories";
+import { autoCategory, categorize, CATEGORIES, catOptsOf, isCategory, type CategoryKey } from "./categories";
 import { listCustomCategories, setCatRule } from "./cat-store";
 import { displayParty, partyKey } from "./party";
 import { addTag, loadTagStore, removeTag } from "./tag-store";
 import { resolveTags, sameTag } from "./tags";
-import { getManualAccount, saveManualAccount } from "./manual";
+import { getManualAccount, listManualAccounts, saveManualAccount, type ManualAccount } from "./manual";
+import { getManualMove, isManualId, listManualMoves, MANUAL_PREFIX, removeManualMove, saveManualMove, type ManualMove } from "./manual-moves";
+import { classify, type Kind, type Movement } from "./flows";
+import { LOAD_DAYS } from "./move-archive";
 import { getDeadline, removeDeadline, saveDeadline } from "./deadline-store";
 import { afterDone, MAX_REMIND_DAYS, type Deadline, type Repeat } from "./deadlines";
 import { goalAccounts, getGoal, removeGoal, saveGoal } from "./goal-store";
@@ -43,8 +45,9 @@ export async function setWriteEnabled(on: boolean): Promise<void> {
 export const READ_ONLY_NOTE = "Tutti gli strumenti sono in sola lettura: l'utente ha spento le modifiche da Claude nella pagina Claude di Saldi.";
 
 export const WRITE_INSTRUCTIONS = [
-  "Puoi anche cambiare i dati di Saldi (mai spostare soldi né leggere le banche): `etichetta_movimento`, `categoria_controparte`, `aggiorna_conto_manuale`, `salva_scadenza`, `chiudi_scadenza`, `salva_obiettivo`, `elimina_obiettivo`, `registra_credito`, `aggiorna_credito`, `imposta_tetto_budget`, `viaggio`.",
+  "Puoi anche cambiare i dati di Saldi (mai spostare soldi né leggere le banche): `aggiungi_movimento`, `elimina_movimento`, `etichetta_movimento`, `categoria_controparte`, `aggiorna_conto_manuale`, `salva_scadenza`, `chiudi_scadenza`, `salva_obiettivo`, `elimina_obiettivo`, `registra_credito`, `aggiorna_credito`, `imposta_tetto_budget`, `viaggio`.",
   "Gli `id` da passare li danno gli strumenti di lettura (`movimenti`, `conti`, `scadenze`, `obiettivi`, `crediti_persone`). Cambia qualcosa solo se l'utente lo chiede, e dopo digli in breve cosa hai cambiato.",
+  "`aggiungi_movimento` è per le spese e le entrate che nessuna banca collegata leggerà (contanti, conti manuali): quelle dei conti collegati arrivano da sole, scriverle a mano le conterebbe due volte.",
 ].join(" ");
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -74,6 +77,15 @@ function context() {
 }
 
 const moveOut = (m: Movement) => ({ id: m.id, data: m.date, importo: r2(m.amount), controparte: displayParty(m.party) });
+const KINDS = ["in", "out", "invest", "internal"] as const;
+/** Senza conto manuale: il nome che compare come conto del movimento. */
+const NO_ACCOUNT = "A mano";
+
+/** Il conto manuale per id (da `conti`) o per nome, senza maiuscole. */
+function findManual(accounts: ManualAccount[], raw: string): ManualAccount | null {
+  const q = raw.trim().toLowerCase();
+  return accounts.find((a) => a.id === raw.trim()) ?? accounts.find((a) => a.name.trim().toLowerCase() === q) ?? null;
+}
 
 /** "manuale", "liquidita", "patrimonio" o "conto:<id>" (l'id del conto da `conti`). */
 function parseLink(raw: string): GoalLink | null {
@@ -89,6 +101,144 @@ export function buildWriteTools(): Tool[] {
   const catKeys = () => Object.keys(CATEGORIES).join(", ");
 
   return [
+    {
+      name: "aggiungi_movimento",
+      title: "Aggiungi un movimento a mano",
+      write: "change",
+      description:
+        "Scrive un movimento che nessuna banca collegata legge: una spesa in contanti, un'entrata su un conto manuale, un pagamento da un conto non collegato. Entra in movimenti, categorie, budget, report e medie come quelli delle banche. `importo` con il segno: negativo = spesa, positivo = entrata. Con `conto` (id o nome di un conto manuale da `conti`) il saldo di quel conto si aggiorna insieme, a meno di `aggiorna_saldo` = no. `categoria` vale per tutte le spese a quella controparte, come `categoria_controparte`. Non usarlo per i movimenti dei conti collegati: arrivano da soli e verrebbero contati due volte.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          importo: { type: "number", description: "Importo con il segno: −12.50 spesa, +100 entrata" },
+          controparte: { type: "string", description: "Dove o da chi, es. Mercato rionale, Pizzeria Da Gino, Nonna" },
+          data: { type: "string", description: "Data YYYY-MM-DD (default oggi; non nel futuro: per quelle usa `salva_scadenza`)", pattern: DATE },
+          conto: { type: "string", description: "id o nome del conto manuale (da `conti`, `conti_manuali`), es. Contanti. Assente = nessun conto" },
+          aggiorna_saldo: { type: "string", description: "Con `conto`: si (default) cambia anche il saldo del conto, no lo lascia com'è (se l'hai già aggiornato)", enum: ["si", "no"] },
+          tipo: { type: "string", description: "in = entrata, out = spesa, invest = messo da parte, internal = giroconto tra conti tuoi. Default: dal segno e dalla controparte", enum: KINDS },
+          categoria: { type: "string", description: "Per una spesa: chiave della categoria (spesa, ristoranti, trasporti, casa, abbonamenti, salute, shopping, rate, banca, altro, o personalizzata x_…). Default: quella automatica" },
+          nota: { type: "string", description: "Nota (facoltativa)" },
+          doppio: { type: "string", description: "si = scrivilo anche se ce n'è già uno uguale (stessa data, importo e controparte)", enum: ["si", "no"] },
+        },
+        required: ["importo", "controparte"],
+        additionalProperties: false,
+      },
+      run: async (args) => {
+        await listCustomCategories();
+        const today = todayRome();
+        const amount = r2(num(args.importo) ?? 0);
+        if (!amount) throw new Error("L'importo non può essere zero (`importo`, negativo per una spesa)");
+        const party = (str(args.controparte) ?? "").replace(/\s+/g, " ").slice(0, 80);
+        if (!party) throw new Error("Scrivi dove o da chi (`controparte`)");
+        const date = str(args.data) ?? today;
+        if (!validDate(date)) throw new Error("Data non valida (`data`, YYYY-MM-DD)");
+        if (date > today) throw new Error("La data è nel futuro: per una spesa che deve ancora arrivare usa `salva_scadenza`.");
+        const oldest = new Date(Date.parse(`${today}T00:00:00Z`) - LOAD_DAYS * 86_400_000).toISOString().slice(0, 10);
+        if (date < oldest) throw new Error(`Saldi tiene i movimenti dal ${oldest}: un movimento più vecchio non si vedrebbe.`);
+        const kind = (str(args.tipo) as Kind | undefined) ?? classify(amount, party, null, new Set());
+        if ((kind === "out" || kind === "invest") && amount > 0) throw new Error(`Con tipo ${kind} l'importo va col segno meno`);
+        if (kind === "in" && amount < 0) throw new Error("Con tipo in l'importo va col segno più");
+        const rawCat = str(args.categoria);
+        if (rawCat && !isCategory(rawCat)) throw new Error(`Categoria sconosciuta "${rawCat}". Categorie: ${catKeys()}.`);
+        if (rawCat && kind !== "out") throw new Error("La categoria vale solo per le spese (tipo out)");
+
+        // Il conto: solo quelli manuali; i conti collegati hanno già i loro movimenti dalla banca
+        const rawAccount = str(args.conto);
+        let acc: ManualAccount | null = null;
+        if (rawAccount) {
+          const accounts = await listManualAccounts();
+          acc = findManual(accounts, rawAccount);
+          if (!acc) {
+            const o = await ctx.overview();
+            const q = rawAccount.toLowerCase();
+            const bank = o.banks.some((b) => b.bank.toLowerCase().includes(q) || b.accounts.some((a) => a.label.toLowerCase().includes(q)));
+            if (bank) throw new Error(`"${rawAccount}" è un conto collegato: i suoi movimenti arrivano dalla banca, non si scrivono a mano.`);
+            throw new Error(`Conto manuale "${rawAccount}" non trovato. Conti manuali: ${accounts.map((a) => `${a.name} (${a.id})`).join(", ") || "nessuno"}; oppure ometti \`conto\`.`);
+          }
+        }
+        const updateBalance = !!acc && args.aggiorna_saldo !== "no";
+
+        if (args.doppio !== "si") {
+          const same = (await listManualMoves()).find((m) => m.date === date && m.amount === amount && partyKey(m.party) === partyKey(party));
+          if (same) throw new Error(`C'è già un movimento uguale (id ${same.id}): se è davvero un altro, ripeti con \`doppio\` = si.`);
+        }
+
+        const note = str(args.nota)?.slice(0, 140);
+        const m: ManualMove = {
+          id: `${MANUAL_PREFIX}${crypto.randomUUID()}`,
+          date,
+          amount,
+          currency: acc?.currency ?? "EUR",
+          party,
+          account: acc?.name ?? NO_ACCOUNT,
+          kind,
+          ...(note ? { info: { note } } : {}),
+          manual: true,
+          createdAt: new Date().toISOString(),
+          ...(updateBalance ? { balanceOf: acc!.id } : {}),
+        };
+        await saveManualMove(m);
+        let saldo: { conto: string; prima: number; adesso: number } | null = null;
+        if (updateBalance && acc) {
+          const after = r2(acc.amount + amount);
+          await saveManualAccount({ ...acc, amount: after, updatedAt: new Date().toISOString() });
+          saldo = { conto: acc.name, prima: r2(acc.amount), adesso: after };
+        }
+        let categoria: string | null = null;
+        if (kind === "out") {
+          const opts = catOptsOf(await ctx.overview());
+          const auto = autoCategory(m, opts);
+          const pk = partyKey(party);
+          if (rawCat && pk) await setCatRule(pk, rawCat === auto ? null : (rawCat as CategoryKey));
+          categoria = CATEGORIES[rawCat && pk ? (rawCat as CategoryKey) : categorize(m, opts)].label;
+        }
+        // Modalità viaggio: anche la spesa scritta a mano prende l'etichetta del viaggio
+        const viaggio = await tagTripSpends([m], today).catch(() => 0);
+        return {
+          fatto: "movimento aggiunto",
+          ...moveOut(m),
+          conto: m.account,
+          tipo: m.kind,
+          categoria,
+          saldo_aggiornato: saldo,
+          etichettato_col_viaggio: viaggio > 0,
+          nota: rawCat && !partyKey(party) ? "Categoria non salvata: non riesco a riconoscere la controparte (usa un nome, non solo numeri)." : "Per toglierlo: `elimina_movimento` con questo id.",
+        };
+      },
+    },
+    {
+      name: "elimina_movimento",
+      title: "Elimina un movimento scritto a mano",
+      write: "delete",
+      description:
+        "Toglie un movimento aggiunto a mano (id che comincia con man:, da `movimenti` o da `aggiungi_movimento`). Se insieme era cambiato il saldo di un conto manuale, lo rimette com'era, a meno di `ripristina_saldo` = no. I movimenti letti dalle banche non si eliminano: per toglierli dai conti si usa l'etichetta Storno.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: "id del movimento (man:…)" },
+          ripristina_saldo: { type: "string", description: "si (default) o no", enum: ["si", "no"] },
+        },
+        required: ["id"],
+        additionalProperties: false,
+      },
+      run: async (args) => {
+        const id = String(args.id);
+        if (!isManualId(id)) throw new Error("Questo movimento viene da una banca e non si elimina: per toglierlo dai conti etichettalo Storno con `etichetta_movimento`.");
+        const m = await getManualMove(id);
+        if (!m) throw new Error("Movimento non trovato: prendi l'id da `movimenti`.");
+        await removeManualMove(m.id);
+        let saldo: { conto: string; prima: number; adesso: number } | null = null;
+        if (m.balanceOf && args.ripristina_saldo !== "no") {
+          const acc = await getManualAccount(m.balanceOf);
+          if (acc) {
+            const after = r2(acc.amount - m.amount);
+            await saveManualAccount({ ...acc, amount: after, updatedAt: new Date().toISOString() });
+            saldo = { conto: acc.name, prima: r2(acc.amount), adesso: after };
+          }
+        }
+        return { fatto: "movimento eliminato", ...moveOut(m), conto: m.account, saldo_ripristinato: saldo };
+      },
+    },
     {
       name: "etichetta_movimento",
       title: "Etichetta un movimento",
