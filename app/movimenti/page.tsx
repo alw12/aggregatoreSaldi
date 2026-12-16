@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
+import { Icon } from "@/app/icons";
 import { ScrollIntoView } from "@/app/scroll-into-view";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
@@ -87,8 +88,8 @@ function MoveInfoList({ m, tags, back, credits }: { m: Movement; tags: string[];
             )}
             {credits.map((c) => (
               <Link key={c.id} className="tag-chip credit-chip" href="/crediti">
-                💸 {c.person}, {eur(c.amount)}
-                {c.closed ? " ✓" : ""}
+                <Icon name="coins" size={12} /> {c.person}, {eur(c.amount)}
+                {c.closed ? " · saldato" : ""}
               </Link>
             ))}
             <details className="credit-fold">
@@ -126,7 +127,7 @@ function MoveInfoList({ m, tags, back, credits }: { m: Movement; tags: string[];
       <dd className="tag-edit">
         {tags.map((t) => (
           <form key={t} className="tag-chip" method="post" action="/api/tags">
-            <Link href={`/etichette?t=${encodeURIComponent(t)}`}>🏷 {t}</Link>
+            <Link href={`/etichette?t=${encodeURIComponent(t)}`}><Icon name="tag" size={12} /> {t}</Link>
             <input type="hidden" name="action" value="remove" />
             <input type="hidden" name="id" value={m.id} />
             <input type="hidden" name="tag" value={t} />
@@ -290,8 +291,8 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
         {all.length > 0 && <a className="btn btn-ghost" href="/api/movements/export" download>Scarica CSV</a>}
       </div>
       <p className="page-lead">
-        Tutte le entrate e le uscite dei conti collegati. Tocca un movimento per giorno e ora, luogo, se è stato pagato online e per dargli un’etichetta (un viaggio, dei lavori): i totali sono in{" "}
-        <Link href="/etichette">Etichette</Link>. Totali e categorie del mese sono nel <Link href="/report">Report</Link>.
+        Entrate e uscite dei conti collegati. Tocca un movimento per i dettagli o per dargli un’etichetta. I totali sono in{" "}
+        <Link href="/etichette">Etichette</Link> e nel <Link href="/report">Report</Link>.
       </p>
 
       {error && <div className="notice error">{error}</div>}
@@ -311,7 +312,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
       {all.length > 0 && (
         <>
           <form className="tx-filters" method="get" action="/movimenti" role="search">
-            <input type="search" name="q" defaultValue={f.q} placeholder="Cerca: esercente, causale, conto…" aria-label="Cerca tra i movimenti" autoFocus={str("cerca") === "1"} />
+            <input type="search" name="q" defaultValue={f.q} placeholder="Cerca" aria-label="Cerca tra i movimenti" autoFocus={str("cerca") === "1"} />
             <div className="tx-selects">
               <select name="mese" defaultValue={f.mese} aria-label="Mese">
                 <option value="">Tutti i mesi</option>
@@ -381,15 +382,16 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
               <Link className="btn" href="/movimenti">Togli i filtri</Link>
             </div>
           ) : (
-            days.map((d) => {
+            <div className="card tx-card tx-feed">
+            {days.map((d) => {
               const net = d.moves.filter((m) => m.currency === "EUR" && m.kind !== "internal").reduce((s, m) => s + m.amount, 0);
               return (
                 <section key={d.date} className="tx-day" aria-label={dayLabel(d.date)}>
                   <h2 className="tx-day-head">
                     <span>{dayLabel(d.date)}</span>
-                    <span className={`tx-day-sum${net > 0 ? " in" : ""}`}>{net > 0 ? "+" : ""}{eur(net)}</span>
+                    {d.moves.length > 1 && <span className={`tx-day-sum${net > 0 ? " in" : ""}`}>{net > 0 ? "+" : ""}{eur(net)}</span>}
                   </h2>
-                  <div className="card tx-card">
+                  <div>
                     {d.moves.map((m) => (
                       <details key={m.id} className="tx-item" id={`mv-${m.id.replace(/[^\w-]/g, "_")}`} open={opened === m.id || undefined}>
                         <summary className="tx">
@@ -403,7 +405,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                               </span>
                             )}
                             {tagsOf(m).map((t) => (
-                              <span key={t} className="tx-tag tx-label">🏷 {t}</span>
+                              <span key={t} className="tx-tag tx-label"><Icon name="tag" size={12} /> {t}</span>
                             ))}
                           </span>
                           <span className="tx-meta">
@@ -430,7 +432,8 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                   </div>
                 </section>
               );
-            })
+            })}
+            </div>
           )}
 
           {found.length > shown && (

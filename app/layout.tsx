@@ -23,7 +23,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover", // la barra in basso usa env(safe-area-inset-bottom)
-  themeColor: "#141415", // l'app è sempre scura (grafite)
+  themeColor: "#000000", // l'app è sempre nera
   colorScheme: "dark",
 };
 
