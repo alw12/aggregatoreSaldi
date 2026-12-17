@@ -28,6 +28,8 @@ import { Icon, IconBubble, type IconName, type Tone } from "./icons";
 import { Spark } from "./spark";
 import { CountUp } from "./count-up";
 import { displayParty } from "@/lib/party";
+import { CATEGORIES, categorize } from "@/lib/categories";
+import { TxAvatar, avatarColor } from "./avatar";
 import { QuickEdit } from "./quick-edit";
 import { Nav } from "./nav";
 import { AutoRefresh } from "./auto-refresh";
@@ -143,6 +145,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   // Come finisce il mese dei conti, se ci sono abbastanza mesi interi di movimenti
   const forecast = o.moves.length ? forecastMonth(o.moves, today, per, plannedInPeriod(deadlines, today, per)) : null;
   const lastMoves = (o.rawMoves ?? o.moves).slice(0, LAST_MOVES);
+  // Le stesse regole della pagina Movimenti, per il colore dell'avatar di ogni movimento
+  const catOpts = { rules: o.catRules, patterns: o.catPatterns, installments: o.debts.flatMap((d) => (d.installment ? [d.installment] : [])) };
   // Fra quanti giorni arrivano lo stipendio e la rata dell'auto (quella scelta in Auto, o indovinata dal nome)
   const bankMoves = o.rawMoves ?? o.moves;
   const carLoan = (carSettings ? o.debts.find((d) => d.id === carSettings.loanId) : guessCarLoan(o.debts)) ?? null;
@@ -212,7 +216,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         </div>
       ) : (
         <>
-          <section className="hero" aria-labelledby="hero-label">
+          <section className="hero balance-card" aria-labelledby="hero-label">
             <div className="hero-top">
               <span id="hero-label" className="hero-label">Patrimonio netto</span>
               <span className="hero-stamp" title="La pagina si aggiorna da sola ogni minuto; le banche si rileggono al massimo ogni 5 minuti">
@@ -243,6 +247,16 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               ))}
             </div>
           </section>
+
+          {/* Le cose che si fanno più spesso, a un tocco, come nelle app delle banche */}
+          <nav className="quick-actions" aria-label="Azioni rapide">
+            {QUICK.map((q) => (
+              <Link key={q.href} href={q.href} className="quick-action">
+                <span className="quick-icon"><Icon name={q.icon} size={18} /></span>
+                <span>{q.label}</span>
+              </Link>
+            ))}
+          </nav>
 
           {/* Il conto del patrimonio netto, come in un libretto, subito sotto il totale: quello che hai, meno quello che devi */}
           <section className="card ledger" aria-label="Come si arriva al patrimonio netto">
@@ -280,16 +294,6 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               <span className={`alloc-value${t.net < 0 ? " neg" : ""}`}><span className="total-rule">{fmt(t.net, "EUR")}</span></span>
             </div>
           </section>
-
-          {/* Le cose che si fanno più spesso, a un tocco, come nelle app delle banche */}
-          <nav className="quick-actions" aria-label="Azioni rapide">
-            {QUICK.map((q) => (
-              <Link key={q.href} href={q.href} className="quick-action">
-                <span className="quick-icon"><Icon name={q.icon} size={18} /></span>
-                <span>{q.label}</span>
-              </Link>
-            ))}
-          </nav>
 
           {o.failed > 0 && <div className="notice">{o.failed} {o.failed === 1 ? "conto non letto, escluso" : "conti non letti, esclusi"} dai totali.</div>}
 
@@ -435,6 +439,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               <div className="tx-list">
                 {lastMoves.map((m) => (
                   <Link key={m.id} href={`/movimenti?q=${encodeURIComponent(displayParty(m.party))}`} className="tx tx-link">
+                    <TxAvatar party={displayParty(m.party)} color={avatarColor(m.kind, m.amount, m.kind === "out" && m.currency === "EUR" ? CATEGORIES[categorize(m, catOpts)].color : undefined)} />
                     <span className="tx-party">{displayParty(m.party)}</span>
                     <span className="tx-meta">
                       {shortDate(m.date)}, {m.account}

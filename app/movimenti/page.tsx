@@ -11,6 +11,7 @@ import type { Kind, Movement } from "@/lib/flows";
 import { todayRome } from "@/lib/history";
 import { listDebts } from "@/lib/debts";
 import { listCustomCategories, loadCatOpts } from "@/lib/cat-store";
+import { TxAvatar, avatarColor } from "../avatar";
 import { CATEGORIES, categorize, isCategory, type CatOpts, type CategoryKey } from "@/lib/categories";
 import { displayParty } from "@/lib/party";
 import { moveDetails } from "@/lib/move-details";
@@ -395,6 +396,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                     {d.moves.map((m) => (
                       <details key={m.id} className="tx-item" id={`mv-${m.id.replace(/[^\w-]/g, "_")}`} open={opened === m.id || undefined}>
                         <summary className="tx">
+                          <TxAvatar party={displayParty(m.party)} color={avatarColor(m.kind, m.amount, m.kind === "out" && m.currency === "EUR" ? CATEGORIES[categorize(m, cat)].color : undefined)} />
                           <span className="tx-party">
                             {displayParty(m.party)}
                             {TAG[m.kind] && <span className="tx-tag">{TAG[m.kind]}</span>}
