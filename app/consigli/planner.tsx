@@ -406,7 +406,7 @@ function Projection({ P, C, rate, months }: { P: number; C: number; rate: number
           )}
         </svg>
         {h && (
-          <div className="tooltip" style={{ left: Math.min(width - 170, Math.max(0, x(h.y) + 10)), top: 8 }}>
+          <div className="tooltip" style={{ translate: `${Math.min(width - 170, Math.max(0, x(h.y) + 10))}px 8px` }}>
             <div className="tooltip-date">{h.y === 0 ? "Oggi" : `Tra ${h.y} anni`}</div>
             <div className="tooltip-value">{eur(h.value)}</div>
             <div className="tooltip-date">versati {eur(h.paid)}</div>

@@ -109,7 +109,7 @@ export function ProjectionChart({ points, rates }: { points: ProjectionPoint[]; 
         )}
       </svg>
       {h && (
-        <div className="tooltip pc-tip" style={{ left: Math.min(width - 190, Math.max(0, geo.x(hover!) - 90)), top: 0 }}>
+        <div className="tooltip pc-tip" style={{ translate: `${Math.min(width - 190, Math.max(0, geo.x(hover!) - 90))}px 0px` }}>
           <div className="tooltip-date">{h.year}{h.age !== null ? `, a ${h.age} anni` : ""}</div>
           {[...rates.keys()].reverse().map((k) => (
             <div key={k} className="pc-tip-row">

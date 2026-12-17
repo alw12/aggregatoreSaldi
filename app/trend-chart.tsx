@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 type Point = { date: string; value: number };
 type Unit = "eur" | "pct";
@@ -33,6 +33,8 @@ export function TrendChart({ points, unit = "eur", label, slot = 1, threshold = 
   const eur = (n: number) => FORMAT[unit].tick.format(n);
   const eurFull = (n: number) => FORMAT[unit].full.format(n);
   const ref = useRef<HTMLDivElement>(null);
+  // Sfumatura sotto la linea: un id per grafico, il colore viene dal CSS (stop-color)
+  const fillId = `tf${useId().replace(/\W/g, "")}`;
   const [width, setWidth] = useState(640);
   const [hover, setHover] = useState<number | null>(null);
 
@@ -99,6 +101,12 @@ export function TrendChart({ points, unit = "eur", label, slot = 1, threshold = 
       }}
     >
       <svg width={width} height={H} aria-hidden>
+        <defs>
+          <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+            <stop className="trend-stop" offset="0" />
+            <stop className="trend-stop end" offset="1" />
+          </linearGradient>
+        </defs>
         {geo.ticks.map((t) => (
           <g key={t}>
             <line className="grid" x1={PAD.left} x2={width - PAD.right} y1={geo.y(t)} y2={geo.y(t)} />
@@ -108,7 +116,7 @@ export function TrendChart({ points, unit = "eur", label, slot = 1, threshold = 
         <text className="tick" x={PAD.left} y={H - 6}>{when(first.date)}</text>
         {points.length > 1 && <text className="tick" x={width - PAD.right} y={H - 6} textAnchor="end">{when(last.date)}</text>}
         {threshold !== null && <line className="trend-threshold" x1={PAD.left} x2={width - PAD.right} y1={geo.y(threshold)} y2={geo.y(threshold)} />}
-        <path className="trend-area" d={geo.area} />
+        <path className="trend-area" d={geo.area} fill={`url(#${fillId})`} />
         {/* pathLength 1: la linea si disegna da sinistra (globals.css), qualunque sia la sua lunghezza */}
         <path className="trend-line" d={geo.path} pathLength={1} />
         {h && (
@@ -122,7 +130,7 @@ export function TrendChart({ points, unit = "eur", label, slot = 1, threshold = 
       {h && (
         <div
           className="tooltip"
-          style={{ left: Math.min(width - 150, Math.max(0, geo.x(hover!) - 70)), top: Math.max(0, geo.y(h.value) - 58) }}
+          style={{ translate: `${Math.min(width - 150, Math.max(0, geo.x(hover!) - 70))}px ${Math.max(0, geo.y(h.value) - 58)}px` }}
         >
           <div className="tooltip-date">{when(h.date, true)}</div>
           <div className="tooltip-value">{eurFull(h.value)}</div>
