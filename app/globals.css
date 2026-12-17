@@ -238,7 +238,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .trend .trend-threshold { stroke: var(--negative); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .8; }
 .trend-dot { fill: var(--line); stroke: var(--surface); stroke-width: 2.5; }
 .tooltip {
-  position: absolute; pointer-events: none; min-width: 140px; padding: 8px 12px;
+  position: absolute; left: 0; top: 0; pointer-events: none; min-width: 140px; padding: 8px 12px;
   background: color-mix(in srgb, var(--raised) 92%, transparent); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 12px 32px rgb(0 0 0 / .45);
@@ -341,8 +341,13 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   .card { padding: 24px; }
 }
 
+/* Movimento ridotto a livelli, non spento: restano brevi i cambi di colore, opacità e anello di focus (non danno
+   nausea e dicono che qualcosa è cambiato); spariscono spostamenti, ingrandimenti e rotazioni */
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+  *, ::before, ::after {
+    transition-property: color, background-color, border-color, opacity, box-shadow, outline-color !important;
+    transition-duration: .15s !important;
+  }
 }
 
 .trend.slot2 { --line: var(--s2); }
@@ -1362,6 +1367,9 @@ a.tile-link:hover, .bank.clickable:hover { border-color: var(--border-strong); }
 @keyframes vt-slide-in { from { translate: var(--vt-x) 0; } }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  /* La pagina non scorre di lato ma sfuma, breve: così non compare di colpo */
+  ::view-transition-old(.page-fade), ::view-transition-old(.nav-forward), ::view-transition-old(.nav-back) { animation: 100ms ease-in both vt-fade-out !important; }
+  ::view-transition-new(.page-fade), ::view-transition-new(.nav-forward), ::view-transition-new(.nav-back) { animation: 160ms ease-out both vt-fade-in !important; }
 }
 
 /* ── Pensione e rendimento: i grafici nuovi entrano come gli altri ── */
@@ -1385,7 +1393,8 @@ a.tile-link:hover, .bank.clickable:hover { border-color: var(--border-strong); }
 @media (prefers-reduced-motion: no-preference) {
   /* Sezioni ancora sotto il bordo dello schermo (app/reveal-on-view.tsx): l'entrata aspetta lo scorrimento */
   .vw-wait, .vw-wait * { animation-play-state: paused !important; }
-  .tooltip { transition: left .14s var(--ease), top .14s var(--ease); }
+  /* Il riquadro segue il dito con translate (compositore), non con left/top (ricalcolo del layout) */
+  .tooltip { transition: translate .14s var(--ease); }
 }
 
 /* ── Visualizzatore dei cedolini ─────────────────────────────────────────────
@@ -1508,4 +1517,78 @@ html:has(.pv[open]) { overflow: hidden; }
   .mv-fact:nth-child(2) { animation-delay: .06s; }
   .mv-fact:nth-child(3) { animation-delay: .12s; }
   .mv-fact:nth-child(4) { animation-delay: .18s; }
+}
+
+/* ── Micro-interazioni ───────────────────────────────────────────────────────
+   Dalle skill micro-interaction, 60fps-animation, glassmorphism e accessible-animation (.claude/skills):
+   risposte al tocco tra 100 e 250 ms; per fotogramma si animano solo transform e opacity (le ombre sono già
+   disegnate in uno strato sotto e si accendono con la sua opacità); si entra con ease-out, con un piccolo
+   rimbalzo sulle cose che si toccano. Con "riduci movimento" niente spostamenti: restano colori e opacità. */
+:root { --spring: cubic-bezier(.34, 1.56, .64, 1); --out: cubic-bezier(.16, 1, .3, 1); }
+
+/* Strati con l'ombra pronta, accesa al passaggio */
+.quick-icon, a.tile-link, .yr-link { position: relative; }
+.quick-icon::after, a.tile-link::after, .yr-link::after {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+  opacity: 0; transition: opacity .2s var(--ease);
+}
+.quick-icon::after { box-shadow: 0 10px 26px rgb(99 102 241 / .55); }
+a.tile-link::after, .yr-link::after { box-shadow: 0 16px 36px rgb(0 0 0 / .5); }
+.quick-action:hover .quick-icon::after, a.tile-link:hover::after, .yr-link:hover::after { opacity: 1; }
+
+/* Il punto "live" fa tre onde all'apertura e poi resta fermo (niente movimento continuo, WCAG 2.2.2) */
+.live-dot { position: relative; }
+.live-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: inherit; opacity: 0; pointer-events: none; }
+
+/* Il riflesso della carta del saldo: nascosto, compare solo mentre la attraversa */
+.balance-shine {
+  position: absolute; z-index: -1; top: -20%; bottom: -20%; left: 0; width: 45%; pointer-events: none; opacity: 0;
+  background: linear-gradient(100deg, transparent 10%, rgb(255 255 255 / .38) 50%, transparent 90%);
+  transform: translateX(-120%) skewX(-18deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Tocco: la risposta è immediata, il controllo si abbassa appena e torna su con una molla */
+  :is(.btn, .tab, .subnav-link, .navgroup-link, .period, .tab-bar label, .tools .icon-btn) {
+    transition: background-color .2s var(--ease), color .2s var(--ease), border-color .2s var(--ease), transform .25s var(--spring);
+  }
+  :is(.btn, .tab, .subnav-link, .navgroup-link, .period, .tab-bar label, .tools .icon-btn):active { transform: scale(.95); transition-duration: 80ms; }
+  .btn-primary:hover { transform: translateY(-1px); }
+
+  /* Azioni rapide: il tondo sale e si accende, l'icona cresce un poco; premuto si stringe */
+  .quick-icon { transition: background-color .2s var(--ease), color .2s var(--ease), border-color .2s var(--ease), transform .3s var(--spring); }
+  .quick-icon svg { transition: transform .3s var(--spring); }
+  .quick-action:hover .quick-icon { transform: translateY(-3px); }
+  .quick-action:hover .quick-icon svg { transform: scale(1.1); }
+  .quick-action:active .quick-icon { transform: scale(.9); transition-duration: 80ms; }
+
+  /* Riquadri che si aprono: salgono di due pixel con la loro ombra */
+  :is(a.tile-link, .yr-link):hover { transform: translateY(-2px); }
+  :is(a.tile-link, .yr-link):active { transform: scale(.98); transition-duration: 80ms; }
+
+  /* Righe: l'avatar del movimento e l'icona del gruppo rispondono al passaggio */
+  .tx-avatar, .icon-bubble { transition: transform .3s var(--spring); }
+  :is(.tx-link, .tx-item > summary):hover .tx-avatar { transform: scale(1.08); }
+  .group > summary:hover .icon-bubble { transform: scale(1.06) rotate(-4deg); }
+
+  /* La voce accesa della barra in basso: l'icona arriva con un piccolo rimbalzo a ogni cambio di sezione */
+  .tab[aria-current="true"] svg { animation: tab-pop .4s var(--out) backwards; }
+
+  /* Carta del saldo: le pillole entrano dopo la cifra, il riflesso la attraversa una volta */
+  .balance-card .chip { animation: rise-sm .45s calc(.35s + var(--r, 0) * 60ms) var(--ease) backwards; }
+  .balance-shine { animation: shine 1.2s .8s cubic-bezier(.4, 0, .2, 1); }
+  .live-dot::after { animation: ping 1.8s var(--out) 3; }
+}
+
+@keyframes tab-pop { 0% { transform: scale(.6); opacity: .3; } 60% { transform: scale(1.15); opacity: 1; } }
+@keyframes shine { from { opacity: 1; transform: translateX(-120%) skewX(-18deg); } to { opacity: 1; transform: translateX(330%) skewX(-18deg); } }
+@keyframes ping { from { opacity: .7; transform: scale(1); } to { opacity: 0; transform: scale(3.2); } }
+
+/* Vetro: con "riduci trasparenza" i pannelli diventano pieni; senza backdrop-filter quasi opachi */
+@media (prefers-reduced-transparency: reduce) {
+  .tabbar, .tooltip, .pv-tools, .pv-head { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .balance-card .chip { background: rgb(24 18 72 / .45); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .tabbar { background: color-mix(in srgb, var(--surface) 96%, transparent); }
 }

@@ -23,6 +23,9 @@ export function RevealOnView() {
       { rootMargin: "0px 0px -6% 0px" },
     );
     const scan = () => {
+      // Sezioni già in attesa da un montaggio precedente (in sviluppo React monta l'effetto due volte e la
+      // prima pulizia scollega l'osservatore): si tornano a osservare, se no resterebbero in pausa per sempre
+      for (const el of document.querySelectorAll<HTMLElement>(".vw-wait")) io.observe(el);
       // Distanza dall'inizio della pagina: dopo un cambio di pagina si riparte dall'alto
       for (const el of document.querySelectorAll<HTMLElement>(SECTIONS)) {
         el.dataset.vw = "";

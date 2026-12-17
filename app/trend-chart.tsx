@@ -130,7 +130,7 @@ export function TrendChart({ points, unit = "eur", label, slot = 1, threshold = 
       {h && (
         <div
           className="tooltip"
-          style={{ left: Math.min(width - 150, Math.max(0, geo.x(hover!) - 70)), top: Math.max(0, geo.y(h.value) - 58) }}
+          style={{ translate: `${Math.min(width - 150, Math.max(0, geo.x(hover!) - 70))}px ${Math.max(0, geo.y(h.value) - 58)}px` }}
         >
           <div className="tooltip-date">{when(h.date, true)}</div>
           <div className="tooltip-value">{eurFull(h.value)}</div>
