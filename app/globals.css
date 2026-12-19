@@ -1727,8 +1727,10 @@ a.tile-link::after, .yr-link::after { box-shadow: 0 16px 36px rgb(0 0 0 / .5); }
 .vbars { display: flex; align-items: end; gap: 6px; height: 160px; margin-top: 12px; }
 .vbar { flex: 1; min-width: 0; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: 6px; }
 .vbar-score { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.vbar-track { width: 100%; max-width: 34px; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
-.vbar-fill { width: 100%; border-radius: 8px 8px 4px 4px; background: var(--brand-gradient); min-height: 4px; }
+.vbar-track { width: 100%; max-width: 34px; min-height: 0; margin-top: 18px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.vbar-fill { position: relative; width: 100%; border-radius: 8px 8px 4px 4px; background: var(--brand-gradient); min-height: 4px; }
+/* Il voto sta sopra la sua barra senza toglierle altezza: così 9 e 10 restano diversi */
+.vbar-fill > .vbar-score { position: absolute; bottom: calc(100% + 4px); left: 50%; translate: -50% 0; white-space: nowrap; }
 .vbar.last .vbar-fill { box-shadow: 0 0 0 2px var(--accent-soft); }
 .vbar-month { font-size: 11px; color: var(--faint); text-transform: capitalize; }
 .fold-card > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -1765,4 +1767,4 @@ a.tile-link::after, .yr-link::after { box-shadow: 0 16px 36px rgb(0 0 0 / .5); }
 @keyframes grow-x { from { transform: scaleX(0); } }
 @keyframes grow-y { from { transform: scaleY(0); } }
 
-[data-private] :is(.inline-form input, .mv-fact strong, .pill, .stack-value, .pay-card-figs, .ring-value, .bond-figs, .due-next-amt, .vbar-score) { filter: blur(7px); user-select: none; }
+[data-private] :is(.row-fold-body strong, .inline-form input, .mv-fact strong, .pill, .stack-value, .pay-card-figs, .ring-value, .bond-figs, .due-next-amt, .vbar-score) { filter: blur(7px); user-select: none; }

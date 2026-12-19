@@ -10,7 +10,6 @@ import { ringRatio, stackSegments } from "@/lib/screen-view";
 const money = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
 const share = (n: number) => new Intl.NumberFormat("it-IT", { style: "percent", maximumFractionDigits: 0 }).format(n);
 const pct = (n: number) => new Intl.NumberFormat("it-IT", { style: "percent", maximumFractionDigits: 1, signDisplay: "always" }).format(n);
-const signed = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always", signDisplay: "always" }).format(n);
 
 /** La carta in sfumatura in cima alla pagina, come quella del patrimonio nella Panoramica. */
 export function HeroCard({ label, value, stamp, chips, children }: { label: string; value: ReactNode; stamp?: ReactNode; chips?: ReactNode; children?: ReactNode }) {
@@ -28,11 +27,11 @@ export function HeroCard({ label, value, stamp, chips, children }: { label: stri
   );
 }
 
-/** Guadagno o perdita in percentuale, con il segno scritto; l'importo nel titolo. Senza costo, niente. */
+/** Guadagno o perdita in percentuale, con il segno scritto. Senza costo, niente. Niente importi nel title: non si sfocano. */
 export function GainPill({ gain, cost }: { gain: number | null; cost: number | null }) {
   if (gain === null || !cost) return null;
   return (
-    <span className={`pill ${gain >= 0 ? "up" : "down"}`} title={`${signed(gain)} su ${money(cost)} investiti`}>
+    <span className={`pill ${gain >= 0 ? "up" : "down"}`}>
       {gain >= 0 ? "▲" : "▼"} {pct(gain / cost)}
     </span>
   );

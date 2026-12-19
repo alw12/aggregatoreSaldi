@@ -143,8 +143,9 @@ export default async function HealthPage(props: PageProps<"/salute">) {
                       aria-label={`${monthLabel(h.month)}: ${num1(h.score)}${before ? `, ${delta(h.score - before.score)}` : ""}`}
                     >
                       <span className="vbar-track">
-                        <span className="vbar-score">{num1(h.score)}</span>
-                        <span className="vbar-fill" style={{ height: `${Math.max(3, h.score * 10)}%` }} />
+                        <span className="vbar-fill" style={{ height: `${Math.max(3, h.score * 10)}%` }}>
+                          <span className="vbar-score">{num1(h.score)}</span>
+                        </span>
                       </span>
                       <span className="vbar-month">{periodName(h.month).slice(0, 3)}</span>
                     </div>

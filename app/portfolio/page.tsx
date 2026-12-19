@@ -211,9 +211,11 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
             Per aggiornare dopo un acquisto del PAC, reinserisci lo stesso ISIN e broker con le quote totali nuove.
             Le posizioni Scalable si aggiornano anche da sole, con la sincronizzazione automatica.
           </p>
+          {/* In modifica broker e ISIN restano quelli della posizione: sono la sua chiave, cambiarli ne creerebbe una seconda */}
+          {editing && <input type="hidden" name="broker" value={editing.broker} />}
           <label>
             Broker
-            <select name="broker" defaultValue={lastBroker}>
+            <select name={editing ? undefined : "broker"} defaultValue={lastBroker} disabled={!!editing}>
               {BROKERS.map((b) => (
                 <option key={b} value={b}>{b}</option>
               ))}
@@ -221,8 +223,9 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
           </label>
           <label>
             ISIN o simbolo
-            <input name="id" required placeholder="es. IE00B44Z5B48, per Bitcoin BTC-EUR" autoCapitalize="characters" defaultValue={editing?.id} />
+            <input name="id" required placeholder="es. IE00B44Z5B48, per Bitcoin BTC-EUR" autoCapitalize="characters" defaultValue={editing?.id} readOnly={!!editing} />
           </label>
+          {editing && <p className="form-hint">Per spostarla su un altro broker, eliminala e aggiungila di nuovo.</p>}
           <label>
             Quote totali possedute
             <input name="qty" required inputMode="decimal" placeholder="es. 12,3456" defaultValue={it(editing?.qty)} />
