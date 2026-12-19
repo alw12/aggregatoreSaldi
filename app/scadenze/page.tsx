@@ -11,6 +11,7 @@ import { daysUntil, DOCUMENT_REMIND_DAYS, DOCUMENTS, MAX_REMIND_DAYS, repeatLabe
 import { telegramChat, telegramConfigured } from "@/lib/telegram";
 import { CATEGORIES, categoryKeys } from "@/lib/categories";
 import { listCustomCategories } from "@/lib/cat-store";
+import { dueLabel } from "@/lib/screen-view";
 
 export const dynamic = "force-dynamic";
 
@@ -19,11 +20,6 @@ const it = (n: number | null) => (n !== null ? String(n).replace(".", ",") : und
 const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", timeZone: "UTC" });
 const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" });
 const SOURCE_LABEL: Record<DueItem["source"], string> = { manuale: "", carta: "carta", debito: "debito", ricorrente: "spesa fissa", buono: "buono postale" };
-
-function left(today: string, date: string) {
-  const n = daysUntil(today, date);
-  return n < 0 ? `scaduta da ${-n} ${n === -1 ? "giorno" : "giorni"}` : n === 0 ? "oggi" : n === 1 ? "domani" : `tra ${n} giorni`;
-}
 
 /** Scadenze: bollo, assicurazione, revisione e tutto quello che Saldi sa già (carte, debiti, spese fisse, buoni). */
 export default async function DeadlinesPage({ searchParams }: PageProps<"/scadenze">) {
@@ -90,12 +86,12 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
               <div>
                 <div className="account-label">
                   {i.source === "manuale" ? i.name : <Link href={i.href}>{i.name}</Link>}
-                  {daysUntil(today, i.date) <= 7 && <span className="badge">{left(today, i.date)}</span>}
+                  {daysUntil(today, i.date) <= 7 && <span className="badge">{dueLabel(today, i.date)}</span>}
                 </div>
                 <div className="account-iban">
                   {dayLabel(i.date)}
                   {i.source === "manuale" ? ` · ${repeatLabel(i.repeat, i.years)}` : ` · ${SOURCE_LABEL[i.source]}`}
-                  {daysUntil(today, i.date) > 7 && ` · ${left(today, i.date)}`}
+                  {daysUntil(today, i.date) > 7 && ` · ${dueLabel(today, i.date)}`}
                 </div>
               </div>
               <div style={{ textAlign: "right" }}>
