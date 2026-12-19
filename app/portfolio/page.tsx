@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Nav } from "@/app/nav";
 import { AddFold } from "@/app/add-fold";
 import {
@@ -8,9 +9,12 @@ import {
   byInstrument,
   isBroker,
   loadPortfolio,
+  type AssetClass,
   type HoldingView,
 } from "@/lib/portfolio";
-import { HoldingBars } from "@/app/charts";
+import { tickerOf } from "@/lib/screen-view";
+import { GainPill, HeroCard, RowFold, StackBar } from "@/app/screen-ui";
+import type { CSSProperties } from "react";
 import { ImportForm } from "./import-form";
 
 export const dynamic = "force-dynamic";
@@ -19,16 +23,17 @@ const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", c
 const num = (n: number) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 6 }).format(n);
 const pct = (n: number) => new Intl.NumberFormat("it-IT", { style: "percent", maximumFractionDigits: 1, signDisplay: "always" }).format(n);
 const signed = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always", signDisplay: "always" }).format(n);
+const it = (n: number | null | undefined) => (n != null ? String(n).replace(".", ",") : undefined);
 
-/** Guadagno o perdita: segno e percentuale scritti, il colore li rinforza soltanto. */
-function Gain({ gain, cost }: { gain: number | null; cost: number | null }) {
-  if (gain === null || !cost) return null;
-  return (
-    <div className={`gain ${gain >= 0 ? "up" : "down"}`}>
-      {signed(gain)} ({pct(gain / cost)})
-    </div>
-  );
-}
+/** Un colore per tipo di investimento: lo stesso nel tondo della posizione e nella barra divisa. */
+const CLASS_COLOR: Record<AssetClass, string> = {
+  azioni: "var(--c1)",
+  obbligazioni: "var(--c3)",
+  oro: "var(--c4)",
+  materie: "var(--c2)",
+  crypto: "var(--c7)",
+  altro: "var(--c0)",
+};
 
 /** Totali di un gruppo; costo e guadagno solo sulle posizioni con prezzo di carico. */
 function totals(list: HoldingView[]) {
@@ -39,11 +44,15 @@ function totals(list: HoldingView[]) {
   return { value, cost: withCost.length ? cost : null, gain: withCost.length ? gain : null, partial: withCost.length < list.length };
 }
 
+const editKey = (h: Pick<HoldingView, "broker" | "id">) => `${h.broker}:${h.id}`;
+
 export default async function PortfolioPage({ searchParams }: PageProps<"/portfolio">) {
   const sp = await searchParams;
   const error = typeof sp.error === "string" ? sp.error : null;
   const warning = typeof sp.warning === "string" ? sp.warning : null;
-  const lastBroker = isBroker(sp.broker) ? sp.broker : DEFAULT_BROKER;
+  // "vedi" filtra la lista per broker; "broker" è quello dell'ultimo salvataggio, per il modulo
+  const only = isBroker(sp.vedi) ? sp.vedi : null;
+  const editId = typeof sp.edit === "string" ? sp.edit : null;
 
   let holdings: HoldingView[] = [];
   let loadError: string | null = null;
@@ -52,14 +61,17 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
   } catch (e) {
     loadError = e instanceof Error ? e.message : String(e);
   }
+  const editing = editId ? holdings.find((h) => editKey(h) === editId) ?? null : null;
+  const lastBroker = editing?.broker ?? only ?? (isBroker(sp.broker) ? sp.broker : DEFAULT_BROKER);
   const all = totals(holdings);
+  const used = BROKERS.filter((b) => holdings.some((h) => h.broker === b));
   // Un riquadro per broker; senza posizioni si mostra solo quello predefinito, per l'invito ad aggiungere
-  const groups = BROKERS.map((broker) => ({ broker, items: holdings.filter((h) => h.broker === broker) })).filter(
-    (g) => g.items.length > 0 || (holdings.length === 0 && g.broker === DEFAULT_BROKER),
-  );
-  const multi = groups.length > 1;
+  const groups = BROKERS.map((broker) => ({ broker, items: holdings.filter((h) => h.broker === broker) }))
+    .filter((g) => g.items.length > 0 || (holdings.length === 0 && g.broker === DEFAULT_BROKER))
+    .filter((g) => !only || g.broker === only);
+  const multi = used.length > 1;
   const instruments = byInstrument(holdings);
-  // Lo stesso strumento su più broker: in ogni riga una nota con gli altri broker e il totale
+  // Lo stesso strumento su più broker: nel dettaglio una nota con gli altri broker e il totale
   const shared = new Map(instruments.filter((i) => new Set(i.brokers).size > 1).map((i) => [i.id, i]));
   const classes = byAssetClass(holdings);
 
@@ -73,40 +85,48 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
       {loadError && <div className="notice error">{loadError}</div>}
 
       {holdings.length > 0 && (
-        <section className="card bank">
-          <div className="bank-head">
-            <div>
-              <div className="bank-name">Totale</div>
-              <div className="bank-meta">
-                {multi ? `${groups.length} broker, ` : ""}
-                {holdings.length} {holdings.length === 1 ? "posizione" : "posizioni"}
-                {all.cost !== null && <>, investiti {eur(all.cost)}{all.partial ? " (solo le posizioni con prezzo di carico)" : ""}</>}
-              </div>
-            </div>
-            <div style={{ textAlign: "right" }}>
-              <div className="bank-sum">{eur(all.value)}</div>
-              <Gain gain={all.gain} cost={all.cost} />
-            </div>
-          </div>
+        <HeroCard
+          label="Valore del portafoglio"
+          value={eur(all.value)}
+          stamp={`${holdings.length} ${holdings.length === 1 ? "posizione" : "posizioni"}${multi ? ` · ${used.length} broker` : ""}`}
+          chips={
+            <>
+              {all.gain !== null && all.cost ? (
+                <span className="chip">
+                  <span className={`delta ${all.gain >= 0 ? "better" : "worse"}`}>
+                    {all.gain >= 0 ? "▲" : "▼"} {signed(all.gain)} ({pct(all.gain / all.cost)})
+                  </span>
+                </span>
+              ) : null}
+              {all.cost !== null && (
+                <span className="chip">
+                  Investiti <span className="hero-alt-value">{eur(all.cost)}</span>
+                  {all.partial ? " (con prezzo di carico)" : ""}
+                </span>
+              )}
+            </>
+          }
+        />
+      )}
+
+      {holdings.some((h) => (h.value ?? 0) > 0) && (
+        <section className="card chart-card">
+          {classes.length > 1 ? (
+            <StackBar caption="Per tipo di investimento" rows={classes.map((c) => ({ key: c.cls, label: c.label, value: c.value, color: CLASS_COLOR[c.cls] }))} />
+          ) : (
+            <StackBar caption={multi ? "Dove sono investiti, sommando i broker" : "Dove sono investiti"} rows={instruments.map((i) => ({ key: i.id, label: i.name, value: i.value }))} />
+          )}
+          {classes.length > 1 && <p className="chart-note" style={{ margin: "12px 0 0" }}>Il tipo è dedotto dal nome; se è sbagliato, cambialo da Modifica sulla posizione.</p>}
         </section>
       )}
 
-      {instruments.some((i) => i.value > 0) && (
-        <section className="card chart-card">
-          <HoldingBars
-            caption={multi ? "Dove sono investiti, sommando i broker" : "Dove sono investiti"}
-            rows={instruments.map((i) => ({ key: i.id, label: i.name, value: i.value }))}
-          />
-        </section>
-      )}
-
-      {classes.length > 1 && (
-        <section className="card chart-card">
-          <HoldingBars caption="Per tipo di investimento" rows={classes.map((c) => ({ key: c.cls, label: c.label, value: c.value }))} />
-          <p className="chart-note" style={{ margin: "12px 0 0" }}>
-            Il tipo è dedotto dal nome; se è sbagliato, scegli quello giusto reinserendo la posizione.
-          </p>
-        </section>
+      {multi && (
+        <nav className="periods" aria-label="Broker">
+          <Link className="period" href="/portfolio" aria-current={!only ? "page" : undefined}>Tutti</Link>
+          {used.map((b) => (
+            <Link key={b} className="period" href={`/portfolio?vedi=${encodeURIComponent(b)}`} aria-current={only === b ? "page" : undefined}>{b}</Link>
+          ))}
+        </nav>
       )}
 
       {groups.map(({ broker, items }) => {
@@ -114,58 +134,88 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
         return (
           <section key={broker} className="card bank">
             <div className="bank-head">
-              <div className="bank-name">{broker}</div>
-              <div style={{ textAlign: "right" }}>
+              <div>
+                <div className="bank-name">{broker}</div>
+                {items.length > 0 && <div className="bank-meta">{items.length} {items.length === 1 ? "posizione" : "posizioni"}</div>}
+              </div>
+              <div className="row-end">
                 <div className="bank-sum">{eur(t.value)}</div>
-                <Gain gain={t.gain} cost={t.cost} />
+                <GainPill gain={t.gain} cost={t.cost} />
               </div>
             </div>
             {items.length === 0 && <p className="bank-meta">Nessuna posizione. Aggiungi la prima qui sotto.</p>}
-            {items.map((h) => (
-              <div key={h.id} className="account">
-                <div>
-                  <div className="account-label">{h.name}</div>
-                  <div className="account-iban">
+            {[...items].sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).map((h) => {
+              const also = shared.get(h.id);
+              return (
+                <RowFold
+                  key={h.id}
+                  head={
+                    <>
+                      <span className="tx-avatar sq" style={{ "--av": CLASS_COLOR[h.cls] } as CSSProperties} aria-hidden>{tickerOf(h)}</span>
+                      <span className="row-main">
+                        <span className="row-title">{h.name}</span>
+                        <span className="row-sub">
+                          {num(h.qty)} quote{h.price !== null && <> · {eur(h.price)}</>}
+                        </span>
+                      </span>
+                      <span className="row-end">
+                        {h.value !== null ? <span className="amount">{eur(h.value)}</span> : <span className="err">{h.error ?? "Prezzo non disponibile"}</span>}
+                        <GainPill gain={h.gain} cost={h.cost} />
+                      </span>
+                    </>
+                  }
+                >
+                  <div>
                     {h.id}
-                    {h.symbol && h.symbol !== h.id ? `, ${h.symbol}` : ""}, {ASSET_CLASSES[h.cls].toLowerCase()}, {num(h.qty)} quote
-                    {h.price !== null && <> a {eur(h.price)}{h.priceSource === "manuale" ? " (manuale)" : ""}</>}
-                    {h.avgCost ? <>, carico {eur(h.avgCost)}</> : null}
+                    {h.symbol && h.symbol !== h.id ? ` · ${h.symbol}` : ""} · {ASSET_CLASSES[h.cls]}
                   </div>
-                  {shared.has(h.id) && (() => {
-                    const i = shared.get(h.id)!;
-                    const others = [...new Set(i.brokers)].filter((b) => b !== h.broker);
-                    return (
-                      <div className="account-iban shared-note">
-                        Anche su {others.join(" e ")}: in tutto {num(i.qty)} quote, {eur(i.value)}
-                      </div>
-                    );
-                  })()}
-                </div>
-                <div style={{ textAlign: "right" }}>
-                  {h.value !== null ? <div className="amount">{eur(h.value)}</div> : <div className="err">{h.error}</div>}
-                  <Gain gain={h.gain} cost={h.cost} />
-                  <form method="post" action="/api/portfolio" style={{ display: "inline" }}>
-                    <input type="hidden" name="action" value="delete" />
-                    <input type="hidden" name="broker" value={h.broker} />
-                    <input type="hidden" name="id" value={h.id} />
-                    <button className="btn btn-ghost danger" type="submit">Elimina</button>
-                  </form>
-                </div>
-              </div>
-            ))}
+                  {h.price !== null && (
+                    <div>
+                      Prezzo <strong>{eur(h.price)}</strong>
+                      {h.priceSource === "manuale" ? " (inserito a mano)" : ""}
+                    </div>
+                  )}
+                  {h.avgCost ? (
+                    <div>
+                      Carico medio <strong>{eur(h.avgCost)}</strong>
+                      {h.cost !== null && <>, investiti <strong>{eur(h.cost)}</strong></>}
+                      {h.gain !== null && <>, {h.gain >= 0 ? "guadagno" : "perdita"} <strong>{signed(h.gain)}</strong></>}
+                    </div>
+                  ) : (
+                    <div>Senza prezzo di carico: aggiungilo da Modifica per vedere guadagno e perdita.</div>
+                  )}
+                  {also && (
+                    <div className="shared-note">
+                      Anche su {[...new Set(also.brokers)].filter((b) => b !== h.broker).join(" e ")}: in tutto {num(also.qty)} quote, {eur(also.value)}
+                    </div>
+                  )}
+                  <div className="row-actions">
+                    <Link className="btn btn-ghost" href={`/portfolio?edit=${encodeURIComponent(editKey(h))}${only ? `&vedi=${encodeURIComponent(only)}` : ""}#modulo`}>Modifica</Link>
+                    <form method="post" action="/api/portfolio">
+                      <input type="hidden" name="action" value="delete" />
+                      <input type="hidden" name="broker" value={h.broker} />
+                      <input type="hidden" name="id" value={h.id} />
+                      <button className="btn btn-ghost danger" type="submit">Elimina</button>
+                    </form>
+                  </div>
+                </RowFold>
+              );
+            })}
           </section>
         );
       })}
 
-      <AddFold title={"Aggiungi o aggiorna posizione"} open={holdings.length === 0}>
-        <form className="form-grid" method="post" action="/api/portfolio">
+      <AddFold title={editing ? `Modifica ${editing.name}` : "Aggiungi o aggiorna posizione"} open={!!editing || holdings.length === 0}>
+        <form key={editing ? editKey(editing) : "new"} className="form-grid" method="post" action="/api/portfolio">
           <p className="form-hint">
             Per aggiornare dopo un acquisto del PAC, reinserisci lo stesso ISIN e broker con le quote totali nuove.
             Le posizioni Scalable si aggiornano anche da sole, con la sincronizzazione automatica.
           </p>
+          {/* In modifica broker e ISIN restano quelli della posizione: sono la sua chiave, cambiarli ne creerebbe una seconda */}
+          {editing && <input type="hidden" name="broker" value={editing.broker} />}
           <label>
             Broker
-            <select name="broker" defaultValue={lastBroker}>
+            <select name={editing ? undefined : "broker"} defaultValue={lastBroker} disabled={!!editing}>
               {BROKERS.map((b) => (
                 <option key={b} value={b}>{b}</option>
               ))}
@@ -173,19 +223,20 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
           </label>
           <label>
             ISIN o simbolo
-            <input name="id" required placeholder="es. IE00B44Z5B48, per Bitcoin BTC-EUR" autoCapitalize="characters" />
+            <input name="id" required placeholder="es. IE00B44Z5B48, per Bitcoin BTC-EUR" autoCapitalize="characters" defaultValue={editing?.id} readOnly={!!editing} />
           </label>
+          {editing && <p className="form-hint">Per spostarla su un altro broker, eliminala e aggiungila di nuovo.</p>}
           <label>
             Quote totali possedute
-            <input name="qty" required inputMode="decimal" placeholder="es. 12,3456" />
+            <input name="qty" required inputMode="decimal" placeholder="es. 12,3456" defaultValue={it(editing?.qty)} />
           </label>
           <label>
             Prezzo medio di carico in € (facoltativo, per vedere guadagno e perdita)
-            <input name="avgCost" inputMode="decimal" placeholder="es. 98,40" />
+            <input name="avgCost" inputMode="decimal" placeholder="es. 98,40" defaultValue={it(editing?.avgCost)} />
           </label>
           <label>
             Tipo
-            <select name="assetClass" defaultValue="">
+            <select name="assetClass" defaultValue={editing?.assetClass ?? ""}>
               <option value="">Automatico (dal nome)</option>
               {Object.entries(ASSET_CLASSES).map(([k, label]) => (
                 <option key={k} value={k}>{label}</option>
@@ -194,13 +245,14 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
           </label>
           <label>
             Nome (facoltativo)
-            <input name="name" placeholder="es. MSCI ACWI" />
+            <input name="name" placeholder="es. MSCI ACWI" defaultValue={editing?.name} />
           </label>
           <label>
             Prezzo manuale in € (facoltativo, usato se il prezzo live non è disponibile)
-            <input name="manualPrice" inputMode="decimal" placeholder="es. 245,10" />
+            <input name="manualPrice" inputMode="decimal" placeholder="es. 245,10" defaultValue={it(editing?.manualPrice)} />
           </label>
           <button className="btn btn-primary" type="submit">Salva</button>
+          {editing && <Link className="btn btn-ghost" href={only ? `/portfolio?vedi=${encodeURIComponent(only)}` : "/portfolio"}>Annulla</Link>}
         </form>
       </AddFold>
       <ImportForm brokers={BROKERS} defaultBroker={lastBroker} />

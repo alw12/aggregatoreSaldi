@@ -11,6 +11,8 @@ import { daysUntil, DOCUMENT_REMIND_DAYS, DOCUMENTS, MAX_REMIND_DAYS, repeatLabe
 import { telegramChat, telegramConfigured } from "@/lib/telegram";
 import { CATEGORIES, categoryKeys } from "@/lib/categories";
 import { listCustomCategories } from "@/lib/cat-store";
+import { dueLabel } from "@/lib/screen-view";
+import { IconBubble, type IconName, type Tone } from "@/app/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -18,12 +20,15 @@ const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", c
 const it = (n: number | null) => (n !== null ? String(n).replace(".", ",") : undefined);
 const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", timeZone: "UTC" });
 const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" });
+/** Icona e colore per chi ha generato la scadenza: le stesse in testa e nella linea del tempo. */
+const SOURCE_ICON: Record<DueItem["source"], [IconName, Tone]> = {
+  manuale: ["calendar", "s1"],
+  carta: ["card", "neg"],
+  debito: ["receipt", "warn"],
+  ricorrente: ["repeat", "s2"],
+  buono: ["coins", "s3"],
+};
 const SOURCE_LABEL: Record<DueItem["source"], string> = { manuale: "", carta: "carta", debito: "debito", ricorrente: "spesa fissa", buono: "buono postale" };
-
-function left(today: string, date: string) {
-  const n = daysUntil(today, date);
-  return n < 0 ? `scaduta da ${-n} ${n === -1 ? "giorno" : "giorni"}` : n === 0 ? "oggi" : n === 1 ? "domani" : `tra ${n} giorni`;
-}
 
 /** Scadenze: bollo, assicurazione, revisione e tutto quello che Saldi sa già (carte, debiti, spese fisse, buoni). */
 export default async function DeadlinesPage({ searchParams }: PageProps<"/scadenze">) {
@@ -48,6 +53,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
   }
   const editing = editId ? manual.find((d) => d.id === editId) ?? null : null;
   const months = [...new Set(items.map((i) => i.date.slice(0, 7)))];
+  const first = [...items].sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
   const next30 = items.filter((i) => daysUntil(today, i.date) <= 30 && i.amount !== null).reduce((s, i) => s + (i.amount ?? 0), 0);
 
   return (
@@ -69,49 +75,68 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
         </div>
       )}
 
-      {items.length > 0 && (
-        <div className="tiles">
-          <div className="tile">
-            <span className="tile-label">Nei prossimi 30 giorni</span>
-            <span className="tile-value">{eur(next30)}</span>
-            <span className="tile-sub">{items.filter((i) => daysUntil(today, i.date) <= 30).length} scadenze</span>
+      {first && (
+        <section className="hero balance-card" aria-label="La prossima scadenza">
+          <span className="balance-shine" aria-hidden />
+          <div className="hero-top">
+            <span className="hero-label">La prossima</span>
+            <span className="hero-stamp">{dayLabel(first.date)}</span>
           </div>
-        </div>
+          <div className="due-next" style={{ margin: "14px 0 16px" }}>
+            <IconBubble name={SOURCE_ICON[first.source][0]} tone={SOURCE_ICON[first.source][1]} />
+            <div className="due-next-main">
+              <div className="due-next-name">{first.name}</div>
+              <div className="due-next-when">
+                {dueLabel(today, first.date)} · {first.source === "manuale" ? repeatLabel(first.repeat, first.years) : SOURCE_LABEL[first.source]}
+              </div>
+            </div>
+            <div className="due-next-amt">{first.amount !== null ? eur(first.amount) : "—"}</div>
+          </div>
+          <div className="hero-chips">
+            <span className="chip">
+              Nei prossimi 30 giorni <span className="hero-alt-value">{eur(next30)}</span>
+            </span>
+            <span className="chip">{items.filter((i) => daysUntil(today, i.date) <= 30).length} scadenze</span>
+          </div>
+        </section>
       )}
 
       {months.map((m) => (
         <section key={m} className="card bank">
           <div className="bank-head">
-            <div className="bank-name">{monthLabel(m)}</div>
+            <div className="bank-name" style={{ textTransform: "capitalize" }}>{monthLabel(m)}</div>
             <div className="bank-sum">{eur(items.filter((i) => i.date.startsWith(m)).reduce((s, i) => s + (i.amount ?? 0), 0))}</div>
           </div>
-          {items.filter((i) => i.date.startsWith(m)).map((i) => (
-            <div key={i.key} className="account">
-              <div>
-                <div className="account-label">
-                  {i.source === "manuale" ? i.name : <Link href={i.href}>{i.name}</Link>}
-                  {daysUntil(today, i.date) <= 7 && <span className="badge">{left(today, i.date)}</span>}
-                </div>
-                <div className="account-iban">
-                  {dayLabel(i.date)}
-                  {i.source === "manuale" ? ` · ${repeatLabel(i.repeat, i.years)}` : ` · ${SOURCE_LABEL[i.source]}`}
-                  {daysUntil(today, i.date) > 7 && ` · ${left(today, i.date)}`}
-                </div>
-              </div>
-              <div style={{ textAlign: "right" }}>
-                <div className="amount">{i.amount !== null ? eur(i.amount) : "—"}</div>
-                {i.id && (
-                  <div className="row-actions">
-                    <form method="post" action="/api/deadlines">
-                      <input type="hidden" name="id" value={i.id} />
-                      <button className="btn btn-ghost" type="submit" name="action" value="done">{i.repeat === "none" ? "Fatto, togli" : "Fatto"}</button>
-                    </form>
-                    <Link className="btn btn-ghost" href={`/scadenze?edit=${i.id}#modulo`}>Modifica</Link>
+          <div className="timeline">
+            {items.filter((i) => i.date.startsWith(m)).map((i) => (
+              <div key={i.key} className="tl-item">
+                <IconBubble name={SOURCE_ICON[i.source][0]} tone={SOURCE_ICON[i.source][1]} />
+                <div className="row-main">
+                  <div className="tl-day">{dayLabel(i.date)}</div>
+                  <div className="row-title">
+                    {i.source === "manuale" ? i.name : <Link href={i.href}>{i.name}</Link>}
+                    {daysUntil(today, i.date) <= 7 && <span className="badge">{dueLabel(today, i.date)}</span>}
                   </div>
-                )}
+                  <div className="row-sub">
+                    {i.source === "manuale" ? repeatLabel(i.repeat, i.years) : SOURCE_LABEL[i.source]}
+                    {daysUntil(today, i.date) > 7 && ` · ${dueLabel(today, i.date)}`}
+                  </div>
+                  {i.id && (
+                    <div className="row-actions tl-actions">
+                      <form method="post" action="/api/deadlines">
+                        <input type="hidden" name="id" value={i.id} />
+                        <button className="btn btn-ghost" type="submit" name="action" value="done">✓ {i.repeat === "none" ? "Fatto, togli" : "Fatto"}</button>
+                      </form>
+                      <Link className="btn btn-ghost" href={`/scadenze?edit=${i.id}#modulo`}>Modifica</Link>
+                    </div>
+                  )}
+                </div>
+                <div className="row-end">
+                  <span className="amount">{i.amount !== null ? eur(i.amount) : "—"}</span>
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </section>
       ))}
 
@@ -122,9 +147,10 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
           <h2 className="section-head">Le tue scadenze</h2>
           <section className="card bank">
             {manual.map((d) => (
-              <div key={d.id} className="account">
-                <div>
-                  <div className="account-label">
+              <div key={d.id} className="tl-item">
+                <IconBubble name="calendar" tone="s1" />
+                <div className="row-main">
+                  <div className="row-title">
                     {d.name}
                     {d.category && d.amount ? <span className="badge">spesa programmata · {CATEGORIES[d.category]?.label ?? d.category}</span> : null}
                   </div>
@@ -133,10 +159,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
                     {d.remindDays === 0 ? "il giorno stesso" : `${d.remindDays} giorni prima`}
                     {d.note && ` · ${d.note}`}
                   </div>
-                </div>
-                <div style={{ textAlign: "right" }}>
-                  <div className="amount">{d.amount !== null ? eur(d.amount) : "—"}</div>
-                  <div className="row-actions">
+                  <div className="row-actions tl-actions">
                     <Link className="btn btn-ghost" href={`/scadenze?edit=${d.id}#modulo`}>Modifica</Link>
                     <form method="post" action="/api/deadlines">
                       <input type="hidden" name="action" value="delete" />
@@ -144,6 +167,9 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
                       <button className="btn btn-ghost danger" type="submit">Elimina</button>
                     </form>
                   </div>
+                </div>
+                <div className="row-end">
+                  <span className="amount">{d.amount !== null ? eur(d.amount) : "—"}</span>
                 </div>
               </div>
             ))}
