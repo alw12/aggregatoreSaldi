@@ -8,7 +8,11 @@ describe("sigla della posizione", () => {
   });
   it("senza simbolo: le iniziali del nome, al massimo 4", () => {
     expect(tickerOf({ id: "IE00BK5BQT80", symbol: null, name: "Vanguard FTSE All-World" })).toBe("VFA");
-    expect(tickerOf({ id: "X", symbol: null, name: "iShares Core MSCI World UCITS ETF" })).toBe("ICMW");
+    expect(tickerOf({ id: "IE00B4L5Y983", symbol: null, name: "iShares Core MSCI World UCITS ETF" })).toBe("ICMW");
+  });
+  it("senza simbolo, un id che non è un ISIN è già la sigla", () => {
+    expect(tickerOf({ id: "BTC", symbol: null, name: "Bitcoin" })).toBe("BTC");
+    expect(tickerOf({ id: "ETH-EUR", symbol: null, name: "Ethereum" })).toBe("ETH");
   });
   it("senza simbolo né nome: le prime due lettere dell'id", () => {
     expect(tickerOf({ id: "IE00BK5BQT80", symbol: null, name: "" })).toBe("IE");

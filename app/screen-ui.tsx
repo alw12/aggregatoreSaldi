@@ -39,10 +39,12 @@ export function GainPill({ gain, cost }: { gain: number | null; cost: number | n
 }
 
 /** Una barra sola divisa nelle sue voci, con sotto la legenda: importo e quota di ognuna. */
-export function StackBar({ caption, rows }: { caption: string; rows: { key: string; label: string; value: number }[] }) {
+export function StackBar({ caption, rows }: { caption: string; rows: { key: string; label: string; value: number; color?: string }[] }) {
   const segs = stackSegments(rows);
   if (!segs.length) return null;
-  const color = (i: number) => `var(--c${(i % 8) + 1})`;
+  // Il colore della voce se la pagina lo fissa (lo stesso del tondo nelle righe), altrimenti per posizione
+  const colors = new Map(rows.map((r) => [r.key, r.color]));
+  const color = (i: number) => colors.get(segs[i].key) ?? `var(--c${(i % 8) + 1})`;
   return (
     <figure className="stack">
       <figcaption className="chart-title">{caption}</figcaption>

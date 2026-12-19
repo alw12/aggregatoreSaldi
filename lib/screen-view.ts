@@ -8,6 +8,8 @@ import { daysUntil } from "./deadlines";
 /** La sigla nel tondo di una posizione: il simbolo senza borsa o valuta, o le iniziali del nome. */
 export function tickerOf(h: { id: string; symbol: string | null; name: string }): string {
   if (h.symbol) return h.symbol.split(/[.-]/)[0].slice(0, 4).toUpperCase();
+  // Un simbolo inserito a mano (BTC, ETH-EUR) è già la sigla; un ISIN no
+  if (!/^[A-Z]{2}[A-Z0-9]{9}\d$/i.test(h.id)) return h.id.split(/[.-]/)[0].slice(0, 4).toUpperCase();
   const initials = h.name
     .split(/\s+/)
     .map((w) => w.replace(/[^\p{L}\p{N}]/gu, "")[0] ?? "")
