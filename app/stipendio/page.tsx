@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
-import { HoldingBars } from "@/app/charts";
+import { Delta } from "@/app/delta";
+import { Icon } from "@/app/icons";
+import { HeroCard, RowFold, StackBar } from "@/app/screen-ui";
 import { TrendChart } from "@/app/trend-chart";
 import { byEmployer, employerPension, extraOfId, findCredit, payslipId, pensionInflow, prettyName, regularSlips, type Payslip } from "@/lib/payslip";
 import { psuHeadersFrom } from "@/lib/data";
@@ -28,16 +30,6 @@ const labelOf = (p: Payslip) => slipLabel(payslipId(p));
 const fullDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const maskIban = (iban: string) => `${iban.slice(0, 4)}…${iban.slice(-4)}`;
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
-
-function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="tile">
-      <span className="tile-label">{label}</span>
-      <span className="tile-value">{value}</span>
-      {sub && <span className="tile-sub">{sub}</span>}
-    </div>
-  );
-}
 
 /** Stipendio: i cedolini caricati in PDF, letti e ridotti ai numeri che contano. */
 export default async function SalaryPage({ searchParams }: PageProps<"/stipendio">) {
@@ -70,6 +62,8 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
   // Riquadri, medie e andamento sugli stipendi del mese: tredicesima e quattordicesima si vedono nell'elenco
   const regular = regularSlips(slips);
   const last = regular.at(-1) ?? slips.at(-1);
+  // Il mese prima, per la differenza nella carta in alto: solo fra stipendi del mese
+  const prevRegular = regular.length >= 2 && last === regular.at(-1) ? regular.at(-2)! : null;
   const monthly = regular.length ? regular : slips;
   const recent = monthly.slice(-12);
   const avgNet = recent.length ? recent.reduce((s, p) => s + p.net, 0) / recent.length : 0;
@@ -104,6 +98,32 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
 
       {last ? (
         <>
+          <HeroCard
+            label={`Netto di ${labelOf(last)}`}
+            value={eur(last.net)}
+            stamp={last.payDate ? `accreditato il ${day(last.payDate)}` : undefined}
+            chips={
+              <>
+                {prevRegular && (
+                  <span className="chip">
+                    <Delta now={last.net} before={prevRegular.net} good="up" suffix={`su ${monthLabel(prevRegular.month).split(" ")[0]}`} />
+                  </span>
+                )}
+                <span className="chip">
+                  Lordo <span className="hero-alt-value">{eur(last.gross)}</span>
+                </span>
+                <span className="chip">
+                  Media <span className="hero-alt-value">{eur(avgNet)}</span> {recent.length === 1 ? "su 1 mese" : `su ${recent.length} mesi`}
+                </span>
+                {last.mealVouchers ? (
+                  <span className="chip">
+                    Buoni pasto <span className="hero-alt-value">{eur(last.mealVouchers)}</span>
+                  </span>
+                ) : null}
+              </>
+            }
+          />
+
           {lastDoc && (
             <div className="pv-open-row">
               <OpenPayslip month={lastDoc.month} url={lastDoc.url} className="btn pv-open">
@@ -120,21 +140,8 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
             </div>
           )}
 
-          <div className="tiles">
-            <Tile label={`Netto di ${labelOf(last)}`} value={eur(last.net)} sub={last.payDate ? `accreditato il ${day(last.payDate)}` : undefined} />
-            <Tile label="Lordo" value={eur(last.gross)} sub={`trattenute ${eur(last.deductions)}`} />
-            <Tile label="Netto medio" value={eur(avgNet)} sub={recent.length === 1 ? "1 mese" : `ultimi ${recent.length} mesi`} />
-            {last.mealVouchers ? (
-              <Tile
-                label="Buoni pasto"
-                value={eur(last.mealVouchers)}
-                sub={last.mealVoucherCount ? `${last.mealVoucherCount} buoni${last.mealVoucherValue ? ` da ${eur(last.mealVoucherValue)}` : ""}` : "nel mese"}
-              />
-            ) : null}
-          </div>
-
           <section className="card chart-card">
-            <HoldingBars
+            <StackBar
               caption={`Dove va il lordo di ${labelOf(last)}: ${eur(last.gross)}`}
               rows={[
                 { key: "net", label: "Netto in busta", value: last.net },
@@ -312,37 +319,44 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
                 const when = credit?.date ?? p.payDate;
                 const where = credit?.account ?? (p.bank ? `${prettyName(p.bank)}${p.iban ? `, IBAN ${maskIban(p.iban)}` : ""}` : p.iban ? `IBAN ${maskIban(p.iban)}` : null);
                 return (
-                  <div key={payslipId(p)} className="account">
+                  <RowFold
+                    key={payslipId(p)}
+                    head={
+                      <>
+                        <span className="row-main">
+                          <span className="row-title">{p.extra ? `${monthLabel(p.month)} · ${p.extra}` : monthLabel(p.month)}</span>
+                          <span className="row-sub">{when ? `arrivato il ${day(when)}` : `lordo ${eur(p.gross)}`}</span>
+                        </span>
+                        <span className="row-end">
+                          <span className="amount">{eur(p.net)}</span>
+                        </span>
+                      </>
+                    }
+                  >
                     <div>
-                      <div className="account-label">{p.extra ? `${monthLabel(p.month)} · ${p.extra}` : monthLabel(p.month)}</div>
-                      <div className="account-iban">
-                        lordo {eur(p.gross)} · IRPEF {eur(p.irpef ?? 0)} · INPS {eur(p.inps)}
-                        {p.mealVouchers ? ` · buoni pasto ${eur(p.mealVouchers)}` : ""}
+                      Lordo <strong>{eur(p.gross)}</strong> · IRPEF <strong>{eur(p.irpef ?? 0)}</strong> · INPS <strong>{eur(p.inps)}</strong>
+                      {p.mealVouchers ? <> · buoni pasto <strong>{eur(p.mealVouchers)}</strong></> : null}
+                    </div>
+                    {(when || where) && (
+                      <div>
+                        {when ? `Arrivato il ${fullDay(when)}` : "Arrivato"}
+                        {where && ` su ${where}`}
+                        {!credit && oldestMove !== null && oldestMove <= `${p.month}-01` && " (movimento non trovato nei conti)"}
                       </div>
-                      {(when || where) && (
-                        <div className="account-iban">
-                          {when ? `Arrivato il ${fullDay(when)}` : "Arrivato"}
-                          {where && ` su ${where}`}
-                          {!credit && oldestMove !== null && oldestMove <= `${p.month}-01` && " (movimento non trovato nei conti)"}
-                        </div>
+                    )}
+                    <div className="row-actions">
+                      {docOf.has(payslipId(p)) && (
+                        <OpenPayslip month={payslipId(p)} url={docOf.get(payslipId(p))!.url} label={`Vedi il cedolino di ${labelOf(p)}`}>
+                          Vedi il PDF
+                        </OpenPayslip>
                       )}
+                      <form method="post" action="/api/payslip">
+                        <input type="hidden" name="action" value="delete" />
+                        <input type="hidden" name="month" value={payslipId(p)} />
+                        <button className="btn btn-ghost danger" type="submit">Elimina</button>
+                      </form>
                     </div>
-                    <div style={{ textAlign: "right" }}>
-                      <div className="amount">{eur(p.net)}</div>
-                      <div className="row-actions">
-                        {docOf.has(payslipId(p)) && (
-                          <OpenPayslip month={payslipId(p)} url={docOf.get(payslipId(p))!.url} label={`Vedi il cedolino di ${labelOf(p)}`}>
-                            Vedi
-                          </OpenPayslip>
-                        )}
-                        <form method="post" action="/api/payslip">
-                          <input type="hidden" name="action" value="delete" />
-                          <input type="hidden" name="month" value={payslipId(p)} />
-                          <button className="btn btn-ghost danger" type="submit">Elimina</button>
-                        </form>
-                      </div>
-                    </div>
-                  </div>
+                  </RowFold>
                 );
               })}
             </section>
@@ -359,9 +373,14 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
       <form className="card form-grid" method="post" action="/api/payslip" encType="multipart/form-data" style={{ marginTop: 16 }}>
         <div className="form-title">Carica cedolini</div>
         <input type="hidden" name="action" value="import" />
-        <label>
-          PDF dei cedolini (anche più di uno)
-          <input type="file" name="files" accept="application/pdf,.pdf" multiple required />
+        <label className="dropzone">
+          <Icon name="report" size={28} />
+          <span className="dz-empty">
+            <strong>Trascina qui i PDF</strong> o tocca per sceglierli
+          </span>
+          <span className="dz-ready">PDF scelti: premi Carica</span>
+          <span className="chart-note" style={{ margin: 0 }}>anche più di uno insieme</span>
+          <input type="file" name="files" accept="application/pdf,.pdf" multiple required aria-label="PDF dei cedolini (anche più di uno)" />
         </label>
         <p className="chart-note" style={{ margin: 0 }}>
           Lo stesso mese caricato due volte sostituisce il precedente. Funziona con i cedolini “Libro Unico del Lavoro” e Zucchetti
