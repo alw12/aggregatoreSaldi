@@ -1725,9 +1725,9 @@ a.tile-link::after, .yr-link::after { box-shadow: 0 16px 36px rgb(0 0 0 / .5); }
 .steps { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
 .steps li { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: var(--radius); background: var(--sunken); font-size: 14px; }
 .vbars { display: flex; align-items: end; gap: 6px; height: 160px; margin-top: 12px; }
-.vbar { flex: 1; min-width: 0; height: 100%; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: 4px; }
+.vbar { flex: 1; min-width: 0; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: 6px; }
 .vbar-score { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.vbar-track { width: 100%; max-width: 34px; display: flex; align-items: end; }
+.vbar-track { width: 100%; max-width: 34px; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
 .vbar-fill { width: 100%; border-radius: 8px 8px 4px 4px; background: var(--brand-gradient); min-height: 4px; }
 .vbar.last .vbar-fill { box-shadow: 0 0 0 2px var(--accent-soft); }
 .vbar-month { font-size: 11px; color: var(--faint); text-transform: capitalize; }
