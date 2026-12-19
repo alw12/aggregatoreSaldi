@@ -39,7 +39,7 @@ export function GainPill({ gain, cost }: { gain: number | null; cost: number | n
 }
 
 /** Una barra sola divisa nelle sue voci, con sotto la legenda: importo e quota di ognuna. */
-export function StackBar({ caption, rows }: { caption: string; rows: { key: string; label: string; value: number; color?: string }[] }) {
+export function StackBar({ caption, rows }: { caption: ReactNode; rows: { key: string; label: string; value: number; color?: string }[] }) {
   const segs = stackSegments(rows);
   if (!segs.length) return null;
   // Il colore della voce se la pagina lo fissa (lo stesso del tondo nelle righe), altrimenti per posizione

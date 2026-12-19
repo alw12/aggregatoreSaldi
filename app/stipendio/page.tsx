@@ -142,7 +142,7 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
 
           <section className="card chart-card">
             <StackBar
-              caption={`Dove va il lordo di ${labelOf(last)}: ${eur(last.gross)}`}
+              caption={<>Dove va il lordo di {labelOf(last)}: <span className="money">{eur(last.gross)}</span></>}
               rows={[
                 { key: "net", label: "Netto in busta", value: last.net },
                 { key: "irpef", label: "IRPEF", value: last.irpef ?? 0 },

@@ -1765,4 +1765,4 @@ a.tile-link::after, .yr-link::after { box-shadow: 0 16px 36px rgb(0 0 0 / .5); }
 @keyframes grow-x { from { transform: scaleX(0); } }
 @keyframes grow-y { from { transform: scaleY(0); } }
 
-[data-private] :is(.pill, .stack-value, .pay-card-figs, .ring-value, .bond-figs, .due-next-amt, .vbar-score) { filter: blur(7px); user-select: none; }
+[data-private] :is(.inline-form input, .mv-fact strong, .pill, .stack-value, .pay-card-figs, .ring-value, .bond-figs, .due-next-amt, .vbar-score) { filter: blur(7px); user-select: none; }

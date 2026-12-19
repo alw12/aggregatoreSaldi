@@ -117,8 +117,8 @@ export default async function BondsPage({ searchParams }: PageProps<"/buoni">) {
 
             <div className="bond-meta" style={{ marginTop: 6 }}>
               {SOURCE_LABEL[b.valueSource]}
-              {b.value !== b.capital && <> · interessi maturati {signed(b.value - b.capital)}</>}
-              {b.maturityNet !== null && !b.matured && <>, ancora {signed(b.maturityNet - b.value)} fino alla scadenza</>}
+              {b.value !== b.capital && <> · interessi maturati <span className="money">{signed(b.value - b.capital)}</span></>}
+              {b.maturityNet !== null && !b.matured && <>, ancora <span className="money">{signed(b.maturityNet - b.value)}</span> fino alla scadenza</>}
             </div>
 
             {b.looksLikeMaturity && (

@@ -136,7 +136,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
             <div className="bank-head">
               <div>
                 <div className="bank-name">{broker}</div>
-                <div className="bank-meta">{items.length} {items.length === 1 ? "posizione" : "posizioni"}</div>
+                {items.length > 0 && <div className="bank-meta">{items.length} {items.length === 1 ? "posizione" : "posizioni"}</div>}
               </div>
               <div className="row-end">
                 <div className="bank-sum">{eur(t.value)}</div>
