@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 
 /** Fotografia giornaliera del patrimonio, per il grafico dell'andamento. */
 export type Snapshot = {
@@ -33,7 +33,7 @@ export function todayRome(now = new Date()): string {
 
 /** Salva (o sovrascrive) la fotografia di oggi. Errori ignorati: il grafico non deve rompere la dashboard. */
 export async function recordSnapshot(s: Omit<Snapshot, "date">): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) return;
   const round = (n: number) => Math.round(n * 100) / 100;
   const snap: Snapshot = {
@@ -55,7 +55,7 @@ export async function recordSnapshot(s: Omit<Snapshot, "date">): Promise<void> {
 }
 
 /** Aggiunge un punto alla serie della giornata, se l'ultimo ha più di 5 minuti; toglie quelli troppo vecchi. */
-async function recordIntraday(r: NonNullable<ReturnType<typeof redis>>, s: Snapshot): Promise<void> {
+async function recordIntraday(r: NonNullable<ReturnType<typeof kv>>, s: Snapshot): Promise<void> {
   if ((await r.set(`${INTRADAY_KEY}:lock`, 1, { nx: true, ex: INTRADAY_EVERY_S - 10 })) !== "OK") return;
   const now = Date.now();
   const point: IntradayPoint = { at: new Date(now).toISOString(), cash: s.cash, total: s.total, invested: s.invested };
@@ -65,7 +65,7 @@ async function recordIntraday(r: NonNullable<ReturnType<typeof redis>>, s: Snaps
 
 /** Punti della giornata dalle ultime `hours` ore, dal più vecchio. */
 export async function loadIntraday(hours = 24): Promise<IntradayPoint[]> {
-  const r = redis();
+  const r = kv();
   if (!r) return [];
   const raw = await r.zrange<(string | IntradayPoint)[]>(INTRADAY_KEY, Date.now() - hours * 3_600_000, "+inf", { byScore: true });
   // Il client Upstash può restituire il JSON già decodificato
@@ -74,7 +74,7 @@ export async function loadIntraday(hours = 24): Promise<IntradayPoint[]> {
 
 /** Ultimi `days` giorni registrati, dal più vecchio. */
 export async function loadHistory(days = 365): Promise<Snapshot[]> {
-  const r = redis();
+  const r = kv();
   if (!r) return [];
   const data = (await r.hgetall<Record<string, Snapshot>>(KEY)) ?? {};
   return Object.values(data)

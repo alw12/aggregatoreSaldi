@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_COOKIE, authCookieOptions, checkPassword, createAuthToken } from "@/lib/auth";
-import { redis } from "@/lib/store";
+import { kv } from "@/lib/store";
 
 const MAX_FAILS = 10;
 const LOCK_SECONDS = 15 * 60;
@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
 
   // Su Vercel il primo indirizzo di x-forwarded-for è quello del client. Senza Redis niente limite.
   const ip = (request.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
-  const r = redis();
+  const r = kv();
   const failKey = `saldi:login:fail:${ip}`;
   if (r && ((await r.get<number>(failKey)) ?? 0) >= MAX_FAILS) return fail("locked");
 

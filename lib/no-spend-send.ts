@@ -1,6 +1,6 @@
 import "server-only";
 import { catOptsOf } from "./categories";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Overview } from "./overview";
 import { todayRome } from "./history";
 import { noSpend, noSpendMessage } from "./no-spend";
@@ -9,7 +9,7 @@ import { BACK } from "./bot-commands";
 
 /** La sera: se oggi non hai speso (e sono almeno 2 giorni di fila), un messaggio su Telegram, una volta. */
 export async function sendNoSpendEvening(o: Overview, now = new Date()): Promise<boolean> {
-  const r = redis();
+  const r = kv();
   if (!r || !o.moves.length || !telegramConfigured() || !(await telegramChat())) return false;
   const today = todayRome(now);
   const cat = catOptsOf(o);

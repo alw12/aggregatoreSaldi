@@ -1,6 +1,6 @@
 import "server-only";
 import { catOptsOf } from "./categories";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Deadline, DueItem } from "./deadlines";
 import { buildCalendar, dueReminders, reminderMessage } from "./deadlines";
 import type { Overview } from "./overview";
@@ -14,26 +14,26 @@ const KEY = "saldi:deadlines";
 const SENT = "saldi:deadlines:sent";
 
 export async function listDeadlines(): Promise<Deadline[]> {
-  const r = redis();
+  const r = kv();
   if (!r) return [];
   const data = await r.hgetall<Record<string, Deadline>>(KEY);
   return Object.values(data ?? {}).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 export async function getDeadline(id: string): Promise<Deadline | null> {
-  const r = redis();
+  const r = kv();
   if (!r) return null;
   return (await r.hget<Deadline>(KEY, id)) ?? null;
 }
 
 export async function saveDeadline(d: Deadline): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   await r.hset(KEY, { [d.id]: d });
 }
 
 export async function removeDeadline(id: string): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) return;
   await r.hdel(KEY, id);
 }
@@ -56,7 +56,7 @@ export function calendarFor(o: Overview, manual: Deadline[], today: string, hori
 
 /** Manda su Telegram i promemoria di oggi, una volta per scadenza. Restituisce quanti ne ha mandati. */
 export async function sendDeadlineReminders(items: DueItem[], today: string): Promise<number> {
-  const r = redis();
+  const r = kv();
   if (!r || !telegramConfigured() || !(await telegramChat())) return 0;
   const sent = (await r.hgetall<Record<string, string>>(SENT)) ?? {};
   const due = dueReminders(items, today, sent);

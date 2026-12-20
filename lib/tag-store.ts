@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Movement } from "./flows";
 import { canonicalTag, cleanTag, entryFor, MAX_TAGS_PER_MOVE, resolveTags, sameTag, type TagEntry, type TagStore } from "./tags";
 
@@ -7,7 +7,7 @@ import { canonicalTag, cleanTag, entryFor, MAX_TAGS_PER_MOVE, resolveTags, sameT
 const KEY = "saldi:tags";
 
 export async function loadTagStore(): Promise<TagStore> {
-  const r = redis();
+  const r = kv();
   if (!r) return {};
   return (await r.hgetall<TagStore>(KEY)) ?? {};
 }
@@ -26,7 +26,7 @@ export function allTagNames(store: TagStore): string[] {
 
 /** Aggiunge un'etichetta al movimento (scritta come quella già usata, se c'è). Restituisce il nome salvato. */
 export async function addTag(m: Movement, tag: string): Promise<string> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   const store = await loadTagStore();
   const name = canonicalTag(tag, allTagNames(store));
@@ -42,7 +42,7 @@ export async function addTag(m: Movement, tag: string): Promise<string> {
 
 /** Aggiunge la stessa etichetta a più movimenti in una volta (modalità viaggio). Restituisce quanti cambiano. */
 export async function addTagMany(moves: Movement[], tag: string): Promise<number> {
-  const r = redis();
+  const r = kv();
   if (!r || !moves.length) return 0;
   const store = await loadTagStore();
   const name = canonicalTag(tag, allTagNames(store));
@@ -60,7 +60,7 @@ export async function addTagMany(moves: Movement[], tag: string): Promise<number
 
 /** Toglie l'etichetta dal movimento con questo id. */
 export async function removeTag(id: string, tag: string): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   const e = await r.hget<TagEntry>(KEY, id);
   if (!e) return;
@@ -71,7 +71,7 @@ export async function removeTag(id: string, tag: string): Promise<void> {
 
 /** Rinomina (`to`) o toglie da tutti i movimenti (`to` null) un'etichetta. Restituisce quanti movimenti cambiano. */
 export async function renameTag(from: string, to: string | null): Promise<number> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   const store = await loadTagStore();
   const target = to === null ? null : cleanTag(to);
@@ -92,13 +92,13 @@ const ONE_OFF_KEY = "saldi:tags:oneoff";
 
 /** Etichette segnate come una tantum (oltre a "Una tantum", che lo è sempre). */
 export async function listOneOffTags(): Promise<string[]> {
-  const r = redis();
+  const r = kv();
   if (!r) return [];
   return ((await r.smembers(ONE_OFF_KEY).catch(() => [])) ?? []).filter((x): x is string => typeof x === "string");
 }
 
 export async function setOneOffTag(tag: string, on: boolean): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   const name = cleanTag(tag);
   if (!name) return;

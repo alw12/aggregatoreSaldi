@@ -19,7 +19,7 @@ const fake = {
     return fs.length;
   },
 };
-vi.mock("@/lib/store", async (orig) => ({ ...(await orig<object>()), redis: () => fake }));
+vi.mock("@/lib/store", async (orig) => ({ ...(await orig<object>()), kv: () => fake }));
 
 const { botAction } = await import("@/lib/bot-actions");
 const { moveKey } = await import("@/lib/bot-commands");

@@ -1,6 +1,6 @@
 import "server-only";
 import type { Tool } from "./mcp";
-import { redis } from "./store";
+import { kv } from "./store";
 import { loadOverview } from "./overview";
 import { todayRome } from "./history";
 import { autoCategory, categorize, CATEGORIES, catOptsOf, isCategory, type CategoryKey } from "./categories";
@@ -32,12 +32,12 @@ const WRITE_KEY = "saldi:oauth:write";
 
 /** Modifiche da Claude permesse? Accese se non si è mai scelto. */
 export async function writeEnabled(): Promise<boolean> {
-  const v = await redis()?.get<string | boolean>(WRITE_KEY).catch(() => null);
+  const v = await kv()?.get<string | boolean>(WRITE_KEY).catch(() => null);
   return v === null || v === undefined ? true : v === true || v === "on";
 }
 
 export async function setWriteEnabled(on: boolean): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   await r.set(WRITE_KEY, on ? "on" : "off");
 }

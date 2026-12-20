@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { redis } from "./store";
+import { kv } from "./store";
 import { isCategory, patternMatches, registerCategories, type CatOpts, type CatRules, type CategoryInfo, type CategoryKey, type PatternRule } from "./categories";
 import { partyKey } from "./party";
 import type { Debt } from "./debts";
@@ -12,7 +12,7 @@ const CUSTOM = "saldi:catcustom";
 
 /** Categorie personalizzate (chiave "x_…" → nome e colore): registrate in CATEGORIES a ogni lettura. */
 export const listCustomCategories = cache(async function listCustomCategories(): Promise<Record<string, CategoryInfo>> {
-  const r = redis();
+  const r = kv();
   if (!r) return {};
   const data = (await r.hgetall<Record<string, CategoryInfo>>(CUSTOM).catch(() => null)) ?? {};
   registerCategories(data);
@@ -20,14 +20,14 @@ export const listCustomCategories = cache(async function listCustomCategories():
 });
 
 export async function saveCustomCategory(key: CategoryKey, info: CategoryInfo): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   await r.hset(CUSTOM, { [key]: info });
 }
 
 /** Toglie la categoria e le regole che ci portavano: quei movimenti tornano alla categoria automatica. */
 export async function removeCustomCategory(key: CategoryKey): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   await r.hdel(CUSTOM, key);
   const rules = (await r.hgetall<Record<string, string>>(KEY)) ?? {};
@@ -40,7 +40,7 @@ export async function removeCustomCategory(key: CategoryKey): Promise<void> {
 
 /** Correzioni di categoria fatte dal sito: chiave della controparte → categoria. */
 export const listCatRules = cache(async function listCatRules(): Promise<CatRules> {
-  const r = redis();
+  const r = kv();
   if (!r) return {};
   await listCustomCategories();
   const data = (await r.hgetall<Record<string, string>>(KEY)) ?? {};
@@ -49,7 +49,7 @@ export const listCatRules = cache(async function listCatRules(): Promise<CatRule
 
 /** Regole con i jolly (Bim*, /nespresso/), dalla più vecchia: vince la prima che corrisponde. */
 export const listPatterns = cache(async function listPatterns(): Promise<PatternRule[]> {
-  const r = redis();
+  const r = kv();
   if (!r) return [];
   await listCustomCategories();
   const data = (await r.hgetall<Record<string, PatternRule>>(PATTERNS).catch(() => null)) ?? {};
@@ -63,7 +63,7 @@ export const listPatterns = cache(async function listPatterns(): Promise<Pattern
  * controparti che corrispondono (altrimenti vincerebbero loro); senza, vale dai movimenti di oggi in poi.
  */
 export async function savePattern(rule: PatternRule, past: boolean, moves: Movement[]): Promise<number> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   await r.hset(PATTERNS, { [rule.id]: rule });
   if (!past) return 0;
@@ -75,12 +75,12 @@ export async function savePattern(rule: PatternRule, past: boolean, moves: Movem
 }
 
 export async function removePattern(id: string): Promise<void> {
-  await redis()?.hdel(PATTERNS, id);
+  await kv()?.hdel(PATTERNS, id);
 }
 
 /** `null` toglie la correzione: torna la categoria automatica. */
 export async function setCatRule(key: string, category: CategoryKey | null): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   if (category) await r.hset(KEY, { [key]: category });
   else await r.hdel(KEY, key);

@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Overview } from "./overview";
 import { overviewRunway } from "./runway-funds";
 import { averageMonth, monthlyFlows } from "./flows";
@@ -35,17 +35,17 @@ export function healthInput(o: Overview, today: string): HealthInput {
 }
 
 export async function getWeights(): Promise<Weights> {
-  return cleanWeights(await redis()?.get<Record<string, number>>(CFG).catch(() => null));
+  return cleanWeights(await kv()?.get<Record<string, number>>(CFG).catch(() => null));
 }
 
 export async function saveWeights(w: Weights): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   await r.set(CFG, w);
 }
 
 export async function healthHistory(): Promise<HealthMonth[]> {
-  const r = redis();
+  const r = kv();
   if (!r) return [];
   const data = (await r.hgetall<Record<string, HealthMonth>>(KEY).catch(() => null)) ?? {};
   return Object.values(data).sort((a, b) => a.month.localeCompare(b.month));
@@ -58,6 +58,6 @@ export async function computeAndStoreHealth(o: Overview, today: string): Promise
   const month = periodOf(today, periodCfg(o.budget));
   const parts = Object.fromEntries(health.parts.map((p) => [p.key, p.score])) as Record<HealthKey, number>;
   // Solo con dati veri: senza movimenti il voto non dice niente
-  if (o.moves.length) await redis()?.hset(KEY, { [month]: { month, score: health.score, parts, at: new Date().toISOString() } satisfies HealthMonth }).catch(() => undefined);
+  if (o.moves.length) await kv()?.hset(KEY, { [month]: { month, score: health.score, parts, at: new Date().toISOString() } satisfies HealthMonth }).catch(() => undefined);
   return { health, input, month };
 }

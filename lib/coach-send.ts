@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Overview } from "./overview";
 import { todayRome } from "./history";
 import { sendTelegram, telegramChat, telegramConfigured } from "./telegram";
@@ -24,7 +24,7 @@ export function romeClock(now = new Date()): { weekday: number; hour: number } {
  * riprova al controllo dopo. Restituisce true se il messaggio è partito adesso.
  */
 export async function sendWeeklyCoach(load: () => Promise<Overview>, now = new Date()): Promise<boolean> {
-  const r = redis();
+  const r = kv();
   const { weekday, hour } = romeClock(now);
   if (!r || weekday !== COACH_DAY || hour < COACH_HOUR || !telegramConfigured() || !(await telegramChat())) return false;
   const today = todayRome(now);

@@ -1,6 +1,6 @@
 import "server-only";
 import { catOptsOf } from "./categories";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Overview } from "./overview";
 import type { Movement } from "./flows";
 import { autoCategory, CATEGORIES, categorize, isCategory, type CategoryKey } from "./categories";
@@ -38,10 +38,10 @@ const what = (m: Movement) => `<b>${eur(-m.amount)}</b> · ${h(displayParty(m.pa
 const gone: Reply = { text: "Questa spesa non è più tra quelle salvate: riaprila dall’elenco dei movimenti.", buttons: [[{ text: "Movimenti", data: "c:movimenti" }, ...BACK]] };
 
 async function setTarget(t: Target): Promise<void> {
-  await redis()?.set(TARGET, t, { ex: 15 * 60 });
+  await kv()?.set(TARGET, t, { ex: 15 * 60 });
 }
 async function getTarget(kind: Target["kind"], o: Overview): Promise<Movement | null> {
-  const t = await redis()?.get<Target>(TARGET).catch(() => null);
+  const t = await kv()?.get<Target>(TARGET).catch(() => null);
   return t && t.kind === kind ? ((o.rawMoves ?? o.moves).find((m) => m.id === t.moveId) ?? null) : null;
 }
 

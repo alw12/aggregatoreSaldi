@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { redis } from "./store";
+import { kv } from "./store";
 
 /**
  * Carta di credito inserita a mano: via PSD2 molte banche non espongono le
@@ -25,26 +25,26 @@ export type CreditCardView = CreditCard & {
 const KEY = "saldi:cards";
 
 export const listCards = cache(async function listCards(): Promise<CreditCard[]> {
-  const r = redis();
+  const r = kv();
   if (!r) return [];
   const data = await r.hgetall<Record<string, CreditCard>>(KEY);
   return Object.values(data ?? {}).sort((a, b) => a.name.localeCompare(b.name));
 });
 
 export async function getCard(id: string): Promise<CreditCard | null> {
-  const r = redis();
+  const r = kv();
   if (!r) return null;
   return (await r.hget<CreditCard>(KEY, id)) ?? null;
 }
 
 export async function saveCard(c: CreditCard): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   await r.hset(KEY, { [c.id]: c });
 }
 
 export async function removeCard(id: string): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) return;
   await r.hdel(KEY, id);
 }

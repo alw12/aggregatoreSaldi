@@ -1,6 +1,6 @@
 import "server-only";
 import { catOptsOf } from "./categories";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Overview } from "./overview";
 import { todayRome } from "./history";
 import { yearMessage, yearReview } from "./year-review";
@@ -15,7 +15,7 @@ const KEY = (year: string) => `saldi:year:sent:${year}`;
  * Restituisce l'anno se è partito adesso.
  */
 export async function sendYearReview(o: Overview, now = new Date()): Promise<string | null> {
-  const r = redis();
+  const r = kv();
   const today = todayRome(now);
   if (!r || !today.endsWith("-12-31")) return null;
   const year = today.slice(0, 4);

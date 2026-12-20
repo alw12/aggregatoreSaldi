@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 import {
   ACCESS_TTL,
   CODE_TTL,
@@ -32,7 +32,7 @@ type TokenRec = { grantId: string; clientId: string; resource: string | null };
 export type LogEntry = { at: string; grantId: string; clientName: string; tool: string; ok: boolean };
 
 function db() {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   return r;
 }

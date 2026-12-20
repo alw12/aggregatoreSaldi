@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Movement } from "./flows";
 import { todayRome } from "./history";
 import { creditStatuses, owedMessage, repaidMessage, type Credit, type CreditStatus } from "./credits";
@@ -12,23 +12,23 @@ export type { Credit } from "./credits";
 const KEY = "saldi:credits";
 
 export async function listCredits(): Promise<Credit[]> {
-  const r = redis();
+  const r = kv();
   if (!r) return [];
   return Object.values((await r.hgetall<Record<string, Credit>>(KEY)) ?? {});
 }
 
 export async function getCredit(id: string): Promise<Credit | null> {
-  return (await redis()?.hget<Credit>(KEY, id)) ?? null;
+  return (await kv()?.hget<Credit>(KEY, id)) ?? null;
 }
 
 export async function saveCredit(c: Credit): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   await r.hset(KEY, { [c.id]: c });
 }
 
 export async function removeCredit(id: string): Promise<void> {
-  await redis()?.hdel(KEY, id);
+  await kv()?.hdel(KEY, id);
 }
 
 /** Un credito nuovo da una spesa (o a mano, senza `m`). L'importo, se manca, è tutta la spesa. */
@@ -56,7 +56,7 @@ export async function loadCreditStatuses(moves: Movement[], today = todayRome())
  * Si chiudono anche senza Telegram, così il messaggio non arriva in ritardo quando lo colleghi.
  */
 export async function notifyRepayments(moves: Movement[]): Promise<number> {
-  const r = redis();
+  const r = kv();
   if (!r) return 0;
   const statuses = await loadCreditStatuses(moves);
   const done = statuses.filter((s) => s.settled && !s.credit.closed);
@@ -74,7 +74,7 @@ export async function notifyRepayments(moves: Movement[]): Promise<number> {
 
 /** Il lunedì mattina, una volta: chi ti deve ancora dei soldi da almeno una settimana. */
 export async function sendCreditReminder(moves: Movement[], now = new Date()): Promise<boolean> {
-  const r = redis();
+  const r = kv();
   const { weekday, hour } = romeClock(now);
   if (!r || weekday !== COACH_DAY || hour < COACH_HOUR || !telegramConfigured() || !(await telegramChat())) return false;
   const today = todayRome(now);

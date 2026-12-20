@@ -1,4 +1,6 @@
 import { Nav } from "@/app/nav";
+import { canMigrate, lastMigration } from "@/lib/migrate";
+import { postgres } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -7,14 +9,42 @@ export default async function BackupPage({ searchParams }: PageProps<"/backup">)
   const sp = await searchParams;
   const error = typeof sp.error === "string" ? sp.error : null;
   const restored = typeof sp.restored === "string" ? sp.restored : null;
+  const migrated = typeof sp.migrated === "string" ? sp.migrated : null;
+  const onPostgres = postgres() !== null;
+  const migration = canMigrate() ? { last: await lastMigration() } : null;
 
   return (
     <main className="container">
       <Nav current="/backup" />
       <h1 className="page-title">Backup</h1>
-      <p className="page-lead">Conti manuali, buoni, carte, debiti, categorie, storico e banche collegate stanno solo su Redis: tienine una copia.</p>
+      <p className="page-lead">Conti manuali, buoni, carte, debiti, categorie, storico e banche collegate stanno solo nel database{onPostgres ? " Postgres" : ""}: tienine una copia.</p>
       {error && <div className="notice error">{error}</div>}
       {restored && <div className="notice">Ripristino completato: {restored} voci riscritte.</div>}
+      {migrated && (
+        <div className="notice ok">
+          Copia completata: {migrated} voci passate da Redis a Postgres. Controlla che ci sia tutto, poi puoi scollegare Upstash dal progetto.
+        </div>
+      )}
+
+      {migration && (
+        <section className="card chart-card">
+          <div className="chart-title">Copia i dati da Redis</div>
+          <form method="post" action="/api/backup/migrate">
+            <p className="chart-note">
+              Saldi ora salva su Postgres. Questo copia tutto quello che c’era su Upstash Redis (Redis resta com’è). Le voci presenti in
+              entrambi prendono il valore di Redis.
+              {migration.last && <> Ultima copia: {new Date(migration.last.at).toLocaleString("it-IT", { timeZone: "Europe/Rome" })}, {migration.last.keys} voci.</>}
+            </p>
+            <p className="chart-note">
+              <label className="check-line">
+                <input type="checkbox" name="confirm" required />{" "}
+                {migration.last ? "Ho capito: quello che ho cambiato dopo l’ultima copia viene sostituito dai dati di Redis." : "Copia i dati da Redis a Postgres."}
+              </label>
+            </p>
+            <button className="btn btn-primary" type="submit">Copia da Redis</button>
+          </form>
+        </section>
+      )}
 
       <section className="card chart-card">
         <div className="chart-title">Scarica</div>

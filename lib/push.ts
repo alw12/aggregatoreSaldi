@@ -1,7 +1,7 @@
 import "server-only";
 import * as webpush from "web-push";
 import type { PushSubscription } from "web-push";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Alert } from "./alerts";
 
 /** Notifiche push (Web Push con chiavi VAPID): funzionano su Android e, con Saldi aggiunta alla Home, su iPhone. */
@@ -28,20 +28,20 @@ async function idOf(endpoint: string) {
 }
 
 export async function listSubscriptions(): Promise<StoredSubscription[]> {
-  const r = redis();
+  const r = kv();
   if (!r) return [];
   return Object.values((await r.hgetall<Record<string, StoredSubscription>>(SUBS)) ?? {});
 }
 
 export async function saveSubscription(sub: PushSubscription, device: string): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   const value: StoredSubscription = { endpoint: sub.endpoint, keys: sub.keys, createdAt: new Date().toISOString(), device: device.slice(0, 120) };
   await r.hset(SUBS, { [await idOf(sub.endpoint)]: value });
 }
 
 export async function removeSubscription(endpoint: string): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) return;
   await r.hdel(SUBS, await idOf(endpoint));
 }
@@ -69,7 +69,7 @@ export async function sendToAll(msg: PushMessage): Promise<number> {
 
 /** Notifica solo gli avvisi nuovi o non ricordati da una settimana. Restituisce quanti avvisi ha comunicato. */
 export async function notifyAlerts(alerts: Alert[], today: string): Promise<number> {
-  const r = redis();
+  const r = kv();
   if (!r || !alerts.length || !configured()) return 0;
   const sent = (await r.hgetall<Record<string, string>>(SENT)) ?? {};
   const cutoff = new Date(`${today}T00:00:00Z`);
@@ -95,7 +95,7 @@ export async function notifyAlerts(alerts: Alert[], today: string): Promise<numb
  * raggiungibile, errore) ci riprova i giorni dopo; una volta mandata non si ripete.
  */
 export async function sendMonthlyReport(month: string, msg: PushMessage): Promise<boolean> {
-  const r = redis();
+  const r = kv();
   if (!r || !configured()) return false;
   const key = `saldi:report:sent:${month}`;
   if (await r.get(key)) return false;

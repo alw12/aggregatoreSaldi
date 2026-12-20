@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Movement } from "./flows";
 
 /**
@@ -27,27 +27,27 @@ export function asMovement(m: ManualMove): Movement {
 }
 
 export async function listManualMoves(): Promise<ManualMove[]> {
-  const r = redis();
+  const r = kv();
   if (!r) return [];
   const data = await r.hgetall<Record<string, ManualMove>>(KEY);
   return Object.values(data ?? {}).sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export async function getManualMove(id: string): Promise<ManualMove | null> {
-  const r = redis();
+  const r = kv();
   if (!r || !isManualId(id)) return null;
   return (await r.hget<ManualMove>(KEY, id)) ?? null;
 }
 
 export async function saveManualMove(m: ManualMove): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   if (!isManualId(m.id)) throw new Error("Solo i movimenti scritti a mano si salvano qui");
   await r.hset(KEY, { [m.id]: m });
 }
 
 export async function removeManualMove(id: string): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) return;
   await r.hdel(KEY, id);
 }

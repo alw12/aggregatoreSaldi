@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 
 /** Cose che possiedi, con un valore stimato a mano. Sezione a parte: non entrano nel patrimonio netto. */
 export const CATEGORIES = [
@@ -27,26 +27,26 @@ export type Possession = {
 const KEY = "saldi:beni";
 
 export async function listPossessions(): Promise<Possession[]> {
-  const r = redis();
+  const r = kv();
   if (!r) return [];
   const data = await r.hgetall<Record<string, Possession>>(KEY);
   return Object.values(data ?? {}).sort((a, b) => b.value - a.value);
 }
 
 export async function getPossession(id: string): Promise<Possession | null> {
-  const r = redis();
+  const r = kv();
   if (!r) return null;
   return (await r.hget<Possession>(KEY, id)) ?? null;
 }
 
 export async function savePossession(p: Possession): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   await r.hset(KEY, { [p.id]: p });
 }
 
 export async function removePossession(id: string): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) return;
   await r.hdel(KEY, id);
 }

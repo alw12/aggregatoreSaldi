@@ -19,7 +19,7 @@ import { sendCreditReminder } from "@/lib/credit-store";
 import { sendTripEvening } from "@/lib/trip-store";
 import { sendNoSpendEvening } from "@/lib/no-spend-send";
 import { backupToGitHub } from "@/lib/backup";
-import { redis } from "@/lib/store";
+import { kv, postgres } from "@/lib/store";
 import { computeAndStoreHealth } from "@/lib/health-store";
 import { sendSubReminders } from "@/lib/extras-store";
 
@@ -82,12 +82,14 @@ export async function GET(request: NextRequest) {
   }
   // A parte: un backup fallito non deve far perdere il resto, né il resto bloccare il backup
   try {
-    const r = redis();
+    const r = kv();
     const done = r ? await backupToGitHub(r, today) : null;
     if (done) run.backup = done;
   } catch (e) {
     run.backupError = e instanceof Error ? e.message.slice(0, 300) : String(e);
   }
+  // Postgres: via le chiavi scadute (già invisibili, ma occupano spazio)
+  await postgres()?.purge().catch(() => 0);
   await saveCronRun(run);
   // Un errore non deve passare inosservato fino alla prossima volta che apri Avvisi
   const failure = cronFailureMessage(run);

@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Movement } from "./flows";
 import { listGoals } from "./goal-store";
 import { getBudget } from "./budget-store";
@@ -16,7 +16,7 @@ const KEY = (m: Movement) => `saldi:tg:salary:${salaryKey(m)}`;
  * non risponde si toglie e ci si riprova alla lettura dopo. Restituisce quanti messaggi sono partiti.
  */
 export async function notifySalary(moves: Movement[]): Promise<number> {
-  const r = redis();
+  const r = kv();
   if (!r || !telegramConfigured() || !(await telegramChat())) return 0;
   const today = todayRome();
   const found = newSalaries(moves, await notifySince(), today);

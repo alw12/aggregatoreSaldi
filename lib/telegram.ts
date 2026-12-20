@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 import { todayRome } from "./history";
 import { COMMANDS, type Button } from "./bot-commands";
 
@@ -44,7 +44,7 @@ export async function tgApi<T>(method: string, body: Record<string, unknown> = {
 export async function telegramChat(): Promise<string | null> {
   const env = process.env.TELEGRAM_CHAT_ID?.trim();
   if (env) return env;
-  return (await redis()?.get<string | number>(CHAT))?.toString() ?? null;
+  return (await kv()?.get<string | number>(CHAT))?.toString() ?? null;
 }
 
 /** Tastiera sotto il messaggio nel formato di Telegram. */
@@ -64,7 +64,7 @@ export async function sendTelegram(html: string, buttons?: Button[][], chat?: st
 }
 
 async function markSince(): Promise<void> {
-  await redis()?.set(SINCE, todayRome(), { nx: true });
+  await kv()?.set(SINCE, todayRome(), { nx: true });
 }
 
 /** Segreto che Telegram rimanda in ogni chiamata al webhook: derivato dal token del bot e da AUTH_SECRET. */
@@ -82,7 +82,7 @@ export async function setupBot(origin: string): Promise<void> {
   await tgApi("setWebhook", { url, secret_token: await webhookSecret(), allowed_updates: ["message", "callback_query"], drop_pending_updates: true });
   await tgApi("setMyCommands", { commands: COMMANDS.map(([command, description]) => ({ command, description })), language_code: "" });
   await tgApi("setChatMenuButton", { menu_button: { type: "commands" } });
-  await redis()?.set(HOOK, url);
+  await kv()?.set(HOOK, url);
 }
 
 /**
@@ -90,7 +90,7 @@ export async function setupBot(origin: string): Promise<void> {
  * altrimenti SALDI_URL o il dominio di produzione di Vercel. null se non è in https (Telegram li rifiuta).
  */
 export async function siteUrl(): Promise<string | null> {
-  const hook = await redis()?.get<string>(HOOK).catch(() => null);
+  const hook = await kv()?.get<string>(HOOK).catch(() => null);
   const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
   const url = hook?.replace(/\/api\/telegram\/webhook$/, "") || process.env.SALDI_URL?.trim() || (vercel ? `https://${vercel}` : "");
   return url.startsWith("https://") ? url.replace(/\/+$/, "") : null;
@@ -98,7 +98,7 @@ export async function siteUrl(): Promise<string | null> {
 
 /** Primo passo del collegamento: un codice valido 15 minuti e il link che apre il bot con "/start <codice>". */
 export async function startLink(): Promise<{ url: string; bot: string }> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   const me = await tgApi<{ username: string }>("getMe");
   const code = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
@@ -108,7 +108,7 @@ export async function startLink(): Promise<{ url: string; bot: string }> {
 
 /** Salva la chat che ha mandato il codice giusto. Usato dal webhook e dalla lettura dei messaggi. */
 export async function linkChat(chatId: string, text: string): Promise<boolean> {
-  const r = redis();
+  const r = kv();
   if (!r) return false;
   const code = await r.get<string>(CODE);
   if (!code || text.trim() !== `/start ${code}`) return false;
@@ -146,7 +146,7 @@ export async function confirmLink(): Promise<{ linked: boolean }> {
 
 export async function unlinkTelegram(): Promise<void> {
   await tgApi("deleteWebhook", {}).catch(() => undefined);
-  await redis()?.del(CHAT, SINCE, HOOK);
+  await kv()?.del(CHAT, SINCE, HOOK);
 }
 
 export type TelegramStatus = { configured: boolean; linked: boolean; fromEnv: boolean; commands: boolean };
@@ -154,12 +154,12 @@ export type TelegramStatus = { configured: boolean; linked: boolean; fromEnv: bo
 export async function telegramStatus(origin?: string): Promise<TelegramStatus> {
   const fromEnv = !!process.env.TELEGRAM_CHAT_ID?.trim();
   const configured = telegramConfigured();
-  const [chat, hook] = configured ? await Promise.all([telegramChat().catch(() => null), redis()?.get<string>(HOOK).catch(() => null)]) : [null, null];
+  const [chat, hook] = configured ? await Promise.all([telegramChat().catch(() => null), kv()?.get<string>(HOOK).catch(() => null)]) : [null, null];
   return { configured, linked: !!chat, fromEnv, commands: !!hook && (!origin || hook === `${origin}/api/telegram/webhook`) };
 }
 
 /** Il giorno da cui comunicare le spese; con TELEGRAM_CHAT_ID (senza collegamento dalla pagina) è il primo controllo. */
 export async function notifySince(): Promise<string> {
   await markSince();
-  return (await redis()?.get<string>(SINCE)) ?? todayRome();
+  return (await kv()?.get<string>(SINCE)) ?? todayRome();
 }
