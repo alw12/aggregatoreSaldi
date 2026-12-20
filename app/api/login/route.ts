@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_COOKIE, authCookieOptions, checkPassword, createAuthToken } from "@/lib/auth";
 import { kv } from "@/lib/store";
+import { pseudonym } from "@/lib/kv-crypto";
 
 const MAX_FAILS = 10;
 const LOCK_SECONDS = 15 * 60;
@@ -21,7 +22,8 @@ export async function POST(request: NextRequest) {
   // Su Vercel il primo indirizzo di x-forwarded-for è quello del client. Senza Redis niente limite.
   const ip = (request.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
   const r = kv();
-  const failKey = `saldi:login:fail:${ip}`;
+  // L'indirizzo IP non si salva: solo un'impronta (HMAC) che basta a contare i tentativi
+  const failKey = `saldi:login:fail:${pseudonym(process.env.AUTH_SECRET ?? "saldi", ip)}`;
   if (r && ((await r.get<number>(failKey)) ?? 0) >= MAX_FAILS) return fail("locked");
 
   const role = await checkPassword(password);

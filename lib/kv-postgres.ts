@@ -479,6 +479,11 @@ export class PostgresKv implements Kv, KvWrites<Promise<unknown>> {
     return out;
   }
 
+  /** Spazio occupato dal database, in byte (il piano gratuito di Neon ne dà 1 GB). */
+  size(): Promise<number> {
+    return this.run({ text: "select pg_database_size(current_database())::bigint as n", params: [], map: (rows) => num(rows[0]?.n) });
+  }
+
   /** Toglie davvero chiavi scadute e contenitori vuoti (che già valgono come inesistenti). */
   purge(): Promise<number> {
     return this.run({

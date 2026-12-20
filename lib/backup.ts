@@ -1,13 +1,25 @@
 import "server-only";
 import type { Kv } from "./kv-types";
 import { PostgresKv } from "./kv-postgres";
+import { dataKeyFrom, open, seal, type DataKey } from "./kv-crypto";
 
 export type BackupEntry = { type: "string" | "hash" | "list" | "set" | "zset"; value: unknown; ttl?: number };
 export type Backup = { exportedAt: string; data: Record<string, BackupEntry> };
 
 const TYPES = new Set(["string", "hash", "list", "set", "zset"]);
-/** Lock, prezzi in cache e sfide delle passkey (5 minuti) si ricreano da soli: non servono nel backup. */
-const SKIP = [/^saldi:bal:lock:/, /^saldi:px:/, /^saldi:passkey:ch:/];
+/**
+ * Lock, prezzi in cache, sfide delle passkey (5 minuti) e contatori dei tentativi si ricreano da
+ * soli: non servono nel backup. Il segno della cifratura riguarda l'archivio, non i dati.
+ */
+const SKIP = [/^saldi:bal:lock:/, /^saldi:px:/, /^saldi:passkey:ch:/, /^saldi:login:fail:/, /^saldi:oauth:reg-count$/, /^saldi:crypto$/];
+
+/** Backup cifrato con SALDI_DATA_KEY (quello su GitHub, o scaricato con ?cifrato=1). */
+export type SealedBackup = { saldi: "backup-cifrato"; keyId: string; exportedAt: string; payload: string };
+const BACKUP_AAD = "saldi-backup";
+
+export function sealBackup(b: Backup, k: DataKey): SealedBackup {
+  return { saldi: "backup-cifrato", keyId: k.id, exportedAt: b.exportedAt, payload: seal(k, b, BACKUP_AAD) };
+}
 
 /** Quello che serve per leggere tutto: Postgres e il vecchio Upstash Redis rispondono entrambi. */
 type Source = Pick<Kv, "scan" | "type" | "get" | "hgetall" | "lrange" | "smembers" | "zrange" | "ttl">;
@@ -51,12 +63,22 @@ export async function exportAll(r: Source | Kv): Promise<Backup> {
 }
 
 /** Controlla che il file sia un backup di Saldi prima di scrivere qualsiasi cosa. Lancia un errore leggibile. */
-export function parseBackup(text: string): Backup {
+export function parseBackup(text: string, key: DataKey | null = null): Backup {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
     throw new Error("Il file non è un JSON valido");
+  }
+  const sealed = raw as Partial<SealedBackup> | null;
+  if (sealed?.saldi === "backup-cifrato") {
+    if (!key) throw new Error("Il backup è cifrato: serve SALDI_DATA_KEY");
+    if (sealed.keyId !== key.id) throw new Error("Il backup è cifrato con un'altra chiave (SALDI_DATA_KEY diversa)");
+    try {
+      raw = open(key, String(sealed.payload), BACKUP_AAD);
+    } catch {
+      throw new Error("Il backup cifrato non si decifra: file rovinato o chiave sbagliata");
+    }
   }
   const b = raw as Partial<Backup>;
   if (!b || typeof b.exportedAt !== "string" || !b.data || typeof b.data !== "object") throw new Error("Il file non è un backup di Saldi");
@@ -139,7 +161,10 @@ export async function backupToGitHub(r: Kv, today: string): Promise<string | nul
   if (!current.ok && current.status !== 404) throw new Error(`GitHub ${current.status} leggendo il backup precedente`);
   const sha = current.ok ? ((await current.json()) as { sha?: string }).sha : undefined;
 
-  const content = Buffer.from(JSON.stringify(await exportAll(r), null, 1)).toString("base64");
+  // Su GitHub va cifrato se c'è la chiave: il file esce dall'app e finisce da un terzo
+  const backup = await exportAll(r);
+  const key = dataKeyFrom(process.env.SALDI_DATA_KEY);
+  const content = Buffer.from(JSON.stringify(key ? sealBackup(backup, key) : backup, null, 1)).toString("base64");
   const res = await fetch(url, {
     method: "PUT",
     headers: { ...headers, "Content-Type": "application/json" },

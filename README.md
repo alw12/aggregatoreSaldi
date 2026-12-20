@@ -85,14 +85,21 @@ Chiavi Redis nuove: `saldi:debts:alternatives`, `saldi:catpatterns`, `saldi:catc
 
 ## Storage
 
-I dati stanno su Postgres (Neon, via il driver HTTP serverless) in una tabella sola, `kv(key, type, value jsonb, expires_at)`: ogni chiave `saldi:*` è una riga e il valore è JSON, quindi si può leggere e interrogare in SQL (es. `select key, value from kv where key like 'saldi:debts%'`). Il codice usa gli stessi comandi di prima (`get`, `set`, `hset`, `hgetall`, …): `kv()` in `lib/store.ts` restituisce l'adattatore di `lib/kv-postgres.ts`, che traduce ogni comando in un'istruzione SQL sola (atomica anche con più richieste insieme). Le scadenze sono una colonna, il job giornaliero toglie le righe scadute. Senza `DATABASE_URL` Saldi usa ancora Upstash Redis, se configurato.
+Due archivi, scelti chiave per chiave (`lib/kv-routes.ts`):
 
-### Migrazione da Upstash Redis
+- **Postgres (Neon)**: i dati a lungo termine (conti, sessioni bancarie, movimenti archiviati, impostazioni, storico, cedolini…), in una tabella sola `kv(key, type, value jsonb, expires_at)` (`lib/kv-postgres.ts`).
+- **Redis (Upstash)**: i dati a breve termine, che scadono da soli: lock, cache di movimenti e prezzi, codici e token OAuth, sfide delle passkey, tentativi di accesso, segni di "avviso già mandato", i punti della giornata del grafico (35 giorni).
 
-1. Su Vercel collega un database **Neon** al progetto (Storage ▸ Marketplace ▸ Neon). Lascia collegato anche Upstash.
-2. Rifai il deploy: da qui Saldi salva su Postgres (vuoto finché non copi i dati).
-3. Apri **Backup** ▸ *Copia i dati da Redis*: copia tutte le chiavi com'erano, scadenze comprese. Redis non viene toccato e la copia si può rifare.
-4. Controlla che ci sia tutto, poi scollega Upstash dal progetto.
+Il codice usa gli stessi comandi alla Redis (`get`, `set`, `hset`, `hgetall`, …) attraverso `kv()` in `lib/store.ts`; `RoutedKv` (`lib/kv-routed.ts`) manda ogni chiave al suo archivio. Con un solo archivio configurato va tutto lì.
+
+### Cifratura e privacy
+
+Con `SALDI_DATA_KEY` tutto viene cifrato nell'app prima di arrivare a Neon o a Upstash (`lib/kv-encrypted.ts`, `lib/kv-crypto.ts`): AES-256-GCM autenticata, IV casuale per i valori, legati alla chiave in cui stanno; nomi dei campi degli hash e membri dei set cifrati in modo deterministico (come AES-SIV), così si possono ancora cercare. Restano in chiaro solo i nomi delle chiavi (`saldi:budget`, `saldi:txa:<id conto>:<anno>`…), le date dei punti del grafico e i contatori dei tentativi. Il backup settimanale su GitHub è cifrato con la stessa chiave; quello scaricato dalla pagina Backup è in chiaro, o cifrato con *Scarica cifrato*. L'IP dei tentativi di accesso falliti non si salva: solo un'impronta HMAC, per 15 minuti.
+
+- Chiave: `openssl rand -base64 32`, oppure una password casuale di almeno 32 caratteri dal gestore di password. **Salvala anche nel gestore di password**: senza, i dati e i backup cifrati non si leggono più.
+- Dopo averla aggiunta su Vercel e rifatto il deploy: **Backup ▸ Riorganizza e cifra** riscrive tutto cifrato nell'archivio giusto e cancella le copie in chiaro rimaste (anche quelle su Redis dei dati passati a Postgres). Fino ad allora l'app legge sia i dati cifrati sia quelli in chiaro.
+- Neon e Upstash tengono per un po' le versioni precedenti (ripristino a un istante passato, backup interni): le copie in chiaro di prima spariscono da lì con i loro tempi.
+- Regione: oggi database e funzioni sono negli Stati Uniti (`iad1`). Per tenere i dati nell'Unione europea servono un database Neon e uno Upstash nuovi in `fra1` (la regione non si cambia dopo la creazione) e `"regions": ["fra1"]` in `vercel.json`.
 
 ## Setup
 
@@ -106,11 +113,12 @@ I dati stanno su Postgres (Neon, via il driver HTTP serverless) in una tabella s
 
 ### 2. Vercel
 1. Importa il repo su Vercel.
-2. Storage → Marketplace → **Neon** (Postgres, piano free) → collegalo al progetto (imposta `DATABASE_URL`). La tabella si crea da sola al primo avvio.
+2. Storage → Marketplace → **Neon** (Postgres, piano free) e **Upstash Redis** (piano free), meglio in `fra1` → collegali al progetto (impostano `DATABASE_URL` e `KV_REST_API_URL` / `KV_REST_API_TOKEN`). La tabella Postgres si crea da sola al primo avvio.
 3. Environment Variables:
    - `APP_PASSWORD`: la tua password
    - `BOT_PASSWORD` (opzionale): password dell'utente bot
    - `AUTH_SECRET`: `openssl rand -base64 48`
+   - `SALDI_DATA_KEY`: `openssl rand -base64 32`, la chiave che cifra i dati (tienine una copia nel gestore di password)
    - `EB_APP_ID`: Application ID
    - `EB_PRIVATE_KEY`: `base64 -w0 chiave.pem` (Linux) / `base64 -i chiave.pem` (macOS)
    - `SYNC_TOKEN` (facoltativo): `openssl rand -hex 32`, per la sincronizzazione automatica del portafoglio
