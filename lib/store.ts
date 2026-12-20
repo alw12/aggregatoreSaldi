@@ -4,6 +4,10 @@ import { Redis } from "@upstash/redis";
 import { neon } from "@neondatabase/serverless";
 import { PostgresKv, type Row } from "./kv-postgres";
 import type { Kv } from "./kv-types";
+import { RoutedKv } from "./kv-routed";
+import { isShortLived } from "./kv-routes";
+import { EncryptedKv } from "./kv-encrypted";
+import { dataKeyFrom, type DataKey } from "./kv-crypto";
 
 export type StoredAccount = {
   uid: string;
@@ -31,41 +35,93 @@ export function databaseUrl(): string | null {
   );
 }
 
-/** Il vecchio Upstash Redis, se le sue variabili ci sono ancora: serve solo a copiare i dati su Postgres. */
+/** Upstash Redis: i dati a breve termine (lib/kv-routes.ts). */
 export function upstash(): Redis | null {
   // Priorità: variabili create dall'integrazione Vercel con prefisso SALDI, poi quelle standard
   const url =
     process.env.SALDI_KV_REST_API_URL ?? process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
   const token =
     process.env.SALDI_KV_REST_API_TOKEN ?? process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
-  return url && token ? new Redis({ url, token }) : null;
+  if (!url || !token) return null;
+  if (redisClient?.url !== url) redisClient = { url, client: new Redis({ url, token }) };
+  return redisClient.client;
 }
+let redisClient: { url: string; client: Redis } | null = null;
 
-let pg: { url: string; kv: PostgresKv } | null = null;
+const pgByUrl = new Map<string, PostgresKv>();
 
 /** Postgres via HTTP (driver serverless di Neon): niente connessioni da tenere aperte fra una richiesta e l'altra. */
+export function postgresAt(url: string): PostgresKv {
+  let kv = pgByUrl.get(url);
+  if (!kv) {
+    const sql = neon(url);
+    kv = new PostgresKv({
+      query: (s) => sql.query(s.text, s.params) as Promise<Row[]>,
+      transaction: (ss) => sql.transaction(ss.map((s) => sql.query(s.text, s.params))) as Promise<Row[][]>,
+    });
+    pgByUrl.set(url, kv);
+  }
+  return kv;
+}
+
+/** Il database Postgres in uso (databaseUrl()). */
 export function postgres(): PostgresKv | null {
   const url = databaseUrl();
-  if (!url) return null;
-  if (pg?.url !== url) {
-    const sql = neon(url);
-    pg = {
-      url,
-      kv: new PostgresKv({
-        query: (s) => sql.query(s.text, s.params) as Promise<Row[]>,
-        transaction: (ss) => sql.transaction(ss.map((s) => sql.query(s.text, s.params))) as Promise<Row[][]>,
-      }),
-    };
-  }
-  return pg.kv;
+  return url ? postgresAt(url) : null;
+}
+
+/** Lo stesso database anche se un indirizzo passa dal pooler di Neon e l'altro no. */
+export function sameDatabase(a: string, b: string): boolean {
+  const id = (u: string) => {
+    try {
+      const x = new URL(u);
+      return `${x.hostname.replace("-pooler.", ".")}${x.port ? `:${x.port}` : ""}${x.pathname}`;
+    } catch {
+      return u;
+    }
+  };
+  return id(a) === id(b);
 }
 
 /**
- * Dove Saldi salva i dati: Postgres se è configurato, altrimenti (fino alla migrazione) Upstash Redis,
- * che risponde agli stessi comandi.
+ * Il database di prima, quando se ne collega uno nuovo col prefisso SALDI (es. per spostarlo in UE):
+ * SALDI_PREVIOUS_DATABASE_URL se c'è, altrimenti le variabili senza prefisso della vecchia integrazione.
+ */
+export function previousDatabaseUrl(): string | null {
+  const current = databaseUrl();
+  if (!current) return null;
+  const candidates = [process.env.SALDI_PREVIOUS_DATABASE_URL, process.env.DATABASE_URL, process.env.POSTGRES_URL];
+  return candidates.find((u): u is string => !!u && !sameDatabase(u, current)) ?? null;
+}
+
+/** La chiave di cifratura dei dati (SALDI_DATA_KEY); null se non è impostata. */
+export function dataKey(): DataKey | null {
+  return dataKeyFrom(process.env.SALDI_DATA_KEY);
+}
+
+/** Gli archivi senza cifratura: Postgres e Redis insieme se ci sono entrambi, altrimenti quello che c'è. */
+export function plainKv(): Kv | null {
+  const long = postgres();
+  const short = upstash() as unknown as Kv | null;
+  if (long && short) return new RoutedKv(long, short, isShortLived);
+  return long ?? short;
+}
+
+let composed: { sig: string; kv: Kv | null } | null = null;
+
+/**
+ * Dove Saldi salva i dati: a lungo termine su Postgres (Neon), a breve termine (lock, cache, token,
+ * avvisi già mandati) su Redis (Upstash); con SALDI_DATA_KEY tutto cifrato prima di uscire dall'app.
+ * Con un solo archivio configurato va tutto lì.
  */
 export function kv(): Kv | null {
-  return postgres() ?? (upstash() as unknown as Kv | null);
+  const sig = [databaseUrl(), upstash() ? "r" : "", process.env.SALDI_DATA_KEY ?? ""].join("|");
+  if (composed?.sig !== sig) {
+    const base = plainKv();
+    const key = dataKey();
+    composed = { sig, kv: base && key ? new EncryptedKv(base, key) : base };
+  }
+  return composed.kv;
 }
 
 export function hasStore(): boolean {
