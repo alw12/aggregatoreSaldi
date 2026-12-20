@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { ProfileAvatar } from "./profile-avatar";
 import { BottomNav } from "./bottom-nav";
 import { Icon } from "./icons";
 import { PrivacyToggle } from "./privacy";
@@ -45,6 +47,9 @@ export function Nav({ current }: { current: string }) {
             <span className="sr-only">Cerca tra i movimenti</span>
           </Link>
           <PrivacyToggle />
+          <Suspense fallback={<ProfileAvatar.Fallback />}>
+            <ProfileAvatar />
+          </Suspense>
           <form method="post" action="/api/refresh">
             <button className="btn btn-quiet icon-btn" type="submit" title="Rileggi saldi e prezzi">
               <Icon name="refresh" size={20} />

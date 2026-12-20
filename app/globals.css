@@ -1768,3 +1768,18 @@ a.tile-link::after, .yr-link::after { box-shadow: 0 16px 36px rgb(0 0 0 / .5); }
 @keyframes grow-y { from { transform: scaleY(0); } }
 
 [data-private] :is(.row-fold-body strong, .inline-form input, .mv-fact strong, .pill, .stack-value, .pay-card-figs, .ring-value, .bond-figs, .due-next-amt, .vbar-score) { filter: blur(7px); user-select: none; }
+
+/* ── Profilo: foto tonda o iniziali, in testata e nella pagina ── */
+.avatar {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; overflow: hidden;
+  width: 32px; height: 32px; border-radius: 999px; font-size: 13px; font-weight: 600; letter-spacing: .02em;
+  color: var(--accent-text); background: linear-gradient(135deg, var(--accent), var(--accent-2));
+}
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avatar-lg { width: 96px; height: 96px; font-size: 32px; }
+.tools .avatar-btn { padding: 3px; min-width: 40px; }
+.profile-card { display: flex; align-items: center; gap: 16px; }
+.profile-name { font-size: 20px; font-weight: 600; }
+.profile-photo-field { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.profile-photo-pick { display: grid; gap: 8px; flex: 1; min-width: 200px; }
+.profile-photo-pick .form-hint { margin: 0; }
