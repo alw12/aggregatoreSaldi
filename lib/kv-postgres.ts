@@ -16,6 +16,8 @@ import type { Kv, KvMulti, KvType, KvWrites, ScoreMember, SetOptions, ZRangeOpti
  */
 
 export type Row = Record<string, unknown>;
+/** Una riga della tabella com'è, per copiarla da un database all'altro. */
+export type RawRow = { key: string; type: KvType; value: unknown; expires_at: string | null };
 export type Stmt = { text: string; params: unknown[] };
 /** Il collegamento al database: Neon via HTTP in produzione, PGlite nei test. */
 export interface Sql {
@@ -477,6 +479,35 @@ export class PostgresKv implements Kv, KvWrites<Promise<unknown>> {
       out[r.key as string] = { type, value, ...(r.ttl != null ? { ttl: num(r.ttl) } : {}) };
     }
     return out;
+  }
+
+  /** Le righe vive così come sono (anche cifrate), a pagine in ordine di chiave: per copiarle in un altro database. */
+  rows(after: string, limit: number): Promise<RawRow[]> {
+    return this.run({
+      text: `select key, type, value, expires_at from kv where ${live("kv")} and key > $1 order by key limit $2`,
+      params: [after, limit],
+      map: (rows) =>
+        rows.map((r) => ({
+          key: r.key as string,
+          type: r.type as KvType,
+          value: r.value,
+          expires_at: r.expires_at == null ? null : new Date(r.expires_at as string | Date).toISOString(),
+        })),
+    });
+  }
+
+  /** Scrive le righe di rows() così come sono, sostituendo quelle con la stessa chiave. */
+  load(rows: RawRow[]): Promise<number> {
+    if (!rows.length) return Promise.resolve(0);
+    return this.run({
+      text: `insert into kv (key, type, value, expires_at)
+          select key, type, value, expires_at
+          from jsonb_to_recordset($1::jsonb) as r(key text, type text, value jsonb, expires_at timestamptz)
+        on conflict (key) do update set type = excluded.type, value = excluded.value, expires_at = excluded.expires_at
+        returning 1`,
+      params: [JSON.stringify(rows)],
+      map: (r) => r.length,
+    });
   }
 
   /** Spazio occupato dal database, in byte (il piano gratuito di Neon ne dà 1 GB). */

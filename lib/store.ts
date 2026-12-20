@@ -48,23 +48,50 @@ export function upstash(): Redis | null {
 }
 let redisClient: { url: string; client: Redis } | null = null;
 
-let pg: { url: string; kv: PostgresKv } | null = null;
+const pgByUrl = new Map<string, PostgresKv>();
 
 /** Postgres via HTTP (driver serverless di Neon): niente connessioni da tenere aperte fra una richiesta e l'altra. */
+export function postgresAt(url: string): PostgresKv {
+  let kv = pgByUrl.get(url);
+  if (!kv) {
+    const sql = neon(url);
+    kv = new PostgresKv({
+      query: (s) => sql.query(s.text, s.params) as Promise<Row[]>,
+      transaction: (ss) => sql.transaction(ss.map((s) => sql.query(s.text, s.params))) as Promise<Row[][]>,
+    });
+    pgByUrl.set(url, kv);
+  }
+  return kv;
+}
+
+/** Il database Postgres in uso (databaseUrl()). */
 export function postgres(): PostgresKv | null {
   const url = databaseUrl();
-  if (!url) return null;
-  if (pg?.url !== url) {
-    const sql = neon(url);
-    pg = {
-      url,
-      kv: new PostgresKv({
-        query: (s) => sql.query(s.text, s.params) as Promise<Row[]>,
-        transaction: (ss) => sql.transaction(ss.map((s) => sql.query(s.text, s.params))) as Promise<Row[][]>,
-      }),
-    };
-  }
-  return pg.kv;
+  return url ? postgresAt(url) : null;
+}
+
+/** Lo stesso database anche se un indirizzo passa dal pooler di Neon e l'altro no. */
+export function sameDatabase(a: string, b: string): boolean {
+  const id = (u: string) => {
+    try {
+      const x = new URL(u);
+      return `${x.hostname.replace("-pooler.", ".")}${x.port ? `:${x.port}` : ""}${x.pathname}`;
+    } catch {
+      return u;
+    }
+  };
+  return id(a) === id(b);
+}
+
+/**
+ * Il database di prima, quando se ne collega uno nuovo col prefisso SALDI (es. per spostarlo in UE):
+ * SALDI_PREVIOUS_DATABASE_URL se c'è, altrimenti le variabili senza prefisso della vecchia integrazione.
+ */
+export function previousDatabaseUrl(): string | null {
+  const current = databaseUrl();
+  if (!current) return null;
+  const candidates = [process.env.SALDI_PREVIOUS_DATABASE_URL, process.env.DATABASE_URL, process.env.POSTGRES_URL];
+  return candidates.find((u): u is string => !!u && !sameDatabase(u, current)) ?? null;
 }
 
 /** La chiave di cifratura dei dati (SALDI_DATA_KEY); null se non è impostata. */

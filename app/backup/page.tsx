@@ -10,6 +10,7 @@ export default async function BackupPage({ searchParams }: PageProps<"/backup">)
   const restored = typeof sp.restored === "string" ? sp.restored : null;
   const reorganized = typeof sp.reorganized === "string" ? sp.reorganized : null;
   const removed = typeof sp.removed === "string" ? sp.removed : "0";
+  const copied = typeof sp.copied === "string" ? sp.copied : null;
   const st = await storageStatus();
   const enc = st.encryption;
   const toDo = (enc.on && !enc.done) || st.misplaced > 0;
@@ -28,6 +29,41 @@ export default async function BackupPage({ searchParams }: PageProps<"/backup">)
         </div>
       )}
 
+      {copied && (
+        <div className="notice ok">Copia completata: {copied} voci passate dal database di prima a quello nuovo.</div>
+      )}
+
+      {st.previous && (
+        <section className="card chart-card">
+          <div className="chart-title">Database nuovo collegato</div>
+          <p className="chart-note">
+            Saldi ora usa il database {st.long?.region ? <>in <strong>{st.long.region}</strong></> : "nuovo"}; quello di prima
+            {st.previous.region ? <> (<strong>{st.previous.region}</strong>)</> : ""} è ancora collegato.{" "}
+            {st.previous.copied ? (
+              <>
+                Dati copiati il {new Date(st.previous.copied.at).toLocaleString("it-IT", { timeZone: "Europe/Rome" })} ({st.previous.copied.keys} voci):
+                controlla che ci sia tutto, poi elimina il database di prima su Vercel.
+              </>
+            ) : (
+              <>Copia i dati qui sotto, poi elimina il database di prima su Vercel.</>
+            )}
+          </p>
+          <form method="post" action="/api/backup/copy-db">
+            <p className="chart-note">
+              Riscrive nel database nuovo ogni voce di quello di prima, così com’è (i dati cifrati restano cifrati). Le voci scritte solo nel nuovo restano.
+            </p>
+            <p className="chart-note">
+              <label className="check-line">
+                <input type="checkbox" name="confirm" required /> Copia i dati dal database di prima.
+              </label>
+            </p>
+            <button className={st.previous.copied ? "btn" : "btn btn-primary"} type="submit">
+              {st.previous.copied ? "Copia di nuovo" : "Copia i dati"}
+            </button>
+          </form>
+        </section>
+      )}
+
       <section className="card chart-card">
         <div className="chart-title">Dove e come sono salvati</div>
         <ul className="chart-note">
@@ -43,7 +79,7 @@ export default async function BackupPage({ searchParams }: PageProps<"/backup">)
           </li>
           {st.long && (
             <li>
-              <strong>Dati a lungo termine</strong> (conti, movimenti, impostazioni, storico): Postgres (Neon)
+              <strong>Dati a lungo termine</strong> (conti, movimenti, impostazioni, storico): Postgres (Neon{st.long.region ? `, ${st.long.region}` : ""})
               {st.long.bytes !== null && <>, {mb(st.long.bytes)} su {mb(st.long.limit)}</>}
             </li>
           )}
