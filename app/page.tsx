@@ -102,9 +102,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       <main className="container">
         <Nav current="/" />
         <div className="notice">
-          Storage non configurato. Su Vercel aggiungi un database <strong>Upstash Redis</strong> dal Marketplace
-          (Storage ▸ Upstash ▸ Redis) e collegalo al progetto: le variabili <code>KV_REST_API_URL</code> e{" "}
-          <code>KV_REST_API_TOKEN</code> vengono impostate in automatico.
+          Storage non configurato. Su Vercel aggiungi un database <strong>Neon Postgres</strong> dal Marketplace
+          (Storage ▸ Neon) e collegalo al progetto: la variabile <code>DATABASE_URL</code> viene impostata in automatico.
         </div>
       </main>
     );

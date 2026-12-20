@@ -10,7 +10,7 @@ import {
 } from "@simplewebauthn/server";
 import { isoBase64URL } from "@simplewebauthn/server/helpers";
 import type { NextRequest, NextResponse } from "next/server";
-import { redis } from "./store";
+import { kv } from "./store";
 
 /**
  * Passkey del proprietario (WebAuthn): entrano con impronta, volto o PIN del dispositivo al posto della password.
@@ -35,14 +35,14 @@ const RP_NAME = "Saldi";
 const USER_ID = new TextEncoder().encode("saldi-owner");
 
 export async function listPasskeys(): Promise<StoredPasskey[]> {
-  const r = redis();
+  const r = kv();
   if (!r) return [];
   const data = await r.hgetall<Record<string, StoredPasskey>>(KEY);
   return Object.values(data ?? {}).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 export async function removePasskey(id: string): Promise<void> {
-  await redis()?.hdel(KEY, id);
+  await kv()?.hdel(KEY, id);
 }
 
 /** rpID e origine dalla richiesta: la passkey vale per il dominio da cui la registri (su Vercel, quello di produzione). */
@@ -51,7 +51,7 @@ function party(request: NextRequest) {
 }
 
 async function saveChallenge(res: NextResponse, purpose: "reg" | "auth", challenge: string) {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   const id = crypto.randomUUID();
   await r.set(`saldi:passkey:ch:${id}`, { purpose, challenge }, { ex: CHALLENGE_SECONDS });
@@ -60,7 +60,7 @@ async function saveChallenge(res: NextResponse, purpose: "reg" | "auth", challen
 
 /** La sfida della richiesta, consumata: un secondo tentativo con la stessa non passa. */
 async function takeChallenge(request: NextRequest, purpose: "reg" | "auth"): Promise<string | null> {
-  const r = redis();
+  const r = kv();
   const id = request.cookies.get(CHALLENGE_COOKIE)?.value;
   if (!r || !id || !/^[0-9a-f-]{36}$/.test(id)) return null;
   const v = await r.getdel<{ purpose: string; challenge: string }>(`saldi:passkey:ch:${id}`);
@@ -99,7 +99,7 @@ export async function verifyRegistration(request: NextRequest, response: Registr
     createdAt: new Date().toISOString(),
     lastUsedAt: null,
   };
-  await redis()!.hset(KEY, { [pk.id]: pk });
+  await kv()!.hset(KEY, { [pk.id]: pk });
   return pk;
 }
 
@@ -114,7 +114,7 @@ export async function authenticationOptions(request: NextRequest, res: NextRespo
 /** true se la risposta è firmata da una passkey registrata; aggiorna contatore e ultimo uso. */
 export async function verifyAuthentication(request: NextRequest, response: AuthenticationResponseJSON): Promise<boolean> {
   const expectedChallenge = await takeChallenge(request, "auth");
-  const r = redis();
+  const r = kv();
   if (!expectedChallenge || !r) return false;
   const stored = await r.hget<StoredPasskey>(KEY, response.id);
   if (!stored) return false;

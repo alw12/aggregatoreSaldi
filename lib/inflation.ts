@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 import { parseHicp, type Inflation } from "./inflation-parse";
 
 export type { Inflation, InflationPoint, WealthImpact } from "./inflation-parse";
@@ -15,7 +15,7 @@ const TIMEOUT_MS = 4000;
 
 /** Inflazione italiana degli ultimi 24 mesi, con cache Redis; null se Eurostat non risponde. */
 export async function loadInflation(): Promise<Inflation | null> {
-  const r = redis();
+  const r = kv();
   const cached = r ? await r.get<Inflation>(KEY).catch(() => null) : null;
   if (cached?.series?.length && cached.index) return cached;
   try {

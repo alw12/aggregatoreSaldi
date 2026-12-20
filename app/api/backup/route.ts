@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { redis } from "@/lib/store";
+import { kv } from "@/lib/store";
 import { todayRome } from "@/lib/history";
 import { exportAll, parseBackup, restoreAll } from "@/lib/backup";
 
@@ -9,7 +9,7 @@ export const maxDuration = 60;
 
 /** Scarica tutto quello che Saldi tiene su Redis come JSON. */
 export async function GET() {
-  const r = redis();
+  const r = kv();
   if (!r) return NextResponse.json({ error: "Storage non configurato" }, { status: 500 });
   const backup = await exportAll(r);
   return new NextResponse(JSON.stringify(backup, null, 1), {
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
     return NextResponse.redirect(url, 303);
   };
-  const r = redis();
+  const r = kv();
   if (!r) return back({ error: "Storage non configurato" });
   const form = await request.formData();
   if (form.get("confirm") !== "on") return back({ error: "Spunta la conferma prima di ripristinare" });

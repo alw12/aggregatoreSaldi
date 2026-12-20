@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { EbError, getTransactions, type PsuHeaders, type Transaction } from "./eb";
-import { listSessions, redis } from "./store";
+import { listSessions, kv } from "./store";
 import { classifyMove, ownPattern, pairArrivals, type MoveInfo, type Movement } from "./flows";
 import { applyLoanPayments } from "./debts";
 import { recordDeductions } from "./deductions-store";
@@ -110,7 +110,7 @@ export async function loadMovements(psu: PsuHeaders | null): Promise<MovementsRe
 const loadMovementsOnce = cache((psu: string) => readMovements(JSON.parse(psu) as PsuHeaders | null));
 
 async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
-  const r = redis();
+  const r = kv();
   const sessions = (await listSessions()).filter((s) => new Date(s.validUntil).getTime() > Date.now());
   const ownIbans = new Set(sessions.flatMap((s) => s.accounts.map((a) => a.iban?.replace(/\s/g, "").toUpperCase())).filter((x): x is string => !!x));
   const bankNames = sessions.map((s) => s.aspsp.name);
@@ -216,13 +216,13 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
  * conti indicati, così la prossima lettura chiede di nuovo 12 mesi.
  */
 export async function resetHistoryRead(uids: string[]): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r || !uids.length) return;
   await r.del(...uids.flatMap((u) => [`saldi:tx:${u}`, deepKey(u)]));
 }
 
 export async function clearMovementsCache(): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) return;
   const uids = (await listSessions()).flatMap((s) => s.accounts.map((a) => a.uid));
   if (uids.length) await r.del(...uids.map((u) => `saldi:tx:${u}`));

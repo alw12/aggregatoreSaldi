@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Goal } from "./goals";
 import type { Overview } from "./overview";
 import { liquidAccounts, type FundAccount } from "./runway-funds";
@@ -9,26 +9,26 @@ export type { Goal } from "./goals";
 const KEY = "saldi:goals";
 
 export async function listGoals(): Promise<Goal[]> {
-  const r = redis();
+  const r = kv();
   if (!r) return [];
   const data = await r.hgetall<Record<string, Goal>>(KEY);
   return Object.values(data ?? {}).sort((a, b) => (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999") || a.name.localeCompare(b.name));
 }
 
 export async function getGoal(id: string): Promise<Goal | null> {
-  const r = redis();
+  const r = kv();
   if (!r) return null;
   return (await r.hget<Goal>(KEY, id)) ?? null;
 }
 
 export async function saveGoal(g: Goal): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   await r.hset(KEY, { [g.id]: g });
 }
 
 export async function removeGoal(id: string): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) return;
   await r.hdel(KEY, id);
 }

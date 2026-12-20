@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Movement } from "./flows";
 import { applyInstallments, type AutoPay } from "./loan-payments";
 import { DEFAULT_ALTERNATIVES, type Alternative, type LoanContract } from "./loan";
@@ -23,26 +23,26 @@ const KEY = "saldi:debts";
 const LOCK = "saldi:debts:autopay-lock";
 
 export async function listDebts(): Promise<Debt[]> {
-  const r = redis();
+  const r = kv();
   if (!r) return [];
   const data = await r.hgetall<Record<string, Debt>>(KEY);
   return Object.values(data ?? {}).sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
 }
 
 export async function getDebt(id: string): Promise<Debt | null> {
-  const r = redis();
+  const r = kv();
   if (!r) return null;
   return (await r.hget<Debt>(KEY, id)) ?? null;
 }
 
 export async function saveDebt(d: Debt): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   await r.hset(KEY, { [d.id]: d });
 }
 
 export async function removeDebt(id: string): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) return;
   await r.hdel(KEY, id);
 }
@@ -52,7 +52,7 @@ export async function removeDebt(id: string): Promise<void> {
  * Il lock evita che due pagine aperte insieme scalino la stessa rata due volte.
  */
 export async function applyLoanPayments(moves: Movement[]): Promise<number> {
-  const r = redis();
+  const r = kv();
   if (!r || !moves.length) return 0;
   const candidates = (await listDebts()).filter((d) => d.autoPay && d.installment && d.amount > 0);
   if (!candidates.length) return 0;
@@ -76,12 +76,12 @@ const ALT_KEY = "saldi:debts:alternatives";
 
 /** Rendimenti attesi delle alternative all'estinzione (conto emergenza, buoni, ETF): configurabili da Debiti. */
 export async function getAlternatives(): Promise<Alternative[]> {
-  const saved = await redis()?.get<Alternative[]>(ALT_KEY).catch(() => null);
+  const saved = await kv()?.get<Alternative[]>(ALT_KEY).catch(() => null);
   return Array.isArray(saved) && saved.length ? saved : DEFAULT_ALTERNATIVES;
 }
 
 export async function saveAlternatives(alts: Alternative[]): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   await r.set(ALT_KEY, alts);
 }

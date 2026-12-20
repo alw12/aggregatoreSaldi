@@ -34,7 +34,7 @@ const overview = {
   manual: [{ id: "m1", name: "Contanti", currency: "EUR", amount: 50, updatedAt: "" }],
 } as unknown as Overview;
 
-vi.mock("@/lib/store", async (orig) => ({ ...(await orig<object>()), redis: () => fake }));
+vi.mock("@/lib/store", async (orig) => ({ ...(await orig<object>()), kv: () => fake }));
 vi.mock("@/lib/history", async (orig) => ({ ...(await orig<object>()), todayRome: () => TODAY }));
 vi.mock("@/lib/overview", async (orig) => ({ ...(await orig<object>()), loadOverview: async () => overview }));
 

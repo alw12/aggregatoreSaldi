@@ -1,5 +1,6 @@
 import "server-only";
-import type { Redis } from "@upstash/redis";
+import type { Kv } from "./kv-types";
+import { PostgresKv } from "./kv-postgres";
 
 export type BackupEntry = { type: "string" | "hash" | "list" | "set" | "zset"; value: unknown; ttl?: number };
 export type Backup = { exportedAt: string; data: Record<string, BackupEntry> };
@@ -8,8 +9,18 @@ const TYPES = new Set(["string", "hash", "list", "set", "zset"]);
 /** Lock, prezzi in cache e sfide delle passkey (5 minuti) si ricreano da soli: non servono nel backup. */
 const SKIP = [/^saldi:bal:lock:/, /^saldi:px:/, /^saldi:passkey:ch:/];
 
+/** Quello che serve per leggere tutto: Postgres e il vecchio Upstash Redis rispondono entrambi. */
+type Source = Pick<Kv, "scan" | "type" | "get" | "hgetall" | "lrange" | "smembers" | "zrange" | "ttl">;
+const PARALLEL = 20;
+
 /** Tutte le chiavi `saldi:*` con tipo, valore e scadenza (le cache dei movimenti ne hanno una). */
-export async function exportAll(r: Redis): Promise<Backup> {
+export async function exportAll(r: Source | Kv): Promise<Backup> {
+  // Postgres: una query sola
+  if (r instanceof PostgresKv) {
+    const all = await r.dump("saldi:");
+    const data = Object.fromEntries(Object.entries(all).filter(([k]) => !SKIP.some((re) => re.test(k))));
+    return { exportedAt: new Date().toISOString(), data };
+  }
   const keys: string[] = [];
   let cursor: string | number = 0;
   do {
@@ -18,8 +29,7 @@ export async function exportAll(r: Redis): Promise<Backup> {
     cursor = next;
   } while (String(cursor) !== "0");
 
-  const data: Record<string, BackupEntry> = {};
-  for (const key of keys.sort()) {
+  const read = async (key: string): Promise<[string, BackupEntry] | null> => {
     const type = await r.type(key);
     let value: unknown;
     if (type === "string") value = await r.get(key);
@@ -27,9 +37,15 @@ export async function exportAll(r: Redis): Promise<Backup> {
     else if (type === "list") value = await r.lrange(key, 0, -1);
     else if (type === "set") value = await r.smembers(key);
     else if (type === "zset") value = await r.zrange(key, 0, -1, { withScores: true });
-    else continue;
+    else return null;
     const ttl = await r.ttl(key);
-    data[key] = { type, value, ...(ttl > 0 ? { ttl } : {}) };
+    return [key, { type, value, ...(ttl > 0 ? { ttl } : {}) }];
+  };
+  const data: Record<string, BackupEntry> = {};
+  const sorted = [...new Set(keys)].sort();
+  // A gruppi: con centinaia di chiavi, una alla volta il giro fino al database si sente
+  for (let i = 0; i < sorted.length; i += PARALLEL) {
+    for (const e of await Promise.all(sorted.slice(i, i + PARALLEL).map(read))) if (e) data[e[0]] = e[1];
   }
   return { exportedAt: new Date().toISOString(), data };
 }
@@ -61,33 +77,36 @@ export function parseBackup(text: string): Backup {
 
 /**
  * Riscrive ogni chiave del backup com'era (le chiavi assenti dal backup restano). Una transazione
- * sola: o va a buon fine tutto o niente.
+ * sola: o va a buon fine tutto o niente. Con `chunk` scrive a blocchi di tante chiavi (una
+ * transazione per blocco), per copie molto grandi come la migrazione da Redis.
  */
-export async function restoreAll(r: Redis, b: Backup): Promise<number> {
-  const tx = r.multi();
+export async function restoreAll(r: Kv, b: Backup, chunk = Infinity): Promise<number> {
   const entries = Object.entries(b.data);
-  for (const [key, e] of entries) {
-    tx.del(key);
-    const v = e.value as never;
-    if (e.type === "string") tx.set(key, v);
-    else if (e.type === "hash") {
-      if (Object.keys(v).length) tx.hset(key, v);
-    } else if (e.type === "list") {
-      if ((v as unknown[]).length) tx.rpush(key, ...(v as unknown[]));
-    } else if (e.type === "set") {
-      const [first, ...rest] = v as unknown[];
-      if (first !== undefined) tx.sadd(key, first, ...rest);
-    } else {
-      // zrange withScores: [membro, punteggio, membro, punteggio, …]
-      const flat = v as unknown[];
-      const members = [];
-      for (let i = 0; i < flat.length; i += 2) members.push({ member: flat[i], score: Number(flat[i + 1]) });
-      const [first, ...rest] = members;
-      if (first) tx.zadd(key, first, ...rest);
+  for (let i = 0; i < entries.length; i += chunk) {
+    const tx = r.multi();
+    for (const [key, e] of entries.slice(i, i + chunk)) {
+      tx.del(key);
+      const v = e.value as never;
+      if (e.type === "string") tx.set(key, v);
+      else if (e.type === "hash") {
+        if (Object.keys(v).length) tx.hset(key, v);
+      } else if (e.type === "list") {
+        if ((v as unknown[]).length) tx.rpush(key, ...(v as unknown[]));
+      } else if (e.type === "set") {
+        const [first, ...rest] = v as unknown[];
+        if (first !== undefined) tx.sadd(key, first, ...rest);
+      } else {
+        // zrange withScores: [membro, punteggio, membro, punteggio, …]
+        const flat = v as unknown[];
+        const members = [];
+        for (let j = 0; j < flat.length; j += 2) members.push({ member: flat[j], score: Number(flat[j + 1]) });
+        const [first, ...rest] = members;
+        if (first) tx.zadd(key, first, ...rest);
+      }
+      if (e.ttl) tx.expire(key, e.ttl);
     }
-    if (e.ttl) tx.expire(key, e.ttl);
+    await tx.exec();
   }
-  await tx.exec();
   return entries.length;
 }
 
@@ -107,7 +126,7 @@ export function backupDue(last: string | null, today: string): boolean {
  * e BACKUP_GITHUB_TOKEN (token fine-grained con Contents: read and write solo su quel repo).
  * Restituisce la data del backup fatto, null se non era dovuto o non è configurato.
  */
-export async function backupToGitHub(r: Redis, today: string): Promise<string | null> {
+export async function backupToGitHub(r: Kv, today: string): Promise<string | null> {
   const repo = process.env.BACKUP_GITHUB_REPO;
   const token = process.env.BACKUP_GITHUB_TOKEN;
   if (!repo || !token) return null;

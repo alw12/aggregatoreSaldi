@@ -1,7 +1,7 @@
 # Saldi
 
 Dashboard personale con i saldi di tutti i conti bancari, via open banking PSD2 ([Enable Banking](https://enablebanking.com), modalità *restricted* gratuita).
-Next.js 16 · deploy su Vercel · protetta da password · storage su Upstash Redis.
+Next.js 16 · deploy su Vercel · protetta da password · storage su Postgres (Neon).
 
 ## Come funziona
 
@@ -83,6 +83,17 @@ Nessuna migrazione automatica: le chiavi nuove partono vuote e i dati vecchi res
 
 Chiavi Redis nuove: `saldi:debts:alternatives`, `saldi:catpatterns`, `saldi:catcustom`, `saldi:tags:oneoff`, `saldi:health`, `saldi:health:weights`, `saldi:meal:wallet`, `saldi:meal:uses`, `saldi:savings`, `saldi:subs:marks`, `saldi:subs:sent`. Campi nuovi in oggetti esistenti (facoltativi): `loan` nei debiti, `payments` e `split` nei crediti, `micro` nel budget, `category` nelle scadenze.
 
+## Storage
+
+I dati stanno su Postgres (Neon, via il driver HTTP serverless) in una tabella sola, `kv(key, type, value jsonb, expires_at)`: ogni chiave `saldi:*` è una riga e il valore è JSON, quindi si può leggere e interrogare in SQL (es. `select key, value from kv where key like 'saldi:debts%'`). Il codice usa gli stessi comandi di prima (`get`, `set`, `hset`, `hgetall`, …): `kv()` in `lib/store.ts` restituisce l'adattatore di `lib/kv-postgres.ts`, che traduce ogni comando in un'istruzione SQL sola (atomica anche con più richieste insieme). Le scadenze sono una colonna, il job giornaliero toglie le righe scadute. Senza `DATABASE_URL` Saldi usa ancora Upstash Redis, se configurato.
+
+### Migrazione da Upstash Redis
+
+1. Su Vercel collega un database **Neon** al progetto (Storage ▸ Marketplace ▸ Neon). Lascia collegato anche Upstash.
+2. Rifai il deploy: da qui Saldi salva su Postgres (vuoto finché non copi i dati).
+3. Apri **Backup** ▸ *Copia i dati da Redis*: copia tutte le chiavi com'erano, scadenze comprese. Redis non viene toccato e la copia si può rifare.
+4. Controlla che ci sia tutto, poi scollega Upstash dal progetto.
+
 ## Setup
 
 ### 1. Enable Banking
@@ -95,7 +106,7 @@ Chiavi Redis nuove: `saldi:debts:alternatives`, `saldi:catpatterns`, `saldi:catc
 
 ### 2. Vercel
 1. Importa il repo su Vercel.
-2. Storage → Marketplace → **Upstash Redis** (piano free) → collegalo al progetto (imposta `KV_REST_API_URL` / `KV_REST_API_TOKEN`).
+2. Storage → Marketplace → **Neon** (Postgres, piano free) → collegalo al progetto (imposta `DATABASE_URL`). La tabella si crea da sola al primo avvio.
 3. Environment Variables:
    - `APP_PASSWORD`: la tua password
    - `BOT_PASSWORD` (opzionale): password dell'utente bot

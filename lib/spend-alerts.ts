@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Movement } from "./flows";
 import { listCatRules, listPatterns } from "./cat-store";
 import { getBudget } from "./budget-store";
@@ -23,7 +23,7 @@ export type SpendRun = { at: string; notified: number; silent: number; duplicate
 const LAST = "saldi:tg:last";
 
 export async function lastSpendRun(): Promise<SpendRun | null> {
-  return (await redis()?.get<SpendRun>(LAST)) ?? null;
+  return (await kv()?.get<SpendRun>(LAST)) ?? null;
 }
 
 /**
@@ -32,7 +32,7 @@ export async function lastSpendRun(): Promise<SpendRun | null> {
  * se Telegram non risponde la prenotazione si toglie e ci si riprova alla lettura dopo.
  */
 export async function notifyNewSpending(moves: Movement[]): Promise<number> {
-  const r = redis();
+  const r = kv();
   if (!r || !telegramConfigured() || !(await telegramChat())) return 0;
   const today = todayRome();
   const [sent, liveMap, since, rules, budget, patterns] = await Promise.all([
@@ -101,7 +101,7 @@ export async function notifyNewSpending(moves: Movement[]): Promise<number> {
  * ricorda per non ripeterlo quando la banca mostrerà lo stesso importo.
  */
 export async function notifyLivePayment(p: { amount: number; currency: string; merchant: string; card?: string; place?: string }): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   const now = new Date();
   const time = new Intl.DateTimeFormat("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }).format(now);

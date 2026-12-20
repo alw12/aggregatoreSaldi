@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 
 export const BROKERS = ["Trade Republic", "Scalable Capital"] as const;
 export type Broker = (typeof BROKERS)[number];
@@ -89,7 +89,7 @@ const withBroker = (h: Holding): Holding => ({
 });
 
 export async function listHoldings(): Promise<Holding[]> {
-  const r = redis();
+  const r = kv();
   if (!r) return [];
   const data = await r.hgetall<Record<string, Holding>>(KEY);
   return Object.values(data ?? {})
@@ -98,13 +98,13 @@ export async function listHoldings(): Promise<Holding[]> {
 }
 
 export async function saveHolding(h: Holding): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   await r.hset(KEY, { [holdingKey(h.broker, h.id)]: h });
 }
 
 export async function removeHolding(broker: Broker, id: string): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) return;
   await r.hdel(KEY, holdingKey(broker, id));
 }
@@ -116,7 +116,7 @@ export type SyncPosition = { id: string; name?: string; qty: number; avgCost?: n
  * Mantiene simbolo Yahoo, nome personalizzato e tipo già salvati per gli ISIN che restano.
  */
 export async function syncBroker(broker: Broker, positions: SyncPosition[]): Promise<{ saved: number; removed: number }> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   const current = (await listHoldings()).filter((h) => h.broker === broker);
   const now = new Date().toISOString();
@@ -145,7 +145,7 @@ export async function syncBroker(broker: Broker, positions: SyncPosition[]): Pro
 }
 
 export async function getHolding(broker: Broker, id: string): Promise<Holding | null> {
-  const r = redis();
+  const r = kv();
   if (!r) return null;
   const h = await r.hget<Holding>(KEY, holdingKey(broker, id));
   return h ? withBroker(h) : null;
@@ -232,7 +232,7 @@ async function fetchQuote(symbol: string): Promise<{ price: number; currency: st
 
 /** Prezzo in EUR con cache Redis di 2 minuti; converte le altre valute con il cambio Yahoo. */
 async function priceEur(symbol: string): Promise<{ price: number; time: string }> {
-  const r = redis();
+  const r = kv();
   const key = `saldi:px:${symbol}`;
   const cached = r ? await r.get<{ price: number; time: string }>(key) : null;
   if (cached) return cached;
@@ -283,7 +283,7 @@ async function coinGeckoPrice(id: string): Promise<{ price: number; time: string
 
 /** Prezzo dalla fonte di riserva (justETF per ISIN, CoinGecko per crypto), con cache di 15 minuti. */
 async function fallbackPriceEur(id: string): Promise<{ price: number; time: string }> {
-  const r = redis();
+  const r = kv();
   const key = `saldi:px:${id}`;
   const cached = r ? await r.get<{ price: number; time: string }>(key) : null;
   if (cached) return cached;
@@ -310,7 +310,7 @@ async function fetchLivePrice(h: Holding): Promise<{ price: number; time: string
 }
 
 export async function clearPriceCache(): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) return;
   const holdings = await listHoldings();
   const keys = holdings.flatMap((h) => [h.symbol && `saldi:px:${h.symbol}`, `saldi:px:${h.id}`]).filter((k): k is string => !!k);

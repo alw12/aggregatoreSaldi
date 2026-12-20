@@ -1,6 +1,6 @@
 import "server-only";
 import { catOptsOf } from "./categories";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Overview } from "./overview";
 import type { Movement } from "./flows";
 import { goalAccounts } from "./goal-store";
@@ -16,12 +16,12 @@ const KEY = "saldi:forecast";
 export const WARN_DAYS = 7;
 
 export async function getForecastSettings(): Promise<ForecastSettings> {
-  const s = await redis()?.get<ForecastSettings>(KEY).catch(() => null);
+  const s = await kv()?.get<ForecastSettings>(KEY).catch(() => null);
   return s ? { account: s.account ?? null, threshold: s.threshold ?? null } : NO_FORECAST_SETTINGS;
 }
 
 export async function saveForecastSettings(s: ForecastSettings): Promise<void> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   await r.set(KEY, s);
 }
@@ -62,7 +62,7 @@ export async function loadForecast(o: Overview, today = todayRome(), override?: 
  * giorno previsto (se la previsione si sposta, arriva di nuovo). Restituisce true se è partito adesso.
  */
 export async function sendLowBalanceAlert(o: Overview, now = new Date()): Promise<boolean> {
-  const r = redis();
+  const r = kv();
   if (!r || !telegramConfigured() || !(await telegramChat())) return false;
   const today = todayRome(now);
   const { forecast, accountName, settings } = await loadForecast(o, today);

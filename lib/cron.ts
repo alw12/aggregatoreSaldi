@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 
 /** Esito dell'ultimo job giornaliero (app/api/cron/daily), mostrato nella pagina Avvisi. */
 export type CronRun = { at: string; snapshot: boolean; alerts: number; notified: number; report?: string | null; reminders?: number; coach?: boolean; year?: string | null; lowBalance?: boolean; trip?: boolean; noSpend?: boolean; health?: number | null; subs?: number; error?: string;
@@ -9,11 +9,11 @@ export type CronRun = { at: string; snapshot: boolean; alerts: number; notified:
 const KEY = "saldi:cron:last";
 
 export async function saveCronRun(run: CronRun): Promise<void> {
-  await redis()?.set(KEY, run);
+  await kv()?.set(KEY, run);
 }
 
 export async function lastCronRun(): Promise<CronRun | null> {
-  return (await redis()?.get<CronRun>(KEY)) ?? null;
+  return (await kv()?.get<CronRun>(KEY)) ?? null;
 }
 
 const esc = (s: string) => s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);

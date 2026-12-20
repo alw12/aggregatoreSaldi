@@ -1,5 +1,5 @@
 import "server-only";
-import { redis } from "./store";
+import { kv } from "./store";
 import type { Movement } from "./flows";
 import { todayRome } from "./history";
 import { addTagMany } from "./tag-store";
@@ -15,12 +15,12 @@ const KEY = "saldi:trip";
 const SEEN = "saldi:trip:seen";
 
 export async function getTrip(): Promise<Trip | null> {
-  return (await redis()?.get<Trip>(KEY).catch(() => null)) ?? null;
+  return (await kv()?.get<Trip>(KEY).catch(() => null)) ?? null;
 }
 
 /** Comincia un viaggio da oggi (chiude quello di prima, se c'era). */
 export async function startTrip(name: string, today = todayRome()): Promise<Trip> {
-  const r = redis();
+  const r = kv();
   if (!r) throw new Error("Storage non configurato");
   const clean = cleanTag(name);
   if (!clean) throw new Error("Scrivi il nome del viaggio, es. Lisbona 2026");
@@ -32,7 +32,7 @@ export async function startTrip(name: string, today = todayRome()): Promise<Trip
 
 /** Chiude il viaggio oggi; le spese contabilizzate nei giorni dopo prendono ancora l'etichetta. */
 export async function endTrip(today = todayRome()): Promise<Trip | null> {
-  const r = redis();
+  const r = kv();
   const t = await getTrip();
   if (!r || !t || t.until) return t;
   const done = { ...t, until: today };
@@ -42,7 +42,7 @@ export async function endTrip(today = todayRome()): Promise<Trip | null> {
 
 /** Dà l'etichetta del viaggio alle sue spese non ancora viste. Restituisce quante. */
 export async function tagTripSpends(moves: Movement[], today = todayRome()): Promise<number> {
-  const r = redis();
+  const r = kv();
   const t = await getTrip();
   if (!r || !tripOpen(t, today)) return 0;
   const seen = (await r.hgetall<Record<string, number>>(SEEN)) ?? {};
@@ -55,7 +55,7 @@ export async function tagTripSpends(moves: Movement[], today = todayRome()): Pro
 
 /** La sera, a viaggio in corso: il conto del giorno su Telegram, una volta. */
 export async function sendTripEvening(moves: Movement[], now = new Date()): Promise<boolean> {
-  const r = redis();
+  const r = kv();
   const t = await getTrip();
   if (!r || !t || t.until || !telegramConfigured() || !(await telegramChat())) return false;
   const today = todayRome(now);
