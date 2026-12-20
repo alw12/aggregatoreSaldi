@@ -55,10 +55,11 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    // Come funziona Saldi: avvisi, Claude, accesso e copie dei dati
+    // Chi sei e come funziona Saldi: profilo, avvisi, Claude, accesso e copie dei dati
     key: "impostazioni",
     label: "Impostazioni",
     items: [
+      { href: "/profilo", label: "Profilo" },
       { href: "/avvisi", label: "Avvisi" },
       { href: "/claude", label: "Claude" },
       { href: "/accesso", label: "Accesso" },
