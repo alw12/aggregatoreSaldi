@@ -155,5 +155,6 @@ Ispirati alla qualità di: Linear, Vercel, Stripe, Raycast, e ai siti su Awwward
 - **Font**: solo Geist (locale in `app/fonts/`): titoli e cifre in semibold con cifre tabellari e spaziatura stretta.
 - **Movimento**: entrate di sezione in `app/reveal-on-view.tsx` (Web Animations, una volta sola); microinterazioni e grafici nella sezione "Movimento" di `globals.css`; tra le pagine `app/template.tsx` (View Transitions).
 - **Momenti forti**: contatore a rulli dei totali (`app/count-up.tsx`), cursore a molla sui grafici (`app/trend-chart.tsx`), carte che s'inclinano (`app/tilt-card.tsx`), anello e linee che si disegnano, "Il tuo anno" con frase che si accende e schede in orizzontale (`app/anno/year-story.tsx`, GSAP + ScrollTrigger).
-- **Icone**: `public/icons/*` e `app/favicon.ico`, S bianca in Geist su blu pieno.
+- **Icone**: `public/icons/*` e `app/favicon.ico`, S bianca in Geist su blu pieno. Le icone dell'interfaccia (`app/icons.tsx`) hanno `pathLength=1` e la classe `ico ico-<nome>`: si disegnano sulla scheda attiva e al caricamento, e al passaggio fanno il loro gesto (sezione "Icone vive" di `globals.css`). Un'icona nuova va aggiunta anche lì.
+- **Sottomenu**: pillole arrotondate (`--round`); i sottomenu di secondo livello (`.hubtabs`) sono un controllo segmentato con la voce attiva su `--seg-on`.
 - **Nascondi importi**: ogni nuova classe che mostra un importo va aggiunta alle liste `[data-private]` di `globals.css`.
