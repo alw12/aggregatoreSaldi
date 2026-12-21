@@ -17,10 +17,10 @@ import { displayParty } from "@/lib/party";
 import { moveDetails } from "@/lib/move-details";
 import { getBudget } from "@/lib/budget-store";
 import { CALENDAR, periodCfg, periodOf, periodRange, type PeriodCfg } from "@/lib/period";
-import { allTagNames, loadTagStore } from "@/lib/tag-store";
+import { allTagNames, listOneOffTags, loadTagStore } from "@/lib/tag-store";
 import { resolveTags, sameTag, type TagStore } from "@/lib/tags";
 import { listCredits, type Credit } from "@/lib/credit-store";
-import { reversals, STORNO_TAG } from "@/lib/analysis";
+import { countMode, EXCLUDE_TAG, isExcludeTag, ONE_OFF_TAG, reversals, STORNO_TAG } from "@/lib/analysis";
 
 export const dynamic = "force-dynamic";
 
@@ -73,11 +73,36 @@ function matches(m: Movement, f: Filters, cat: CatOpts, p: PeriodCfg, tags: stri
   return true;
 }
 
-/** Cosa dice la banca del movimento: si apre toccando la riga. */
-function MoveInfoList({ m, tags, back, credits }: { m: Movement; tags: string[]; back: string; credits: Credit[] }) {
+const COUNT_MODES = [
+  { mode: "normale", label: "Normale", hint: "Conta ovunque: totali, medie, budget e avvisi." },
+  { mode: "una-tantum", label: "Una tantum", hint: "Conta nei totali, ma resta fuori da medie, spesa abituale e avvisi del budget." },
+  { mode: "non-contare", label: "Non contare", hint: "Fuori da tutto: spese, entrate, budget, report e previsioni. Resta qui nella lista." },
+] as const;
+
+/** Cosa dice la banca del movimento: si apre toccando la riga. In testa, come contarlo. */
+function MoveInfoList({ m, tags, back, credits, oneOff }: { m: Movement; tags: string[]; back: string; credits: Credit[]; oneOff: string[] }) {
   const d = moveDetails(m);
+  const mode = countMode(tags, oneOff);
   return (
     <dl className="tx-details">
+      {m.kind !== "internal" && (
+        <>
+          <dt>Come contarlo</dt>
+          <dd className="count-edit">
+            <form className="count-pick" method="post" action="/api/tags" aria-label="Come contare questo movimento">
+              <input type="hidden" name="action" value="count" />
+              <input type="hidden" name="id" value={m.id} />
+              <input type="hidden" name="back" value={back} />
+              {COUNT_MODES.filter((c) => c.mode !== "una-tantum" || m.amount < 0).map((c) => (
+                <button key={c.mode} className="count-opt" type="submit" name="mode" value={c.mode} aria-pressed={mode === c.mode}>
+                  {c.label}
+                </button>
+              ))}
+            </form>
+            <span className="tx-dim">{COUNT_MODES.find((c) => c.mode === mode)!.hint}</span>
+          </dd>
+        </>
+      )}
       {m.kind === "out" && m.currency === "EUR" && (
         <>
           <dt>Divisa / da ricevere</dt>
@@ -238,12 +263,13 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   let p: PeriodCfg = CALENDAR;
   let tagStore: TagStore = {};
   let credits: Credit[] = [];
+  let oneOffTags: string[] = [];
   if (hasStore()) {
     try {
       const psu = psuHeadersFrom(await headers());
       // Tutto insieme: ogni lettura è un giro fino a Redis
       let budget;
-      [hasBanks, budget, data, cat, tagStore, credits] = await Promise.all([
+      [hasBanks, budget, data, cat, tagStore, credits, oneOffTags] = await Promise.all([
         listSessions().then((s) => s.length > 0),
         getBudget().catch(() => null),
         listSessions().then((s) => (s.length ? loadMovements(psu) : null)),
@@ -251,6 +277,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
         listDebts().catch(() => []).then(loadCatOpts),
         loadTagStore().catch(() => ({})),
         listCredits().catch(() => []),
+        listOneOffTags().catch(() => []),
       ]);
       // Il mese dei conti (dal 1° o dal giorno scelto in Budget)
       p = periodCfg(budget);
@@ -271,8 +298,10 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   const found = all.filter((m) => matches(m, f, cat, p, tagsOf(m)));
   const visible = found.slice(0, shown);
   const filtered = !!(f.q || f.mese || f.cat || f.conto || f.tipo || f.etichetta);
-  const sumIn = found.filter((m) => m.currency === "EUR" && m.amount > 0 && m.kind !== "internal").reduce((s, m) => s + m.amount, 0);
-  const sumOut = found.filter((m) => m.currency === "EUR" && m.amount < 0 && m.kind !== "internal").reduce((s, m) => s - m.amount, 0);
+  // I totali non contano giroconti, stornati e movimenti segnati "Non contare"
+  const counted = found.filter((m) => m.currency === "EUR" && m.kind !== "internal" && !reversed.has(m.id));
+  const sumIn = counted.filter((m) => m.amount > 0).reduce((s, m) => s + m.amount, 0);
+  const sumOut = counted.filter((m) => m.amount < 0).reduce((s, m) => s - m.amount, 0);
   // Raggruppati per giorno, dal più recente
   const days: { date: string; moves: Movement[] }[] = [];
   for (const m of visible) {
@@ -352,7 +381,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
           </form>
 
           <datalist id="tag-names">
-            {[...tagNames, ...["Una tantum", STORNO_TAG].filter((b) => !tagNames.some((t) => sameTag(t, b)))].map((t) => (
+            {[...tagNames, ...[ONE_OFF_TAG, EXCLUDE_TAG, STORNO_TAG].filter((b) => !tagNames.some((t) => sameTag(t, b)))].map((t) => (
               <option key={t} value={t} />
             ))}
           </datalist>
@@ -402,11 +431,11 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                             {TAG[m.kind] && <span className="tx-tag">{TAG[m.kind]}</span>}
                             {m.info?.pending && <span className="tx-tag">in attesa</span>}
                             {reversed.has(m.id) && (
-                              <span className="tx-tag" title={reversed.get(m.id) ? "Si annulla con il movimento opposto: fuori da spese, entrate, budget e report" : "Etichetta Storno: fuori da spese, entrate, budget e report"}>
+                              <span className="tx-tag" title={reversed.get(m.id) ? "Si annulla con il movimento opposto: fuori da spese, entrate, budget e report" : "Segnato da non contare: fuori da spese, entrate, budget e report"}>
                                 {reversed.get(m.id) ? "stornato" : "non conta"}
                               </span>
                             )}
-                            {tagsOf(m).map((t) => (
+                            {tagsOf(m).filter((t) => !isExcludeTag(t)).map((t) => (
                               <span key={t} className="tx-tag tx-label"><Icon name="tag" size={12} /> {t}</span>
                             ))}
                           </span>
@@ -428,7 +457,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                           </span>
                           <span className={`tx-amount${m.amount > 0 ? " in" : ""}`}>{m.amount > 0 ? "+" : ""}{eur(m.amount)}</span>
                         </summary>
-                        <MoveInfoList m={m} tags={tagsOf(m)} credits={credits.filter((c) => c.moveId === m.id)} back={`${href(f, { n: shown > PAGE ? String(shown) : "", aperto: m.id })}#mv-${m.id.replace(/[^\w-]/g, "_")}`} />
+                        <MoveInfoList m={m} tags={tagsOf(m)} oneOff={oneOffTags} credits={credits.filter((c) => c.moveId === m.id)} back={`${href(f, { n: shown > PAGE ? String(shown) : "", aperto: m.id })}#mv-${m.id.replace(/[^\w-]/g, "_")}`} />
                       </details>
                     ))}
                   </div>
