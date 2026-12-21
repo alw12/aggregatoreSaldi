@@ -2205,3 +2205,4 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 @media (min-width: 560px) { .cs-add-row { grid-template-columns: minmax(0, 1fr) 160px; } }
 .cs-kind .cat-opt > span { display: grid; gap: 2px; }
 .cs-kind .cat-opt small { color: var(--muted); font-size: var(--fs-12); }
+.form-grid label .form-note { color: var(--muted); font-size: var(--fs-12); line-height: 1.5; }
