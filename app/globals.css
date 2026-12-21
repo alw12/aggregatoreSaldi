@@ -1737,7 +1737,7 @@ html:has(.pv[open]) { overflow: hidden; }
 .tl-actions { justify-content: flex-start; margin: var(--sp-1) 0 0 calc(-1 * var(--sp-3)); }
 
 
-[data-private] :is(.yr-lead strong, .yr-money, .yr-sub, .yr-hero .chip, .row-fold-body strong, .inline-form input, .mv-fact strong, .pill, .stack-value, .pay-card-figs, .ring-value, .bond-figs, .due-next-amt, .vbar-score, .cat-amt, .fc-sub) { filter: blur(7px); user-select: none; }
+[data-private] :is(.yr-lead strong, .yr-money, .yr-sub, .yr-hero .chip, .row-fold-body strong, .inline-form input, .mv-fact strong, .pill, .stack-value, .pay-card-figs, .ring-value, .bond-figs, .due-next-amt, .vbar-score, .cat-amt, .fc-sub, .goal-figs strong, .goal-left, .goal-plan, .meal-worth) { filter: blur(7px); user-select: none; }
 
 /* ── Profilo: foto tonda o iniziali, in testata e nella pagina ── */
 .avatar {
@@ -2020,3 +2020,55 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 .free-state { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--sp-3); align-items: start; margin-bottom: var(--sp-4); }
 .free-state .icon-bubble.tone-s1 { color: var(--positive); background: var(--positive-soft); }
 .chip.chip-pos { color: var(--positive); }
+
+/* ── Investimenti: posizioni con la barra del rendimento, tipo e broker affiancati ── */
+.pos-list { gap: 0; }
+.pos-row {
+  display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; column-gap: var(--sp-3); row-gap: var(--sp-2); align-items: center;
+  padding: var(--sp-3) 0; border-top: 1px solid var(--border);
+}
+.pos-row:first-child { border-top: 0; padding-top: 0; }
+.pos-track { grid-column: 2 / -1; height: 4px; }
+.pos-list .perf-track::before { top: -2px; bottom: -2px; }
+.where-grid { display: grid; gap: var(--sp-6); }
+@media (min-width: 768px) { .where-grid { grid-template-columns: 1fr 1fr; gap: var(--sp-12); } .where-grid:has(> :only-child) { grid-template-columns: 1fr; } }
+.where-head { font-size: var(--fs-12); font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: var(--sp-3); }
+
+/* ── Obiettivi: un anello che si riempie per ognuno, la frase che dice quando ci arrivi ── */
+.goal-list { display: grid; gap: var(--sp-4); margin-bottom: var(--sp-4); }
+@media (min-width: 1024px) { .goal-list { grid-template-columns: 1fr 1fr; } }
+.goal-card { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.goal-card .ring-value { font-size: var(--fs-20); }
+.goal-card.is-done { border-color: color-mix(in srgb, var(--positive) 40%, var(--border)); }
+.goal-body { display: grid; gap: var(--sp-1); min-width: 0; }
+.goal-name { font-size: var(--fs-16); font-weight: 500; }
+.goal-name .badge { margin-left: var(--sp-2); }
+.badge.badge-ok { background: var(--positive-soft); color: var(--positive); }
+.goal-figs { font-size: var(--fs-14); color: var(--muted); }
+.goal-figs strong { color: var(--text); font-size: var(--fs-20); font-weight: 600; letter-spacing: -0.02em; font-feature-settings: "tnum"; }
+.goal-meta { font-size: var(--fs-12); color: var(--faint); }
+.goal-plan { margin: var(--sp-2) 0 0; font-size: var(--fs-14); color: var(--muted); }
+.goal-plan strong { color: var(--text); font-weight: 500; }
+.goal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); margin-top: var(--sp-3); }
+.goal-actions .link-btn { font-size: var(--fs-14); }
+.goal-actions .quick { margin: 0; text-align: left; }
+.goal-actions .quick summary { color: var(--accent-fg); }
+.goal-actions .quick form { justify-content: flex-start; }
+
+/* ── Stipendio senza cedolini: cosa aggiungono i PDF ── */
+.slip-pitch { margin-top: var(--sp-4); }
+.pitch-list { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: grid; gap: var(--sp-3); font-size: var(--fs-14); color: var(--muted); }
+@media (min-width: 640px) { .pitch-list { grid-template-columns: 1fr 1fr; } }
+.pitch-list li { display: flex; align-items: center; gap: var(--sp-3); }
+.pitch-list .ico { flex: none; color: var(--accent-fg); }
+
+/* ── Buoni pasto: il numero in grande, un tocco per segnarli ── */
+.meal-count { font-feature-settings: "tnum"; }
+.meal-worth { font-size: .4em; color: var(--muted); font-weight: 500; letter-spacing: -0.01em; }
+.meal-use { margin-bottom: var(--sp-4); }
+.meal-quick { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.meal-quick form { margin: 0; }
+.meal-btn { display: inline-flex; align-items: center; gap: var(--sp-2); border-radius: var(--round); min-width: 88px; justify-content: center; }
+.meal-btn .ico { color: var(--accent-fg); }
+.meal-start { margin-bottom: var(--sp-4); }
+.meal-start .how-steps { margin-top: var(--sp-4); }

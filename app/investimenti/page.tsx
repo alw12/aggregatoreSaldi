@@ -104,8 +104,8 @@ export default async function InvestmentsPage() {
       <Nav current="/investimenti" />
       <h1 className="page-title">Investimenti</h1>
       <p className="page-lead">
-        ETF, azioni, crypto e buoni postali insieme. Per aggiungere o modificare usa <Link href="/portfolio">Portafoglio</Link> e{" "}
-        <Link href="/buoni">Buoni</Link>.
+        ETF, azioni, crypto e buoni postali in un colpo d’occhio: quanto valgono, quanto rendono, dove sono. Per aggiungere o cambiare una posizione vai in{" "}
+        <Link href="/portfolio">Portafoglio</Link> o <Link href="/buoni">Buoni postali</Link>.
       </p>
 
       {error && <div className="notice error">{error}</div>}
@@ -131,100 +131,93 @@ export default async function InvestmentsPage() {
                 </span>
               )}
               <span className="chip">{rows.length} {rows.length === 1 ? "posizione" : "posizioni"}</span>
-              {perf.length > 1 && <span className="chip">la migliore: {perf[0].name.split(" ").slice(0, 3).join(" ")} {pctSigned(perf[0].pct)}</span>}
+              {avgDeposit !== null && avgDeposit > 0 && <span className="chip">versi {eur0(avgDeposit)} al mese</span>}
             </div>
             {s.partial && <p className="inv-muted inv-small" style={{ margin: "8px 0 0" }}>Il guadagno conta solo le posizioni con prezzo di carico.</p>}
           </section>
 
-          {perf.length > 0 && (
-            <section className="card chart-card">
-              <div className="chart-title">Quanto rende ogni posizione</div>
-              <p className="chart-note">Guadagno o perdita rispetto a quanto hai versato, dalla migliore alla peggiore.</p>
-              {/* Tutte dalla stessa parte: le barre partono dal bordo; se ci sono guadagni e perdite, dallo zero al centro */}
-              <div className={`perf${perf.every((r) => r.gain >= 0) ? " one-side" : perf.every((r) => r.gain < 0) ? " one-side all-down" : ""}`}>
-                {perf.map((r) => (
-                  <div key={r.key} className="perf-row">
-                    <span className="perf-name">
-                      <span className={`swatch c${typeColor(r.type)}`} aria-hidden />
-                      <span>{r.name}</span>
+          {/* Le posizioni, una volta sola: valore, guadagno e la barra di quanto rende */}
+          <section className="card chart-card" aria-labelledby="pos-title">
+            <div className="chart-title" id="pos-title">Le posizioni</div>
+            <p className="chart-note">Dalla più grande. La barra è il guadagno o la perdita su quanto hai versato.</p>
+            <div className={`perf pos-list${perf.every((r) => r.gain >= 0) ? " one-side" : perf.every((r) => r.gain < 0) ? " one-side all-down" : ""}`}>
+              {rows.map((r, i) => {
+                const g = r.value !== null && r.cost ? r.value / r.cost - 1 : null;
+                return (
+                  <div key={r.key} className="pos-row" style={{ ["--r" as string]: i }}>
+                    <span className={`swatch c${typeColor(r.type)}`} aria-hidden />
+                    <span className="inv-main">
+                      <span className="inv-name">{r.name}</span>
+                      <span className="inv-meta">
+                        {r.type} · {r.where}
+                        {yearly(r) !== null && <> · {pct(yearly(r)!)} l’anno</>}
+                      </span>
                     </span>
-                    <span className="perf-track" aria-hidden>
-                      <span className={`perf-bar ${r.gain >= 0 ? "up" : "down"}`} style={{ ["--w" as string]: Math.abs(r.pct) / perfMax }} />
+                    <span className="inv-figs">
+                      {r.value === null ? <span className="inv-muted">prezzo non disponibile</span> : <span className="amount">{eur(r.value)}</span>}
+                      {r.value !== null && r.cost !== null ? <Gain gain={r.value - r.cost} cost={r.cost} /> : r.value !== null && <span className="inv-muted inv-small">senza prezzo di carico</span>}
                     </span>
-                    <span className={`perf-fig ${r.gain >= 0 ? "up" : "down"}`}>
-                      {pctSigned(r.pct)}
-                      <small>{signed(r.gain)}</small>
-                    </span>
+                    {g !== null && (
+                      <span className="perf-track pos-track" aria-hidden>
+                        <span className={`perf-bar ${g >= 0 ? "up" : "down"}`} style={{ ["--w" as string]: Math.abs(g) / perfMax }} />
+                      </span>
+                    )}
                   </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {s.byType.length > 0 && (
-            <section className="card chart-card">
-              <div className="chart-title">Per tipo</div>
-              <div className="alloc-bar" role="img" aria-label={s.byType.map((t) => `${t.type} ${pct(t.value / s.value)}`).join(", ")}>
-                {s.byType.map((t) => (
-                  <span key={t.type} className={`alloc-seg c${t.color}`} style={{ flexGrow: t.value / s.value }} title={`${t.type}: ${eur(t.value)}`} />
-                ))}
-              </div>
-              <div className="alloc-legend">
-                {s.byType.map((t) => (
-                  <div key={t.type} className="alloc-item">
-                    <span className={`swatch c${t.color}`} aria-hidden />
-                    <span className="alloc-label">{t.type}</span>
-                    <span className="alloc-pct">{pct(t.value / s.value)}</span>
-                    <span className="alloc-value">
-                      {eur(t.value)}
-                      {byType.get(t.type)?.pct != null && (
-                        <span className={`gain ${byType.get(t.type)!.gain! >= 0 ? "up" : "down"} alloc-gain`}>{pctSigned(byType.get(t.type)!.pct!)}</span>
-                      )}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {byBroker.length > 1 && (
-            <section className="card chart-card">
-              <div className="chart-title">Per broker</div>
-              <div className="tiles">
-                {byBroker.map((g) => (
-                  <div key={g.key} className="tile">
-                    <span className="tile-label">{g.key}</span>
-                    <span className="tile-value">{eur0(g.value)}</span>
-                    <span className="tile-sub">
-                      {g.gain !== null && g.cost ? <Gain gain={g.gain} cost={g.cost} /> : "senza prezzo di carico"} · {g.count} {g.count === 1 ? "posizione" : "posizioni"}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          <section className="card chart-card">
-            <div className="chart-title">Posizioni</div>
-            <div className="inv-list">
-              {rows.map((r) => (
-                <div key={r.key} className="inv-row">
-                  <span className={`swatch c${typeColor(r.type)}`} aria-hidden />
-                  <span className="inv-main">
-                    <span className="inv-name">{r.name}</span>
-                    <span className="inv-meta">
-                      {r.type} · {r.where}
-                      {yearly(r) !== null && <> · rende {pct(yearly(r)!)} l’anno</>}
-                    </span>
-                  </span>
-                  <span className="inv-figs">
-                    {r.value === null ? <span className="inv-muted">prezzo non disponibile</span> : <span className="amount">{eur(r.value)}</span>}
-                    {r.value !== null && r.cost !== null ? <Gain gain={r.value - r.cost} cost={r.cost} /> : r.value !== null && <span className="inv-muted inv-small">senza prezzo di carico</span>}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
+
+          {s.byType.length > 0 && (
+            <section className="card chart-card" aria-labelledby="where-title">
+              <div className="chart-title" id="where-title">Dove sono</div>
+              <div className="where-grid">
+                <div>
+                  <div className="where-head">Per tipo</div>
+                  <div className="alloc-bar" role="img" aria-label={s.byType.map((t) => `${t.type} ${pct(t.value / s.value)}`).join(", ")}>
+                    {s.byType.map((t) => (
+                      <span key={t.type} className={`alloc-seg c${t.color}`} style={{ flexGrow: t.value / s.value }} title={`${t.type}: ${eur(t.value)}`} />
+                    ))}
+                  </div>
+                  <div className="alloc-legend">
+                    {s.byType.map((t) => (
+                      <div key={t.type} className="alloc-item">
+                        <span className={`swatch c${t.color}`} aria-hidden />
+                        <span className="alloc-label">{t.type}</span>
+                        <span className="alloc-pct">{pct(t.value / s.value)}</span>
+                        <span className="alloc-value">
+                          {eur0(t.value)}
+                          {byType.get(t.type)?.pct != null && (
+                            <span className={`gain ${byType.get(t.type)!.gain! >= 0 ? "up" : "down"} alloc-gain`}>{pctSigned(byType.get(t.type)!.pct!)}</span>
+                          )}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                {byBroker.length > 1 && (
+                  <div>
+                    <div className="where-head">Per broker</div>
+                    <div className="alloc-legend">
+                      {byBroker.map((g) => (
+                        <div key={g.key} className="alloc-item">
+                          <span className="swatch" style={{ background: "var(--muted)" }} aria-hidden />
+                          <span className="alloc-label">
+                            {g.key} <span className="inv-muted inv-small">· {g.count} {g.count === 1 ? "posizione" : "posizioni"}</span>
+                          </span>
+                          <span className="alloc-pct">{pct(g.value / s.value)}</span>
+                          <span className="alloc-value">
+                            {eur0(g.value)}
+                            {g.pct != null && <span className={`gain ${g.gain! >= 0 ? "up" : "down"} alloc-gain`}>{pctSigned(g.pct)}</span>}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
 
           {gainPoints.length >= 2 && (
             <section className="card chart-card">

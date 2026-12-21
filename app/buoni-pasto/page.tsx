@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Nav } from "@/app/nav";
+import { AddFold } from "@/app/add-fold";
+import { Icon } from "@/app/icons";
 import { hasStore } from "@/lib/store";
 import { todayRome } from "@/lib/history";
 import { getMealSettings, listMealUses } from "@/lib/extras-store";
@@ -35,52 +37,61 @@ export default async function MealVouchersPage(props: PageProps<"/buoni-pasto">)
       <Nav current="/buoni-pasto" />
       <h1 className="page-title">Buoni pasto</h1>
       <p className="page-lead">
-        Un conto a parte: ogni mese, il giorno dello stipendio, arrivano i buoni ({s.perMonth} da {eur(s.value)}); quando li usi li segni qui. Non entrano nella
-        liquidità né nel patrimonio. Quelli arrivati davvero mese per mese, dai cedolini, sono in <Link href="/stipendio">Stipendio</Link>.
+        Un conto a parte per i buoni: arrivano da soli ogni mese, tu segni quelli che usi. Non entrano nella liquidità né nel patrimonio.
       </p>
       {error && <div className="notice error">{error}</div>}
       {formError && <div className="notice error">{formError}</div>}
 
       {w && (
         <>
-          <div className="tiles">
-            <div className="tile">
-              <span className="tile-label">Ne hai</span>
-              <span className="tile-value">{w.count}</span>
-              <span className="tile-sub">{eur(w.amount)}</span>
+          <section className="hero meal-hero" aria-labelledby="meal-label">
+            <span id="meal-label" className="hero-label">Buoni che hai</span>
+            <div className="hero-value meal-count">
+              {w.count}
+              <span className="meal-worth"> · {eur(w.amount)}</span>
             </div>
-            <div className="tile">
-              <span className="tile-label">Usati da {day(w.lastCredit ?? s.since)}</span>
-              <span className="tile-value">{w.usedThisMonth}</span>
-              <span className="tile-sub">{w.avgUse !== null ? `in media ${it(w.avgUse)} al mese` : "media dopo il primo mese"}</span>
+            <div className="hero-chips">
+              <span className="chip">+{s.perMonth} il {day(w.nextCredit)}</span>
+              <span className="chip">{w.usedThisMonth} {w.usedThisMonth === 1 ? "usato" : "usati"} dal {day(w.lastCredit ?? s.since)}</span>
+              {w.avgUse !== null && <span className="chip">in media {it(w.avgUse)} al mese</span>}
+              {w.monthsLeft !== null && <span className="chip">bastano {it(w.monthsLeft)} mesi</span>}
             </div>
-            <div className="tile">
-              <span className="tile-label">Prossimi</span>
-              <span className="tile-value">+{s.perMonth}</span>
-              <span className="tile-sub">
-                il {day(w.nextCredit)}
-                {w.monthsLeft !== null ? ` · quelli che hai bastano ${it(w.monthsLeft)} mesi` : ""}
-              </span>
-            </div>
-          </div>
+          </section>
 
-          <form className="card form-grid" method="post" action="/api/meal">
-            <input type="hidden" name="action" value="use" />
-            <div className="form-title">Hai usato dei buoni?</div>
-            <label>
-              Quanti
-              <input name="count" type="number" inputMode="numeric" min={1} max={100} required placeholder="es. 2" />
-            </label>
-            <label>
-              Quando
-              <input name="date" type="date" defaultValue={today} max={today} />
-            </label>
-            <label>
-              Dove (facoltativo)
-              <input name="note" maxLength={100} placeholder="es. supermercato" />
-            </label>
-            <button className="btn btn-primary" type="submit">Segna</button>
-          </form>
+          {/* Il gesto di tutti i giorni: un tocco */}
+          <section className="card meal-use" aria-labelledby="use-title">
+            <div className="form-title" id="use-title">Hai usato dei buoni oggi?</div>
+            <div className="meal-quick">
+              {[1, 2, 4].map((n) => (
+                <form key={n} method="post" action="/api/meal">
+                  <input type="hidden" name="action" value="use" />
+                  <input type="hidden" name="count" value={n} />
+                  <button className="btn meal-btn" type="submit" disabled={w.count < n}>
+                    <Icon name="ticket" size={18} /> {n === 1 ? "Uno" : n}
+                  </button>
+                </form>
+              ))}
+            </div>
+            <details className="cat-more">
+              <summary>Un altro numero, un altro giorno</summary>
+              <form className="form-grid" method="post" action="/api/meal">
+                <input type="hidden" name="action" value="use" />
+                <label>
+                  Quanti
+                  <input name="count" type="number" inputMode="numeric" min={1} max={100} required placeholder="es. 3" />
+                </label>
+                <label>
+                  Quando
+                  <input name="date" type="date" defaultValue={today} max={today} />
+                </label>
+                <label>
+                  Dove (facoltativo)
+                  <input name="note" maxLength={100} placeholder="es. supermercato" />
+                </label>
+                <button className="btn btn-primary" type="submit">Segna</button>
+              </form>
+            </details>
+          </section>
 
           {w.months.length > 0 && (
             <section className="card chart-card">
@@ -122,9 +133,10 @@ export default async function MealVouchersPage(props: PageProps<"/buoni-pasto">)
       )}
 
       {hasStore() && (
-        <form className="card form-grid" method="post" action="/api/meal">
+        w ? (
+          <AddFold title="Correggi il saldo o le impostazioni" open={false}>
+            <form className="form-grid" method="post" action="/api/meal">
           <input type="hidden" name="action" value="settings" />
-          <div className="form-title">{w ? "Correggi il saldo o le impostazioni" : "Apri il conto dei buoni"}</div>
           <p className="form-hint">Il numero che scrivi vale da oggi: gli accrediti e i buoni usati prima sono già compresi.</p>
           <label>
             Quanti buoni hai adesso
@@ -143,7 +155,45 @@ export default async function MealVouchersPage(props: PageProps<"/buoni-pasto">)
             <input name="day" type="number" inputMode="numeric" min={1} max={28} defaultValue={s.day} />
           </label>
           <button className="btn btn-primary" type="submit">Salva</button>
-        </form>
+            </form>
+          </AddFold>
+        ) : (
+          <>
+            <section className="card meal-start">
+              <div className="form-title">Come funziona</div>
+              <ol className="how-steps">
+                <li><span className="how-n" aria-hidden>1</span><span className="how-main"><strong>Scrivi quanti ne hai adesso</strong><span>e quanti ne arrivano ogni mese, con il loro valore.</span></span></li>
+                <li><span className="how-n" aria-hidden>2</span><span className="how-main"><strong>Arrivano da soli</strong><span>ogni mese, il giorno che scegli (di solito quello dello stipendio).</span></span></li>
+                <li><span className="how-n" aria-hidden>3</span><span className="how-main"><strong>Segni quelli che usi</strong><span>con un tocco. Saldi ti dice quanti te ne restano e per quanto bastano.</span></span></li>
+              </ol>
+              <p className="chart-note" style={{ margin: "16px 0 0" }}>
+                Se carichi i cedolini, quelli arrivati davvero mese per mese sono in <Link href="/stipendio">Stipendio</Link>.
+              </p>
+            </section>
+            <form className="card form-grid" method="post" action="/api/meal">
+              <div className="form-title">Apri il conto dei buoni</div>
+          <input type="hidden" name="action" value="settings" />
+          <p className="form-hint">Il numero che scrivi vale da oggi: gli accrediti e i buoni usati prima sono già compresi.</p>
+          <label>
+            Quanti buoni hai adesso
+            <input name="count" type="number" inputMode="numeric" min={0} max={1000} required defaultValue={undefined} placeholder="es. 12" />
+          </label>
+          <label>
+            Ne arrivano al mese
+            <input name="perMonth" type="number" inputMode="numeric" min={0} max={31} defaultValue={s.perMonth} />
+          </label>
+          <label>
+            Valore di un buono (€)
+            <input name="value" inputMode="decimal" defaultValue={it(s.value)} />
+          </label>
+          <label>
+            Arrivano il giorno
+            <input name="day" type="number" inputMode="numeric" min={1} max={28} defaultValue={s.day} />
+          </label>
+          <button className="btn btn-primary" type="submit">Salva</button>
+            </form>
+          </>
+        )
       )}
     </main>
   );

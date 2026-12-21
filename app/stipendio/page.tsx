@@ -15,6 +15,11 @@ import { listPensionFunds, type PensionFund } from "@/lib/pension";
 import { mealVoucherSummary } from "@/lib/meal-vouchers";
 import { OpenPayslip, PayslipViewer, type PayslipDoc } from "./payslip-viewer";
 import { MealChart } from "./meal-chart";
+import { AddFold } from "@/app/add-fold";
+import { isSalary } from "@/lib/salary";
+import { nextSalary } from "@/lib/next-pay";
+import { todayRome } from "@/lib/history";
+import { displayParty } from "@/lib/party";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +54,7 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
   }
   // I movimenti salvati, per trovare quando e su che conto è arrivato ogni netto
   let moves: Movement[] = [];
-  if (slips.length && hasStore()) {
+  if (hasStore()) {
     try {
       if ((await listSessions()).length) moves = (await loadMovements(psuHeadersFrom(await headers()))).moves;
     } catch {
@@ -57,6 +62,19 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
     }
   }
   const groups = byEmployer(slips);
+  // Senza cedolini: gli stipendi riconosciuti nei movimenti della banca (stesso pagatore, ogni mese)
+  const today = todayRome();
+  const bankPays = slips.length ? [] : moves.filter((m) => !m.info?.pending && isSalary(m, moves)).sort((a, b) => a.date.localeCompare(b.date));
+  const bankByMonth = new Map<string, { date: string; amount: number }>();
+  for (const m of bankPays) {
+    const k = m.date.slice(0, 7);
+    const was = bankByMonth.get(k);
+    bankByMonth.set(k, { date: was?.date ?? m.date, amount: (was?.amount ?? 0) + m.amount });
+  }
+  const bankMonths = [...bankByMonth.values()];
+  const bankLast = bankPays.at(-1) ?? null;
+  const bankAvg = bankMonths.length ? bankMonths.slice(-12).reduce((t, x) => t + x.amount, 0) / Math.min(12, bankMonths.length) : 0;
+  const coming = slips.length ? null : nextSalary(moves, today);
   // Il movimento più vecchio salvato: prima di quella data l'accredito non si può cercare
   const oldestMove = moves.reduce<string | null>((a, m) => (a === null || m.date < a ? m.date : a), null);
   // Riquadri, medie e andamento sugli stipendi del mese: tredicesima e quattordicesima si vedono nell'elenco
@@ -88,8 +106,7 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
       <Nav current="/stipendio" />
       <h1 className="page-title">Stipendio</h1>
       <p className="page-lead">
-        Carica i cedolini in PDF: Saldi legge netto, tasse, contributi, buoni pasto, TFR, fondo pensione, ferie e permessi, e tiene il PDF
-        per riaprirlo al volo.
+        Quanto ti arriva, quando arriva il prossimo e, con i cedolini in PDF, dove va il resto del lordo.
       </p>
 
       {error && <div className="notice error">{error}</div>}
@@ -364,14 +381,59 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
         </>
       ) : (
         !loadError && (
-          <div className="card empty">
-            <p>Nessun cedolino. Caricane uno o più qui sotto: bastano i PDF che ti manda l’azienda.</p>
-          </div>
+          <>
+            {bankLast ? (
+              <>
+                <HeroCard
+                  label="Ultimo stipendio arrivato"
+                  value={eur(bankLast.amount)}
+                  stamp={`il ${day(bankLast.date)}`}
+                  chips={
+                    <>
+                      {coming && (
+                        <span className="chip">
+                          prossimo {coming.days > 0 ? <>il {day(coming.date)}, tra {coming.days} {coming.days === 1 ? "giorno" : "giorni"}</> : coming.days === 0 ? "oggi" : "in ritardo"}
+                        </span>
+                      )}
+                      {bankMonths.length > 1 && (
+                        <span className="chip">
+                          Media <span className="hero-alt-value">{eur(bankAvg)}</span> su {Math.min(12, bankMonths.length)} mesi
+                        </span>
+                      )}
+                      <span className="chip">da {displayParty(bankLast.party)}</span>
+                    </>
+                  }
+                />
+                {bankMonths.length >= 2 && (
+                  <section className="card chart-card">
+                    <div className="chart-title">Arrivato mese per mese</div>
+                    <p className="chart-note">Dai movimenti della banca: i mesi con tredicesima o premi spiccano.</p>
+                    <TrendChart points={bankMonths.map((x) => ({ date: x.date, value: x.amount }))} label="Stipendio" />
+                  </section>
+                )}
+              </>
+            ) : (
+              <div className="card empty">
+                <p>Nessuno stipendio riconosciuto nei movimenti e nessun cedolino caricato.</p>
+              </div>
+            )}
+            <section className="card slip-pitch" aria-labelledby="pitch-title">
+              <div className="form-title" id="pitch-title">Con i cedolini vedi anche</div>
+              <ul className="pitch-list">
+                <li><Icon name="chart" size={18} /> dove va il lordo: tasse, contributi, addizionali</li>
+                <li><Icon name="umbrella" size={18} /> TFR maturato e fondo pensione</li>
+                <li><Icon name="calendar" size={18} /> ferie e permessi che ti restano</li>
+                <li><Icon name="ticket" size={18} /> i buoni pasto, mese per mese</li>
+                <li><Icon name="receipt" size={18} /> il PDF, da riaprire al volo</li>
+              </ul>
+            </section>
+          </>
         )
       )}
 
-      <form className="card form-grid" method="post" action="/api/payslip" encType="multipart/form-data" style={{ marginTop: 16 }}>
-        <div className="form-title">Carica cedolini</div>
+      {slips.length > 0 ? (
+        <AddFold title="Carica altri cedolini" open={false}>
+          <form className="form-grid" method="post" action="/api/payslip" encType="multipart/form-data">
         <input type="hidden" name="action" value="import" />
         <label className="dropzone">
           <Icon name="report" size={28} />
@@ -387,7 +449,28 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
           generati dal software paghe; non con scansioni o foto. Vedi anche la <Link href="/pensione">Pensione</Link>.
         </p>
         <button className="btn btn-primary" type="submit">Carica</button>
-      </form>
+          </form>
+        </AddFold>
+      ) : (
+        <form className="card form-grid" method="post" action="/api/payslip" encType="multipart/form-data" style={{ marginTop: 16 }}>
+          <div className="form-title">Carica i cedolini</div>
+        <input type="hidden" name="action" value="import" />
+        <label className="dropzone">
+          <Icon name="report" size={28} />
+          <span className="dz-empty">
+            <strong>Trascina qui i PDF</strong> o tocca per sceglierli
+          </span>
+          <span className="dz-ready">PDF scelti: premi Carica</span>
+          <span className="chart-note" style={{ margin: 0 }}>anche più di uno insieme</span>
+          <input type="file" name="files" accept="application/pdf,.pdf" multiple required aria-label="PDF dei cedolini (anche più di uno)" />
+        </label>
+        <p className="chart-note" style={{ margin: 0 }}>
+          Lo stesso mese caricato due volte sostituisce il precedente. Funziona con i cedolini “Libro Unico del Lavoro” e Zucchetti
+          generati dal software paghe; non con scansioni o foto. Vedi anche la <Link href="/pensione">Pensione</Link>.
+        </p>
+        <button className="btn btn-primary" type="submit">Carica</button>
+        </form>
+      )}
 
       <PayslipViewer docs={docs} />
     </main>
