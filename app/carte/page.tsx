@@ -3,6 +3,7 @@ import { AddFold } from "@/app/add-fold";
 import { Nav } from "@/app/nav";
 import { loadCards, type CreditCardView } from "@/lib/cards";
 import { Meter } from "@/app/charts";
+import { TiltCard } from "@/app/tilt-card";
 import { HeroCard } from "@/app/screen-ui";
 import { todayRome } from "@/lib/history";
 import { dueLabel } from "@/lib/screen-view";
@@ -59,7 +60,7 @@ export default async function CardsPage({ searchParams }: PageProps<"/carte">) {
         <div className="cards-grid">
           {cards.map((c, i) => (
             <section key={c.id} className="card card-item" aria-label={c.name}>
-              <div className={`pay-card v${(i % 3) + 1}`}>
+              <TiltCard className={`pay-card v${(i % 3) + 1}`}>
                 <div className="pay-card-top">
                   <span className="pay-card-name">{c.name}</span>
                   <span className="pay-card-chip" aria-hidden />
@@ -77,7 +78,7 @@ export default async function CardsPage({ searchParams }: PageProps<"/carte">) {
                     </span>
                   )}
                 </div>
-              </div>
+              </TiltCard>
 
               <div className="card-facts">
                 {c.limit !== null && <Meter used={c.balance} limit={c.limit} label={`Plafond usato di ${c.name}`} />}

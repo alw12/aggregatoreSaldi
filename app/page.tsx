@@ -216,8 +216,6 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       ) : (
         <>
           <section className="hero balance-card" aria-labelledby="hero-label">
-            {/* Il riflesso che attraversa la carta una volta, all'apertura (globals.css, "Micro-interazioni") */}
-            <span className="balance-shine" aria-hidden />
             <div className="hero-top">
               <span id="hero-label" className="hero-label">Patrimonio netto</span>
               <span className="hero-stamp" title="La pagina si aggiorna da sola ogni minuto; le banche si rileggono al massimo ogni 5 minuti">
