@@ -15,7 +15,8 @@ import { resolveTags } from "@/lib/tags";
 import { reversals } from "@/lib/analysis";
 import { listCards, type CreditCard } from "@/lib/cards";
 import { listCardNames } from "@/lib/card-names";
-import { cardBills, cardSpending, type CardBills, type CardSpend } from "@/lib/card-spend";
+import { addedCards, cardBills, cardSpending, type CardBills, type CardSpend } from "@/lib/card-spend";
+import { AddFold } from "@/app/add-fold";
 import { MonthBars } from "./month-bars";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,7 @@ const bankOf = (account: string) => account.split(",")[0].trim();
 export default async function CardSpendPage({ searchParams }: PageProps<"/spese-carte">) {
   const sp = await searchParams;
   const error = typeof sp.error === "string" ? sp.error : null;
+  const adding = sp.aggiungi === "1";
   const today = todayRome();
 
   let moves: Movement[] = [];
@@ -67,6 +69,9 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
   const credit = manual.filter((c) => !c.last4 || !numbered.some((s) => s.last4 === c.last4));
   const bills = cardBills(moves, credit, { today, period: p, exclude });
   const billOf = (id: string) => bills.find((b) => b.id === id)!;
+  // Le carte che hai aggiunto tu e che non hanno ancora pagamenti
+  const added = addedCards(names, numbered.map((s) => s.last4!), manual);
+  const cards = numbered.length + added.length + credit.length;
 
   const nameOf = (s: CardSpend) =>
     (s.last4 && (names[s.last4] || manual.find((c) => c.last4 === s.last4)?.name)) || (s.last4 ? bankOf(s.account) : `Carta su ${bankOf(s.account)}`);
@@ -74,7 +79,7 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
   const total = numbered.reduce((s, c) => s + c.current, 0) + unnumbered.reduce((s, c) => s + c.current, 0);
   const before = numbered.reduce((s, c) => s + c.previous, 0) + unnumbered.reduce((s, c) => s + c.previous, 0);
   const cash = spend.reduce((s, c) => s + c.cash, 0);
-  const nothing = spend.length === 0 && credit.length === 0;
+  const nothing = spend.length === 0 && credit.length === 0 && added.length === 0;
 
   return (
     <main className="container">
@@ -82,7 +87,8 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
       <h1 className="page-title">Spese per carta</h1>
       <p className="page-lead">
         Quanto spendi con ogni carta, mese per mese. Saldi riconosce la carta dalle ultime 4 cifre che la banca scrive nei
-        pagamenti; le carte di credito dagli addebiti dell’estratto conto.
+        pagamenti; le carte di credito dagli addebiti dell’estratto conto. Manca una carta?{" "}
+        <Link href="/spese-carte?aggiungi=1#modulo">Aggiungila</Link>.
       </p>
 
       {error && <div className="notice error">{error}</div>}
@@ -93,12 +99,14 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
           <div className="card empty">
             <p>
               {hasBanks
-                ? "Nei movimenti non c’è ancora un pagamento con il numero della carta. Quando la banca lo scrive (es. «carta ****1234»), la carta compare qui da sola."
+                ? "Nei movimenti non c’è ancora un pagamento con il numero della carta. Quando la banca lo scrive (es. «carta ****1234»), la carta compare qui da sola. Puoi anche aggiungerla tu qui sotto."
                 : "Collega una banca per vedere quanto spendi con ogni carta."}
             </p>
-            <div className="row-actions" style={{ justifyContent: "flex-start" }}>
-              {hasBanks ? <Link className="btn" href="/carte">Aggiungi una carta di credito</Link> : <Link className="btn btn-primary" href="/connect">Collega una banca</Link>}
-            </div>
+            {!hasBanks && (
+              <div className="row-actions" style={{ justifyContent: "flex-start" }}>
+                <Link className="btn btn-primary" href="/connect">Collega una banca</Link>
+              </div>
+            )}
           </div>
         )
       ) : (
@@ -106,7 +114,7 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
           <HeroCard
             label={`Speso con le carte a ${month(now)}`}
             value={eur(total)}
-            stamp={`${numbered.length + credit.length} ${numbered.length + credit.length === 1 ? "carta" : "carte"}`}
+            stamp={`${cards} ${cards === 1 ? "carta" : "carte"}`}
             chips={
               <>
                 <span className="chip">
@@ -121,17 +129,20 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
             }
           />
 
-          {numbered.length > 0 && (
+          {numbered.length + added.length > 0 && (
             <div className="cs-list">
               {numbered.map((s, i) => (
                 <CardBlock key={s.key} s={s} i={i} name={nameOf(s)} named={!!(s.last4 && names[s.last4])} credit={manual.find((c) => c.last4 === s.last4) ?? null} />
+              ))}
+              {added.map((a, i) => (
+                <AddedBlock key={a.last4} last4={a.last4} name={a.name} i={numbered.length + i} now={now} spans={spend[0]?.months.length ?? 6} unnumbered={unnumbered.length > 0} />
               ))}
             </div>
           )}
 
           {credit.length > 0 && (
             <>
-              <h2 className="section-head">Carte di credito</h2>
+              <h2 className="section-head" id="carte-credito">Carte di credito</h2>
               <p className="chart-note">
                 I loro acquisti non passano dal conto: Saldi vede l’addebito dell’estratto conto, il mese in cui arriva. Lo speso
                 del mese in corso lo scrivi tu in <Link href="/carte">Carte di credito</Link>.
@@ -164,6 +175,8 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
             </section>
           )}
 
+          <AddCard open={!!error || adding} />
+
           <p className="chart-note">
             Contano gli acquisti meno i rimborsi arrivati sulla stessa carta; i prelievi stanno a parte. Restano fuori gli
             addebiti delle carte di credito, i giroconti e i movimenti che hai segnato “Non contare”. Il mese è quello dei tuoi
@@ -171,6 +184,7 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
           </p>
         </>
       )}
+      {nothing && !loadError && hasBanks && <AddCard open />}
     </main>
   );
 }
@@ -266,7 +280,7 @@ function CreditBlock({ c, b, i }: { c: CreditCard; b: CardBills; i: number }) {
   const now = b.months.at(-1)!.key;
   const prev = b.months.at(-2)!.key;
   return (
-    <section className="card cs-card" aria-label={c.name}>
+    <section className={`card cs-card${b.last ? "" : " cs-wait"}`} aria-label={c.name}>
       <div className="cs-visual">
         <TiltCard className={`pay-card v${(i % 3) + 1}`}>
           <div className="pay-card-top">
@@ -283,6 +297,7 @@ function CreditBlock({ c, b, i }: { c: CreditCard; b: CardBills; i: number }) {
         </TiltCard>
         <p className="cs-where">Aggiornato il {day(c.updatedAt.slice(0, 10))}</p>
       </div>
+      {b.last ? (
       <div className="cs-body">
         <dl className="slip-stats">
           <div>
@@ -301,18 +316,115 @@ function CreditBlock({ c, b, i }: { c: CreditCard; b: CardBills; i: number }) {
             <span>{b.last ? `ultimo il ${day(b.last.date)}` : "nessun addebito trovato"}</span>
           </div>
         </dl>
-        {b.last ? (
-          <MonthBars months={b.months} label={`Addebiti di ${c.name} mese per mese`} />
-        ) : (
-          <p className="cs-extra">
-            Nei movimenti non c’è un addebito che porti il nome di questa carta. Se la banca lo chiama in un altro modo, dai alla
-            carta un nome che compare nella causale (es. «Amex» per American Express).
-          </p>
-        )}
+        <MonthBars months={b.months} label={`Addebiti di ${c.name} mese per mese`} />
         <div className="cs-actions">
           <Link className="btn" href="/carte">Aggiorna lo speso</Link>
         </div>
       </div>
+      ) : (
+        <div className="cs-body">
+          <h3 className="slip-title">In attesa del primo addebito</h3>
+          <p className="slip-sub">
+            Negli ultimi {b.months.length} mesi nei movimenti non c’è un addebito che porti il nome di questa carta. Arriva una
+            volta al mese, con l’estratto conto. Se la banca lo chiama in un altro modo, dai alla carta un nome che compare nella
+            causale (es. «Amex» per American Express).
+          </p>
+          <div className="cs-actions">
+            <Link className="btn" href="/carte">Aggiorna lo speso</Link>
+          </div>
+        </div>
+      )}
     </section>
+  );
+}
+
+/** Una carta che hai aggiunto tu e che nei movimenti non si vede ancora. */
+function AddedBlock({ last4, name, i, now, spans, unnumbered }: { last4: string; name: string; i: number; now: string; spans: number; unnumbered: boolean }) {
+  return (
+    <section className="card cs-card cs-new" id={`carta-${last4}`} aria-label={`${name}, carta •••• ${last4}`}>
+      <div className="cs-visual">
+        <TiltCard className={`pay-card v${(i % 3) + 1}`}>
+          <div className="pay-card-top">
+            <span className="pay-card-name">{name}</span>
+            <span className="pay-card-chip" aria-hidden />
+          </div>
+          <span className="pay-card-num">•••• {last4}</span>
+          <div className="pay-card-figs">
+            <span>
+              <small>Speso a {month(now)}</small>
+              <strong>{eur(0)}</strong>
+            </span>
+          </div>
+        </TiltCard>
+        <p className="cs-where">Aggiunta da te · ancora nessun pagamento</p>
+      </div>
+      <div className="cs-body">
+        <h3 className="slip-title">In attesa del primo pagamento</h3>
+        <p className="slip-sub">
+          Negli ultimi {spans} mesi nessun pagamento porta le cifre «****{last4}». Appena la banca le scrive, qui compaiono lo
+          speso, le colonne dei mesi e dove l’hai usata.
+          {unnumbered && " Se invece la banca non scrive il numero della carta, i pagamenti finiscono in «Pagamenti con carta senza numero»."}
+        </p>
+        <div className="cs-actions">
+          <details className="cs-name">
+            <summary className="link-btn">Cambia nome</summary>
+            <form method="post" action="/api/cards" className="slip-link-row">
+              <input type="hidden" name="action" value="label" />
+              <input type="hidden" name="last4" value={last4} />
+              <input name="label" required maxLength={40} defaultValue={name} aria-label={`Nome della carta •••• ${last4}`} />
+              <button className="btn" type="submit">Salva</button>
+            </form>
+          </details>
+          <form method="post" action="/api/cards">
+            <input type="hidden" name="action" value="label" />
+            <input type="hidden" name="last4" value={last4} />
+            <input type="hidden" name="label" value="" />
+            <button className="link-btn cs-remove" type="submit">Togli la carta</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Il modulo per aggiungere una carta: di debito o prepagata (si legge dai movimenti) oppure di credito. */
+function AddCard({ open }: { open: boolean }) {
+  return (
+    <AddFold title="Aggiungi una carta" open={open}>
+      <form className="form-grid" method="post" action="/api/cards">
+        <input type="hidden" name="action" value="add" />
+        <p className="form-hint">
+          Saldi salva solo il nome e le ultime 4 cifre, mai il numero intero. Lo speso lo legge dai movimenti del conto.
+        </p>
+        <div className="cs-add-row">
+          <label>
+            Nome
+            <input name="name" required maxLength={40} placeholder="es. Bancomat Intesa" />
+          </label>
+          <label>
+            Ultime 4 cifre
+            <input name="last4" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} placeholder="1234" autoComplete="off" />
+          </label>
+        </div>
+        <fieldset className="cat-pick cs-kind">
+          <legend className="sr-only">Tipo di carta</legend>
+          <label className="cat-opt">
+            <input type="radio" name="kind" value="debit" defaultChecked />
+            <span>
+              Di debito o prepagata
+              <small>i pagamenti escono subito dal conto</small>
+            </span>
+          </label>
+          <label className="cat-opt">
+            <input type="radio" name="kind" value="credit" />
+            <span>
+              Di credito
+              <small>paghi una volta al mese con l’estratto conto</small>
+            </span>
+          </label>
+        </fieldset>
+        <button className="btn btn-primary" type="submit">Aggiungi la carta</button>
+      </form>
+    </AddFold>
   );
 }
