@@ -10,6 +10,14 @@ import { todayRome } from "./history";
 import { daysUntil } from "./deadlines";
 import { sendTelegram, siteUrl, telegramChat, telegramConfigured } from "./telegram";
 import { BACK, type Button } from "./bot-commands";
+import { listPayslips } from "./payslip-store";
+import { regularSlips, sortSlips } from "./payslip";
+
+const shiftMonth = (iso: string, n: number) => {
+  const d = new Date(`${iso.slice(0, 7)}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 7);
+};
 
 const KEY = "saldi:forecast";
 /** Si avvisa quando il conto scende sotto la soglia entro questi giorni. */
@@ -36,13 +44,21 @@ function movesFor(o: Overview, accountName: string | null): Movement[] {
   // Il saldo segue i soldi veri: spese per intero e restituzioni comprese
   const moves = o.rawMoves ?? o.moves;
   // Messo da parte su un tuo conto collegato: per la liquidità è un giroconto
-  if (!accountName) return moves.filter((m) => m.kind !== "internal" && !m.toOwn).map((m) => (m.kind === "invest" ? { ...m, kind: "out" as const } : m));
-  return moves.filter((m) => m.account === accountName).map((m) => (m.kind === "internal" || m.kind === "invest" ? { ...m, kind: m.amount < 0 ? ("out" as const) : ("in" as const) } : m));
+  // (i soldi messi da parte restano "invest": la previsione li toglie dal saldo ma li tiene separati dalle spese)
+  if (!accountName) return moves.filter((m) => m.kind !== "internal" && !m.toOwn);
+  return moves.filter((m) => m.account === accountName).map((m) => (m.kind === "internal" ? { ...m, kind: m.amount < 0 ? ("invest" as const) : ("in" as const) } : m));
 }
 
 /** La previsione con le impostazioni salvate (o `override`). Se il conto scelto non c'è più si segue tutta la liquidità. */
 export async function loadForecast(o: Overview, today = todayRome(), override?: ForecastSettings): Promise<ForecastView> {
-  const [settings, manual] = await Promise.all([override ? Promise.resolve(override) : getForecastSettings(), listDeadlines().catch(() => [])]);
+  const [settings, manual, slips] = await Promise.all([
+    override ? Promise.resolve(override) : getForecastSettings(),
+    listDeadlines().catch(() => []),
+    listPayslips().catch(() => []),
+  ]);
+  // Il netto dell'ultimo cedolino normale, se è recente (entro 70 giorni): è lo stipendio che arriverà
+  const lastSlip = sortSlips(regularSlips(slips)).at(-1);
+  const salaryNet = lastSlip && lastSlip.net > 0 && lastSlip.month >= shiftMonth(today, -2) ? lastSlip.net : null;
   const account = settings.account ? (goalAccounts(o).find((a) => a.id === settings.account) ?? null) : null;
   const cat = catOptsOf(o);
   const forecast = forecastBalance({
@@ -53,6 +69,7 @@ export async function loadForecast(o: Overview, today = todayRome(), override?: 
     manual,
     cat,
     threshold: settings.threshold,
+    salaryNet,
   });
   return { forecast, accountName: account?.name ?? "La liquidità", accountId: account?.id ?? null, settings };
 }

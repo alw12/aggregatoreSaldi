@@ -20,7 +20,9 @@ const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", c
 const eur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
 const dayShort = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const dayLong = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-const ICON: Record<ForecastKind, IconName> = { stipendio: "wallet", fissa: "repeat", carta: "card", scadenza: "calendar" };
+const ICON: Record<ForecastKind, IconName> = { stipendio: "wallet", fissa: "repeat", risparmio: "coins", carta: "card", scadenza: "calendar" };
+const HORIZON = 30;
+const sumOf = (events: { amount: number; kind: ForecastKind }[], ...kinds: ForecastKind[]) => events.filter((e) => kinds.includes(e.kind)).reduce((s, e) => s + e.amount, 0);
 const it = (n: number | null) => (n === null ? undefined : String(n).replace(".", ","));
 
 /**
@@ -51,10 +53,9 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
   return (
     <main className="container">
       <Nav current="/previsione" />
-      <h1 className="page-title">Previsione</h1>
+      <h1 className="page-title">Saldo previsto</h1>
       <p className="page-lead">
-        Come andrà il saldo nei prossimi 30 giorni: stipendio, spese fisse, addebiti delle carte, scadenze e le spese di tutti i giorni. Con una soglia, ti avviso su Telegram
-        prima di scendere sotto.
+        Quanto avrai tra un mese, giorno per giorno. Con una soglia ti avviso su Telegram prima di scendere sotto.
       </p>
 
       {error && <div className="notice error">{error}</div>}
@@ -66,16 +67,31 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
         </div>
       )}
 
-      {f && view && !o?.isEmpty && (
+      {f && view && !o?.isEmpty && (() => {
+        // Il conto della previsione, come in un libretto: da oggi, più e meno, al saldo tra 30 giorni
+        const pay = sumOf(f.events, "stipendio");
+        const fixed = sumOf(f.events, "fissa");
+        const saved = sumOf(f.events, "risparmio");
+        const billed = sumOf(f.events, "carta", "scadenza");
+        const everyday = f.end - f.start - pay - fixed - saved - billed;
+        const rows: { sign: string; label: string; sub: string; value: number; show: boolean }[] = [
+          { sign: "+", label: f.salary?.amount && pay > f.salary.amount * 1.05 ? "Stipendio e mensilità in più" : "Stipendio", sub: f.salary ? `il ${f.salary.day} del mese, ${f.salary.from === "cedolino" ? "netto dell’ultimo cedolino" : "importo abituale"}` : "nessuno stipendio riconosciuto", value: pay, show: true },
+          { sign: "−", label: "Spese fisse", sub: "abbonamenti, bollette, rate", value: fixed, show: fixed !== 0 },
+          { sign: "−", label: "Messo da parte", sub: "va nei tuoi investimenti: resta tuo", value: saved, show: saved !== 0 },
+          { sign: "−", label: "Carte e scadenze", sub: "addebiti delle carte, bollo, assicurazioni", value: billed, show: billed !== 0 },
+          { sign: "−", label: "Spese di tutti i giorni", sub: `circa ${eur0(f.daily)} al giorno`, value: everyday, show: true },
+        ];
+        return (
         <>
           <section className="hero" aria-labelledby="fc-label">
             <span id="fc-label" className="hero-label">
-              {view.accountName} tra 30 giorni
+              {view.accountName} tra {HORIZON} giorni
             </span>
             <div className={`hero-value${f.end < 0 ? " neg" : ""}`}>
               <CountUp value={f.end} />
             </div>
             <div className="hero-chips">
+              {f.range && <span className="chip">tra {eur0(f.range.low)} e {eur0(f.range.high)}</span>}
               <span className="chip">oggi {eur0(f.start)}</span>
               {f.low.date !== today && <span className="chip">minimo {eur0(f.low.balance)} {dayShort(f.low.date)}</span>}
               {threshold !== null && <span className="chip">soglia {eur0(threshold)}</span>}
@@ -88,14 +104,42 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
               {daysUntil(today, below.date) <= WARN_DAYS ? " Ti ho avvisato su Telegram." : ` L’avviso arriva su Telegram ${WARN_DAYS} giorni prima.`}
             </div>
           ) : threshold !== null ? (
-            <p className="chart-note">Mai sotto {eur0(threshold)} nei prossimi 30 giorni.</p>
+            <p className="chart-note">Mai sotto {eur0(threshold)} nei prossimi {HORIZON} giorni.</p>
           ) : null}
+
+          <section className="card ledger fc-ledger" aria-label="Come si arriva al saldo previsto">
+            <div className="chart-title">Come ci arrivo</div>
+            <div className="alloc-legend">
+              <div className="alloc-item">
+                <span className="ledger-sign" aria-hidden />
+                <span className="alloc-label">Oggi</span>
+                <span className="alloc-pct" />
+                <span className="alloc-value">{eur0(f.start)}</span>
+              </div>
+              {rows.filter((r) => r.show).map((r) => (
+                <div key={r.label} className="alloc-item">
+                  <span className="ledger-sign" aria-hidden>{r.sign}</span>
+                  <span className="alloc-label">
+                    {r.label}
+                    <span className="fc-sub">{r.sub}</span>
+                  </span>
+                  <span className="alloc-pct" />
+                  <span className={`alloc-value${r.value > 0 ? " pos" : ""}`}>{r.value > 0 ? "+" : ""}{eur0(r.value)}</span>
+                </div>
+              ))}
+            </div>
+            <div className="alloc-item ledger-total">
+              <span className="ledger-sign" aria-hidden>=</span>
+              <span className="alloc-label">Tra {HORIZON} giorni</span>
+              <span className="alloc-pct" />
+              <span className={`alloc-value${f.end < 0 ? " neg" : ""}`}><span className="total-rule">{eur0(f.end)}</span></span>
+            </div>
+          </section>
 
           <section className="card chart-card">
             <div className="chart-title">Giorno per giorno</div>
             <p className="chart-note">
-              Ogni giorno escono circa <strong>{eur0(f.daily)}</strong> di spese di tutti i giorni (la media degli ultimi {DAILY_WINDOW}, senza spese fisse e senza le
-              spese sopra {eur0(ONE_OFF)}).{threshold !== null && " La linea tratteggiata è la soglia."}
+              Il saldo scende un po’ ogni giorno con le spese di tutti i giorni e fa un salto quando arriva o parte qualcosa.{threshold !== null && " La linea tratteggiata è la soglia."}
             </p>
             <TrendChart points={points} label="Saldo previsto" threshold={threshold} slot={1} />
           </section>
@@ -118,7 +162,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
                           <span className="tx-party">
                             <span className="inline-icon"><Icon name={ICON[e.kind]} size={14} /></span>{e.label}
                           </span>
-                          <span className="rec-meta">saldo previsto {eur0(d.balance)}</span>
+                          <span className="rec-meta">{e.kind === "risparmio" ? "resta tuo · " : ""}saldo previsto {eur0(d.balance)}</span>
                         </span>
                         <span className={`due-amt${e.amount > 0 ? " up" : ""}`}>
                           {e.amount > 0 ? "+" : ""}
@@ -129,11 +173,34 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
                   )}
               </div>
             )}
-            <p className="chart-note" style={{ margin: "12px 0 0" }}>
-              Lo stipendio è previsto lo stesso giorno del mese dopo l’ultimo, con lo stesso importo. Le spese fisse sono quelle in{" "}
-              <Link href="/abbonamenti">Abbonamenti</Link>; aggiungi le altre in <Link href="/scadenze">Scadenze</Link> con l’importo.
-            </p>
           </section>
+
+          <details className="card fc-how">
+            <summary>
+              <span className="form-title">Come lo calcolo</span>
+              <span className="row-chev" aria-hidden />
+            </summary>
+            <ul className="fc-how-list">
+              <li>
+                <strong>Stipendio</strong>: arriva il giorno del mese in cui arriva di solito{f.salary ? ` (il ${f.salary.day})` : ""}; se cade di sabato, domenica o in un
+                festivo lo aspetto il giorno lavorativo prima. L’importo è {f.salary?.from === "cedolino" ? <>il netto dell’ultimo cedolino in <Link href="/stipendio">Stipendio</Link></> : <>quello abituale degli ultimi mesi (la mediana: un mese con tredicesima o premio non lo sposta); con i cedolini in <Link href="/stipendio">Stipendio</Link> uso il netto esatto</>}. Se l’anno scorso nello stesso mese è arrivata una mensilità in più, la aspetto di nuovo.
+              </li>
+              <li>
+                <strong>Spese fisse</strong>: quelle che si ripetono ogni mese, le stesse di <Link href="/abbonamenti">Abbonamenti</Link>. Quelle annuali (bollo, assicurazione)
+                aggiungile in <Link href="/scadenze">Scadenze</Link> con l’importo.
+              </li>
+              <li>
+                <strong>Messo da parte</strong>: i versamenti fissi verso broker, buoni e salvadanai. Tolgono liquidità ma restano tuoi, e non li conto come spese.
+              </li>
+              <li>
+                <strong>Carte</strong>: l’addebito del saldo delle carte di credito, il giorno in cui parte. Quello che vedi sul conto ogni mese non lo conto una seconda volta.
+              </li>
+              <li>
+                <strong>Spese di tutti i giorni</strong>: la media degli ultimi {DAILY_WINDOW} giorni, senza spese fisse, soldi messi da parte e spese sopra {eur0(ONE_OFF)}.
+                {f.range && <> La forbice dice come finiresti con un mese leggero o pesante come le tue settimane più tranquille o più care.</>}
+              </li>
+            </ul>
+          </details>
 
           <AddFold title="Conto e soglia" open={threshold === null}>
             <form className="form-grid" method="post" action="/api/forecast">
@@ -160,7 +227,8 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
             </p>
           </AddFold>
         </>
-      )}
+        );
+      })()}
     </main>
   );
 }

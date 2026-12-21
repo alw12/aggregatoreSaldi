@@ -50,13 +50,13 @@ export function businessDay(iso: string, dir: -1 | 1): string {
 }
 
 /** Il giorno `day` del mese `ym` (YYYY-MM), o l'ultimo se il mese è più corto. */
-function dayOf(ym: string, day: number): string {
+export function dayOf(ym: string, day: number): string {
   const [y, m] = ym.split("-").map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return `${ym}-${String(Math.min(day, last)).padStart(2, "0")}`;
 }
 
-const addMonth = (ym: string, n: number) => {
+export const addMonth = (ym: string, n: number) => {
   const [y, m] = ym.split("-").map(Number);
   const d = new Date(Date.UTC(y, m - 1 + n, 1));
   return d.toISOString().slice(0, 7);

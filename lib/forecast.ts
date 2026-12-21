@@ -1,17 +1,30 @@
 /**
- * Saldo previsto giorno per giorno nei prossimi 30 giorni: stipendio, spese fisse, addebiti delle carte,
- * scadenze scritte a mano e le spese di tutti i giorni (la media degli ultimi 90). Logica pura (testata in
- * forecast.test.ts); impostazioni e avviso su Telegram sono in forecast-store.ts.
+ * Saldo previsto giorno per giorno nei prossimi 30 giorni: stipendio, spese fisse, soldi messi da parte,
+ * addebiti delle carte, scadenze scritte a mano e le spese di tutti i giorni (la media degli ultimi 90).
+ * Logica pura (testata in forecast.test.ts); impostazioni e avviso su Telegram sono in forecast-store.ts.
+ *
+ * Come si stima:
+ * - lo stipendio arriva il giorno del mese abituale, anticipato al giorno lavorativo prima se cade di
+ *   sabato, domenica o festivo; l'importo è quello del cedolino più recente o, senza cedolini, la mediana
+ *   degli ultimi mesi (così la tredicesima di dicembre non gonfia gennaio). Nei mesi in cui l'anno prima
+ *   è arrivata una mensilità in più (tredicesima, quattordicesima) la si aspetta di nuovo;
+ * - i versamenti fissi verso broker, buoni e salvadanai sono "messi da parte": tolgono liquidità ma
+ *   restano tuoi, e non entrano nella media delle spese di tutti i giorni;
+ * - l'addebito mensile della carta di credito c'è una volta sola: quello sul conto non entra nella media;
+ * - una scadenza scritta a mano che è già una spesa fissa riconosciuta non si conta due volte;
+ * - accanto al saldo previsto c'è una forbice: come finirebbe con una settimana di spese tranquilla o
+ *   pesante (il 25° e il 75° percentile delle settimane degli ultimi 90 giorni).
  */
 
 import type { Movement } from "./flows";
 import type { CatOpts } from "./categories";
 import { recurringSpending } from "./budget";
 import { addMonthsKeepDay, nextOccurrence, type Deadline } from "./deadlines";
+import { addMonth, businessDay, dayOf, nextPayment } from "./next-pay";
 import { displayParty, partyKey } from "./party";
 import { isSalary } from "./salary";
 
-export type ForecastKind = "stipendio" | "fissa" | "carta" | "scadenza";
+export type ForecastKind = "stipendio" | "fissa" | "risparmio" | "carta" | "scadenza";
 export type ForecastEvent = { date: string; label: string; amount: number; kind: ForecastKind };
 export type ForecastDay = { date: string; balance: number; events: ForecastEvent[] };
 
@@ -22,6 +35,10 @@ export type BalanceForecast = {
   events: ForecastEvent[];
   low: { date: string; balance: number };
   end: number;
+  /** Forbice del saldo finale: con spese di tutti i giorni leggere o pesanti (null con meno di 4 settimane di dati). */
+  range: { low: number; high: number } | null;
+  /** Come è stato stimato lo stipendio: importo abituale, giorno del mese e da dove viene l'importo. */
+  salary: { amount: number; day: number; from: "cedolino" | "mediana" } | null;
   /** Il primo giorno sotto la soglia, se c'è una soglia. */
   below: { date: string; balance: number } | null;
 };
@@ -35,6 +52,9 @@ export const DAILY_WINDOW = 90;
 /** Le spese più grandi di così sono una tantum: non entrano nella media di tutti i giorni. */
 export const ONE_OFF = 300;
 
+/** Il saldo della carta di credito addebitato sul conto: c'è già come evento "carta", non è una spesa di tutti i giorni. */
+const CARD_BILL = /nexi|american express|\bamex\b|carta di credito|estratto conto carta|saldo carta|addebito carta|cartasi|diners|\bcarta\s+(visa|mastercard)\b/i;
+
 const shiftDay = (iso: string, days: number) => {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
@@ -42,16 +62,28 @@ const shiftDay = (iso: string, days: number) => {
 };
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 const r2 = (n: number) => Math.round(n * 100) / 100;
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+const quantile = (xs: number[], q: number) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const i = (s.length - 1) * q;
+  return s[Math.floor(i)] + (s[Math.ceil(i)] - s[Math.floor(i)]) * (i - Math.floor(i));
+};
 
 export type ForecastInput = {
   start: number;
   today: string;
-  moves: Movement[]; // già filtrati sul conto seguito, se ce n'è uno
+  /** Già filtrati sul conto seguito; i soldi messi da parte restano con kind "invest". */
+  moves: Movement[];
   cards: { name: string; balance: number; nextCharge: string | null }[];
   manual: Deadline[];
   cat?: CatOpts;
   threshold?: number | null;
   horizon?: number;
+  /** Netto dell'ultimo cedolino normale (senza mensilità aggiuntive), se ci sono cedolini. */
+  salaryNet?: number | null;
 };
 
 /** Le date, da domani a `horizon` giorni, in cui cade un evento che si ripete ogni mese dal giorno `first`. */
@@ -62,29 +94,61 @@ function monthly(first: string, today: string, end: string): string[] {
   return out;
 }
 
+/**
+ * Lo stipendio dei prossimi giorni: giorno abituale spostato sul giorno lavorativo prima, importo dal
+ * cedolino o mediana dei mesi recenti, più la mensilità aggiuntiva se l'anno prima, nello stesso mese, c'era.
+ */
+function salaryEvents(moves: Movement[], today: string, end: string, net: number | null): { events: ForecastEvent[]; info: BalanceForecast["salary"] } {
+  const since = shiftDay(today, -190);
+  const pays = moves.filter((m) => m.date <= today && !m.info?.pending && isSalary(m, moves));
+  const recent = pays.filter((m) => m.date >= since);
+  if (!recent.length) return { events: [], info: null };
+  const byMonth = new Map<string, number>();
+  for (const m of pays) byMonth.set(m.date.slice(0, 7), (byMonth.get(m.date.slice(0, 7)) ?? 0) + m.amount);
+  const lastMonths = [...byMonth.keys()].sort().slice(-4).map((k) => byMonth.get(k)!);
+  const usual = r2(net && net > 0 ? net : median(lastMonths));
+  const next = nextPayment(recent.map((m) => m.date), today, -1);
+  if (!next) return { events: [], info: { amount: usual, day: Number(recent.at(-1)!.date.slice(8, 10)), from: net ? "cedolino" : "mediana" } };
+  const events: ForecastEvent[] = [];
+  // In ritardo di qualche giorno: si aspetta per domani
+  let date = next.date <= today ? (daysBetween(next.date, today) <= 5 ? shiftDay(today, 1) : null) : next.date;
+  for (let k = 1; date && date <= end && k < 24; k++) {
+    if (date > today) {
+      const ym = date.slice(0, 7);
+      const lastYear = byMonth.get(addMonth(ym, -12)) ?? 0;
+      const extra = lastYear > usual * 1.3 ? r2(lastYear - usual) : 0;
+      const m = Number(ym.slice(5));
+      const name = m === 12 ? "tredicesima" : m >= 6 && m <= 7 ? "quattordicesima" : "mensilità in più";
+      events.push({ date, label: extra ? `Stipendio e ${name}` : "Stipendio", amount: r2(usual + extra), kind: "stipendio" });
+    }
+    date = businessDay(dayOf(addMonth(next.date.slice(0, 7), k), next.day), -1);
+  }
+  return { events, info: { amount: usual, day: next.day, from: net ? "cedolino" : "mediana" } };
+}
+
 export function forecastBalance(input: ForecastInput): BalanceForecast {
-  const { start, today, moves, cards, manual, cat = {}, threshold = null, horizon = 30 } = input;
+  const { start, today, cards, manual, cat = {}, threshold = null, horizon = 30, salaryNet = null } = input;
   const end = shiftDay(today, horizon);
   const events: ForecastEvent[] = [];
+  // I soldi messi da parte escono dal saldo come una spesa, ma li si riconosce per tenerli a parte
+  const saving = new Set(input.moves.filter((m) => m.kind === "invest" && m.amount < 0).map((m) => partyKey(m.party)));
+  const moves = input.moves.map((m) => (m.kind === "invest" ? { ...m, kind: m.amount < 0 ? ("out" as const) : ("in" as const) } : m));
+  const cardBill = (m: Movement) => cards.length > 0 && (CARD_BILL.test(m.party) || cards.some((c) => c.name.length >= 4 && m.party.toLowerCase().includes(c.name.toLowerCase())));
 
-  // Stipendio: l'ultimo, lo stesso giorno del mese dopo, con lo stesso importo
-  const salary = moves.filter((m) => isSalary(m, moves)).sort((a, b) => b.date.localeCompare(a.date))[0];
-  if (salary) {
-    let first = addMonthsKeepDay(salary.date, 1);
-    // In ritardo di qualche giorno: si aspetta per domani
-    if (first <= today && daysBetween(first, today) <= 5) first = shiftDay(today, 1);
-    for (const d of monthly(first, today, end)) events.push({ date: d, label: "Stipendio", amount: r2(salary.amount), kind: "stipendio" });
-  }
+  const salary = salaryEvents(moves, today, end, salaryNet);
+  events.push(...salary.events);
 
-  // Spese fisse (anche le rate dei prestiti): quelle in ritardo di pochi giorni domani, quelle ferme da più no
-  const rec = recurringSpending(moves, today, cat);
+  // Spese fisse (anche le rate dei prestiti) e versamenti fissi: quelle in ritardo di pochi giorni domani, quelle ferme da più no
+  const rec = recurringSpending(moves.filter((m) => !cardBill(m)), today, cat);
   for (const r of rec) {
     let first = r.next;
     if (first <= today) {
       if (daysBetween(first, today) > 5) continue;
       first = shiftDay(today, 1);
     }
-    for (const d of monthly(first, today, end)) events.push({ date: d, label: displayParty(r.party), amount: -r.amount, kind: "fissa" });
+    const kind: ForecastKind = saving.has(partyKey(r.party)) ? "risparmio" : "fissa";
+    const label = kind === "risparmio" ? `Messo da parte: ${displayParty(r.party)}` : displayParty(r.party);
+    for (const d of monthly(first, today, end)) events.push({ date: d, label, amount: -r.amount, kind });
   }
 
   for (const c of cards) {
@@ -92,22 +156,36 @@ export function forecastBalance(input: ForecastInput): BalanceForecast {
     events.push({ date: c.nextCharge, label: `Addebito carta ${c.name}`, amount: -r2(c.balance), kind: "carta" });
   }
 
+  // Le scadenze con importo, salvo quelle che sono già una spesa fissa riconosciuta (stesso nome)
+  const fixedNames = new Set(rec.map((r) => partyKey(r.party)));
   for (const d of manual) {
-    if (!d.amount) continue;
+    if (!d.amount || fixedNames.has(partyKey(d.name))) continue;
     const date = nextOccurrence(d, shiftDay(today, 1));
     if (date <= today || date > end) continue;
     events.push({ date, label: d.name, amount: -Math.abs(d.amount), kind: "scadenza" });
   }
 
-  // Spese di tutti i giorni: uscite degli ultimi 90 giorni senza le fisse e senza le grandi una tantum
+  // Spese di tutti i giorni: uscite degli ultimi 90 giorni senza fisse, messi da parte, saldo carta e grandi una tantum
   const fixed = new Set(rec.map((r) => partyKey(r.party)));
   const from = shiftDay(today, -DAILY_WINDOW);
   const oldest = moves.reduce((a, m) => (m.date < a ? m.date : a), today);
-  const span = Math.max(1, Math.min(DAILY_WINDOW, daysBetween(oldest > from ? oldest : from, today)));
-  const variable = moves
-    .filter((m) => m.kind === "out" && m.currency === "EUR" && m.date > from && m.date <= today && -m.amount < ONE_OFF && !fixed.has(partyKey(m.party)))
-    .reduce((s, m) => s - m.amount, 0);
-  const daily = r2(variable / span);
+  const first = oldest > from ? oldest : from;
+  const span = Math.max(1, Math.min(DAILY_WINDOW, daysBetween(first, today)));
+  const everyday = moves.filter(
+    (m) => m.kind === "out" && m.currency === "EUR" && m.date > from && m.date <= today && -m.amount < ONE_OFF && !fixed.has(partyKey(m.party)) && !saving.has(partyKey(m.party)) && !cardBill(m),
+  );
+  const daily = r2(everyday.reduce((s, m) => s - m.amount, 0) / span);
+  // Settimane intere dei dati: quanto si è speso in ognuna, per la forbice
+  const weeks = Math.floor(span / 7);
+  let spread: { light: number; heavy: number } | null = null;
+  if (weeks >= 4) {
+    const totals = Array.from({ length: weeks }, () => 0);
+    for (const m of everyday) {
+      const w = Math.floor(daysBetween(m.date, today) / 7);
+      if (w < weeks) totals[w] -= m.amount;
+    }
+    spread = { light: quantile(totals, 0.25) / 7, heavy: quantile(totals, 0.75) / 7 };
+  }
 
   events.sort((a, b) => a.date.localeCompare(b.date) || a.amount - b.amount);
   const days: ForecastDay[] = [];
@@ -122,7 +200,8 @@ export function forecastBalance(input: ForecastInput): BalanceForecast {
     if (balance < low.balance) low = { date, balance };
     if (!below && threshold !== null && balance < threshold) below = { date, balance };
   }
-  return { start, daily, days, events, low, end: balance, below };
+  const range = spread ? { low: r2(balance - Math.max(0, spread.heavy - daily) * horizon), high: r2(balance + Math.max(0, daily - spread.light) * horizon) } : null;
+  return { start, daily, days, events, low, end: balance, range, salary: salary.info, below };
 }
 
 const eur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n).replace(/ /g, " ");

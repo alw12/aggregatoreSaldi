@@ -1899,3 +1899,16 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
   /* Alla pressione l'icona si stringe, come un tasto */
   :is(.tab, .icon-btn, .quick-action):active .ico { transform: scale(.86); transition-duration: var(--t-fast); }
 }
+
+/* ── Previsione: il conto da oggi a tra 30 giorni, e come lo calcolo ── */
+.fc-ledger .chart-title { margin-bottom: 0; }
+.fc-sub { display: block; color: var(--muted); font-size: var(--fs-12); margin-top: 2px; }
+.alloc-value.pos { color: var(--positive); }
+.fc-ledger .alloc-item { align-items: start; }
+.fc-ledger .alloc-value { padding-top: 1px; }
+.fc-how { margin-bottom: var(--sp-4); }
+.fc-how > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); cursor: pointer; list-style: none; }
+.fc-how > summary::-webkit-details-marker { display: none; }
+.fc-how[open] > summary .row-chev { transform: rotate(45deg); }
+.fc-how-list { margin: var(--sp-4) 0 0; padding: 0 0 0 var(--sp-4); display: grid; gap: var(--sp-3); color: var(--muted); font-size: var(--fs-14); }
+.fc-how-list strong { color: var(--text); font-weight: 500; }
