@@ -297,7 +297,14 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   const reversed = reversals(all, tagged);
   const found = all.filter((m) => matches(m, f, cat, p, tagsOf(m)));
   const visible = found.slice(0, shown);
-  const filtered = !!(f.q || f.mese || f.cat || f.conto || f.tipo || f.etichetta);
+  // I filtri attivi (tranne il tipo, che ha le sue pastiglie), ognuno si toglie con un tocco
+  const activeFilters: { key: keyof Filters; label: string }[] = [
+    ...(f.q ? [{ key: "q" as const, label: `“${f.q}”` }] : []),
+    ...(f.mese ? [{ key: "mese" as const, label: monthName(f.mese) }] : []),
+    ...(f.cat ? [{ key: "cat" as const, label: CATEGORIES[f.cat].label }] : []),
+    ...(f.etichetta ? [{ key: "etichetta" as const, label: f.etichetta }] : []),
+    ...(f.conto ? [{ key: "conto" as const, label: f.conto }] : []),
+  ];
   // I totali non contano giroconti, stornati e movimenti segnati "Non contare"
   const counted = found.filter((m) => m.currency === "EUR" && m.kind !== "internal" && !reversed.has(m.id));
   const sumIn = counted.filter((m) => m.amount > 0).reduce((s, m) => s + m.amount, 0);
@@ -321,8 +328,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
         {all.length > 0 && <a className="btn btn-ghost" href="/api/movements/export" download>Scarica CSV</a>}
       </div>
       <p className="page-lead">
-        Entrate e uscite dei conti collegati. Tocca un movimento per i dettagli o per dargli un’etichetta. I totali sono in{" "}
-        <Link href="/etichette">Etichette</Link> e nel <Link href="/report">Report</Link>.
+        Tocca un movimento per i dettagli, per cambiargli categoria o etichetta, o per toglierlo dai conti.
       </p>
 
       {error && <div className="notice error">{error}</div>}
@@ -342,43 +348,62 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
       {all.length > 0 && (
         <>
           <form className="tx-filters" method="get" action="/movimenti" role="search">
-            <input type="search" name="q" defaultValue={f.q} placeholder="Cerca" aria-label="Cerca tra i movimenti" autoFocus={str("cerca") === "1"} />
-            <div className="tx-selects">
-              <select name="mese" defaultValue={f.mese} aria-label="Mese">
-                <option value="">Tutti i mesi</option>
-                {months.map((m) => (
-                  <option key={m} value={m}>{monthName(m)}</option>
-                ))}
-              </select>
-              <select name="cat" defaultValue={f.cat} aria-label="Categoria">
-                <option value="">Tutte le categorie</option>
-                {(Object.keys(CATEGORIES) as CategoryKey[]).map((k) => (
-                  <option key={k} value={k}>{CATEGORIES[k].label}</option>
-                ))}
-              </select>
-              {tagNames.length > 0 && (
-                <select name="etichetta" defaultValue={f.etichetta} aria-label="Etichetta">
-                  <option value="">Tutte le etichette</option>
-                  {tagNames.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </select>
-              )}
-              {accounts.length > 1 && (
-                <select name="conto" defaultValue={f.conto} aria-label="Conto">
-                  <option value="">Tutti i conti</option>
-                  {accounts.map((a) => (
-                    <option key={a} value={a}>{a}</option>
-                  ))}
-                </select>
-              )}
+            <div className="search-field">
+              <Icon name="search" size={18} />
+              <input type="search" name="q" defaultValue={f.q} placeholder="Cerca nei movimenti" aria-label="Cerca tra i movimenti" autoFocus={str("cerca") === "1"} />
+              <button className="btn btn-primary search-go" type="submit">Cerca</button>
             </div>
             {f.tipo && <input type="hidden" name="tipo" value={f.tipo} />}
-            <div className="tx-actions">
-              <button className="btn btn-primary" type="submit">Cerca</button>
-              {filtered && <Link className="btn btn-ghost" href="/movimenti">Togli i filtri</Link>}
-            </div>
+            <details className="tx-filter-fold" open={!!(f.mese || f.cat || f.etichetta || f.conto) || undefined}>
+              <summary>
+                Filtri{activeFilters.length > 0 && <span className="filter-count">{activeFilters.length}</span>}
+              </summary>
+              <div className="tx-selects">
+                <select name="mese" defaultValue={f.mese} aria-label="Mese">
+                  <option value="">Tutti i mesi</option>
+                  {months.map((m) => (
+                    <option key={m} value={m}>{monthName(m)}</option>
+                  ))}
+                </select>
+                <select name="cat" defaultValue={f.cat} aria-label="Categoria">
+                  <option value="">Tutte le categorie</option>
+                  {(Object.keys(CATEGORIES) as CategoryKey[]).map((k) => (
+                    <option key={k} value={k}>{CATEGORIES[k].label}</option>
+                  ))}
+                </select>
+                {tagNames.length > 0 && (
+                  <select name="etichetta" defaultValue={f.etichetta} aria-label="Etichetta">
+                    <option value="">Tutte le etichette</option>
+                    {tagNames.map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                )}
+                {accounts.length > 1 && (
+                  <select name="conto" defaultValue={f.conto} aria-label="Conto">
+                    <option value="">Tutti i conti</option>
+                    {accounts.map((a) => (
+                      <option key={a} value={a}>{a}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <div className="tx-actions">
+                <button className="btn btn-primary" type="submit">Applica</button>
+              </div>
+            </details>
           </form>
+
+          {activeFilters.length > 0 && (
+            <div className="filter-chips" aria-label="Filtri attivi">
+              {activeFilters.map((a) => (
+                <Link key={a.key} className="filter-chip" href={href({ ...f, [a.key]: "" })} aria-label={`Togli il filtro ${a.label}`}>
+                  {a.label} <span aria-hidden>×</span>
+                </Link>
+              ))}
+              {activeFilters.length > 1 && <Link className="filter-clear" href={f.tipo ? href({ q: "", mese: "", cat: "", conto: "", tipo: f.tipo, etichetta: "" }) : "/movimenti"}>Togli tutti</Link>}
+            </div>
+          )}
 
           <datalist id="tag-names">
             {[...tagNames, ...[ONE_OFF_TAG, EXCLUDE_TAG, STORNO_TAG].filter((b) => !tagNames.some((t) => sameTag(t, b)))].map((t) => (
@@ -386,7 +411,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
             ))}
           </datalist>
 
-          <nav className="periods" aria-label="Tipo di movimento">
+          <nav className="periods periods-scroll" aria-label="Tipo di movimento">
             {KINDS.map((k) => (
               <Link key={k.key || "tutti"} className="period" href={href(f, { tipo: k.key })} aria-current={f.tipo === k.key ? "page" : undefined}>
                 {k.label}
@@ -428,7 +453,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                           <TxAvatar party={displayParty(m.party)} color={avatarColor(m.kind, m.amount, m.kind === "out" && m.currency === "EUR" ? CATEGORIES[categorize(m, cat)].color : undefined)} />
                           <span className="tx-party">
                             {displayParty(m.party)}
-                            {TAG[m.kind] && <span className="tx-tag">{TAG[m.kind]}</span>}
+                            {TAG[m.kind] && accounts.length > 1 && <span className="tx-tag">{TAG[m.kind]}</span>}
                             {m.info?.pending && <span className="tx-tag">in attesa</span>}
                             {reversed.has(m.id) && (
                               <span className="tx-tag" title={reversed.get(m.id) ? "Si annulla con il movimento opposto: fuori da spese, entrate, budget e report" : "Segnato da non contare: fuori da spese, entrate, budget e report"}>
@@ -440,10 +465,11 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                             ))}
                           </span>
                           <span className="tx-meta">
-                            {m.account}
+                            {/* Il conto solo se ce n'è più di uno: altrimenti ripete la stessa cosa su ogni riga */}
+                            {accounts.length > 1 ? m.account : !(m.kind === "out" && m.currency === "EUR") ? (m.kind === "invest" ? "Messo da parte" : m.kind === "internal" ? "Giroconto" : m.amount > 0 ? "Entrata" : "Uscita") : null}
                             {m.kind === "out" && m.currency === "EUR" && (
                               <>
-                                {" · "}
+                                {accounts.length > 1 && " · "}
                                 <Link
                                   className="tx-cat"
                                   href={`/categorie?p=${encodeURIComponent(m.party)}`}

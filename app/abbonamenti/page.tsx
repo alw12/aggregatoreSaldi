@@ -2,6 +2,10 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { HoldingBars } from "@/app/charts";
+import { CountUp } from "@/app/count-up";
+import { Icon } from "@/app/icons";
+import { RowFold } from "@/app/screen-ui";
+import { TxAvatar } from "@/app/avatar";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
@@ -24,60 +28,75 @@ const pct = (n: number) => new Intl.NumberFormat("it-IT", { style: "percent", ma
 const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
 const monthYear = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { month: "short", year: "numeric", timeZone: "UTC" });
 
-/** Segna l'abbonamento da disdire o da rivedere: promemoria su Telegram N giorni prima del rinnovo. */
+/** Lo tengo, da disdire o da rivedere: un tocco; con un segno, promemoria su Telegram N giorni prima del rinnovo. */
 function MarkForm({ s, mark }: { s: Subscription; mark?: SubMark }) {
+  const days = mark?.remindDays ?? SUB_REMIND_DEFAULT;
   return (
-    <form className="sub-cancel sub-mark" method="post" action="/api/subs">
+    <form className="sub-mark" method="post" action="/api/subs">
       <input type="hidden" name="party" value={s.party} />
-      <select name="status" defaultValue={mark?.status ?? ""} aria-label="Stato">
-        <option value="">lo tengo</option>
-        <option value="disdire">da disdire</option>
-        <option value="rivedere">da rivedere</option>
-      </select>
+      <div className="count-pick" role="group" aria-label="Cosa fare">
+        {([["", "Lo tengo"], ["disdire", "Da disdire"], ["rivedere", "Da rivedere"]] as const).map(([v, label]) => (
+          <button key={v || "tengo"} className="count-opt" type="submit" name="status" value={v} aria-pressed={(mark?.status ?? "") === v}>
+            {label}
+          </button>
+        ))}
+      </div>
       <label className="sub-mark-days">
-        avvisami
-        <input name="remindDays" type="number" inputMode="numeric" min={0} max={30} defaultValue={mark?.remindDays ?? SUB_REMIND_DEFAULT} aria-label="Giorni prima" />
-        giorni prima
+        Promemoria
+        <input name="remindDays" type="number" inputMode="numeric" min={0} max={30} defaultValue={days} aria-label="Giorni prima del rinnovo" />
+        giorni prima del rinnovo
       </label>
-      <button className="link-btn" type="submit">Salva</button>
     </form>
   );
 }
 
 function Row({ s, reminder, mark }: { s: Subscription; reminder?: Deadline; mark?: SubMark }) {
+  const name = displayParty(s.party);
+  const raised = s.previous !== null && s.previous < s.amount;
   return (
-    <div className="account">
-      <div>
-        <div className="account-label">
-          {displayParty(s.party)}
-          {s.isNew && <span className="badge">nuovo</span>}
-          {s.previous !== null && s.previous < s.amount && <span className="badge">aumentato</span>}
-          {mark && <span className="badge">{SUB_STATUS_LABELS[mark.status]}</span>}
-        </div>
-        <div className="account-iban">
-          {eur(s.yearly)} l’anno · prossimo il {shortDate(s.next)} · dal {monthYear(s.first)}
-        </div>
+    <RowFold
+      head={
+        <>
+          <TxAvatar party={name} color={`var(--c${CATEGORIES[s.category].color})`} />
+          <span className="row-main">
+            <span className="row-title">
+              {name}
+              {s.isNew && <span className="badge">nuovo</span>}
+              {raised && <span className="badge">aumentato</span>}
+              {mark && <span className="badge">{SUB_STATUS_LABELS[mark.status]}</span>}
+            </span>
+            <span className="row-sub">prossimo addebito {shortDate(s.next)}</span>
+          </span>
+          <span className="row-end">
+            <span className="amount">{eur(s.amount)}</span>
+            <span className="muted-sum">al mese</span>
+          </span>
+        </>
+      }
+    >
+      <span>
+        <strong>{eur(s.yearly)}</strong> l’anno. Addebitato ogni mese dal {monthYear(s.first)}, l’ultimo il {shortDate(s.last)}.
         {s.previous !== null && s.changedAt && (
-          <div className="account-iban">
-            Dal {shortDate(s.changedAt)} costa {eur(s.amount)}, prima {eur(s.previous)} ({pct(s.amount / s.previous - 1)})
-          </div>
+          <> Dal {shortDate(s.changedAt)} costa <strong>{eur(s.amount)}</strong>, prima {eur(s.previous)} ({pct(s.amount / s.previous - 1)}).</>
         )}
+      </span>
+      <MarkForm s={s} mark={mark} />
+      <div className="row-actions">
         {reminder ? (
-          <div className="account-iban">⏰ Promemoria per disdire prima del {shortDate(reminder.date)}</div>
-        ) : (s.category === "abbonamenti" || s.isNew) && (
-          <form className="sub-cancel" method="post" action="/api/deadlines">
+          <span className="tx-dim">Promemoria in Scadenze: disdire prima del {shortDate(reminder.date)}</span>
+        ) : (
+          <form method="post" action="/api/deadlines">
             <input type="hidden" name="trial" value="1" />
             <input type="hidden" name="repeat" value="none" />
-            <input type="hidden" name="name" value={displayParty(s.party).slice(0, 70)} />
+            <input type="hidden" name="name" value={name.slice(0, 70)} />
             <input type="hidden" name="date" value={s.next} />
             <input type="hidden" name="amount" value={String(s.amount).replace(".", ",")} />
-            <button className="link-btn" type="submit">⏰ Ricordami di disdirlo prima del {shortDate(s.next)}</button>
+            <button className="btn btn-ghost" type="submit"><Icon name="calendar" size={16} /> Ricordami di disdirlo prima del {shortDate(s.next)}</button>
           </form>
         )}
-        <MarkForm s={s} mark={mark} />
+        <Link className="btn btn-ghost" href={`/movimenti?q=${encodeURIComponent(name)}`}>Vedi i movimenti</Link>
       </div>
-      <div className="amount">{eur(s.amount)}<span className="muted-sum"> /mese</span></div>
-    </div>
+    </RowFold>
   );
 }
 
@@ -105,6 +124,7 @@ export default async function SubscriptionsPage() {
   }
   const today = todayRome();
   const s = subscriptions(moves, today, cat);
+  const marked = s.items.filter((i) => marks[subMarkKey(i)]).length;
   const groups = s.byCategory.map((c) => ({ ...c, label: CATEGORIES[c.key].label, items: s.items.filter((i) => i.category === c.key) }));
 
   return (
@@ -112,8 +132,7 @@ export default async function SubscriptionsPage() {
       <Nav current="/abbonamenti" />
       <h1 className="page-title">Abbonamenti</h1>
       <p className="page-lead">
-        Tutto quello che parte ogni mese dai conti collegati, riconosciuto dai movimenti: abbonamenti, bollette, palestra, assicurazioni a rate.
-        Le rate dei prestiti sono in <Link href="/debiti">Debiti</Link>.
+        Quello che parte da solo ogni mese: abbonamenti, bollette, palestra. Tocca una voce per segnarla da disdire o da rivedere.
       </p>
 
       {error && <div className="notice error">{error}</div>}
@@ -121,25 +140,18 @@ export default async function SubscriptionsPage() {
 
       {s.items.length > 0 ? (
         <>
-          <div className="tiles">
-            <div className="tile">
-              <span className="tile-label">Al mese</span>
-              <span className="tile-value">{eur(s.monthly)}</span>
-              <span className="tile-sub">{s.items.length === 1 ? "1 spesa fissa" : `${s.items.length} spese fisse`}</span>
+          <section className="hero" aria-labelledby="sub-label">
+            <span id="sub-label" className="hero-label">Spese fisse, al mese</span>
+            <div className="hero-value"><CountUp value={s.monthly} /></div>
+            <div className="hero-chips">
+              <span className="chip">{eur(s.yearly)} l’anno</span>
+              <span className="chip">{s.items.length === 1 ? "1 spesa fissa" : `${s.items.length} spese fisse`}</span>
+              {s.raised.length > 0 && (
+                <span className="chip chip-warn">+{eur(s.raised.reduce((t, r) => t + (r.amount - (r.previous ?? r.amount)) * 12, 0))} l’anno di aumenti recenti</span>
+              )}
+              {marked > 0 && <span className="chip">{marked} da sistemare</span>}
             </div>
-            <div className="tile">
-              <span className="tile-label">All’anno</span>
-              <span className="tile-value">{eur(s.yearly)}</span>
-              <span className="tile-sub">ai prezzi di oggi</span>
-            </div>
-            {s.raised.length > 0 && (
-              <div className="tile">
-                <span className="tile-label">Aumenti recenti</span>
-                <span className="tile-value">+{eur(s.raised.reduce((t, r) => t + (r.amount - (r.previous ?? r.amount)) * 12, 0))}</span>
-                <span className="tile-sub">l’anno, negli ultimi 90 giorni</span>
-              </div>
-            )}
-          </div>
+          </section>
 
           {groups.length > 1 && (
             <section className="card chart-card">
@@ -154,17 +166,19 @@ export default async function SubscriptionsPage() {
             <section key={g.key} className="card bank">
               <div className="bank-head">
                 <div className="bank-name">{g.label}</div>
-                <div className="bank-sum">{eur(g.monthly)}</div>
+                <div className="bank-sum">{eur(g.monthly)}<span className="muted-sum"> al mese</span></div>
               </div>
+              <div className="row-list">
               {g.items.map((i) => (
                 <Row key={i.key} s={i} mark={marks[subMarkKey(i)]} reminder={deadlines.find((d) => d.date >= today && d.name.toLowerCase() === `disdici ${displayParty(i.party).slice(0, 70)}`.toLowerCase())} />
               ))}
+              </div>
             </section>
           ))}
 
           <p className="fineprint">
-            Segna un abbonamento “da disdire” o “da rivedere” e qualche giorno prima del rinnovo arriva un promemoria su Telegram. Quando lo tagli,
-            scrivilo in <Link href="/risparmi">Risparmi ottenuti</Link>.
+            Una voce segnata “da disdire” o “da rivedere” ti manda un promemoria su Telegram prima del rinnovo. Quando la tagli, scrivilo in{" "}
+            <Link href="/risparmi">Risparmi ottenuti</Link>. Le rate dei prestiti sono in <Link href="/debiti">Debiti</Link>.
           </p>
           <p className="fineprint">
             Una spesa entra qui quando la stessa controparte addebita un importo simile una volta al mese, per almeno due mesi; esce se si ferma per più

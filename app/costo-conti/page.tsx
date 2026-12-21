@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
+import { CountUp } from "@/app/count-up";
+import { Icon } from "@/app/icons";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
@@ -29,13 +31,14 @@ export default async function BankCostsPage() {
     }
   }
 
+  const saving = costs ? costs.suggestions.filter((x) => x.item !== "canone").reduce((t, x) => t + x.yearly, 0) : 0;
+
   return (
     <main className="container">
       <Nav current="/costo-conti" />
       <h1 className="page-title">Costo dei conti</h1>
       <p className="page-lead">
-        Canoni, commissioni sui bonifici e sugli addebiti SEPA, bolli e prelievi, riconosciuti dalle descrizioni della banca (categoria <strong>Costi bancari</strong>), con
-        cashback e rimborsi del canone già tolti. La stima annua parte dai mesi letti.
+        Quanto ti costano le banche in un anno: canone, commissioni, bollo, prelievi. Con cosa spostare per pagare meno.
       </p>
       {error && <div className="notice error">{error}</div>}
       {!costs && !error && (
@@ -46,25 +49,26 @@ export default async function BankCostsPage() {
       )}
       {costs && (
         <>
-          <div className="tiles">
-            <div className="tile">
-              <span className="tile-label">All’anno</span>
-              <span className="tile-value">{eur(costs.yearly)}</span>
-              <span className="tile-sub">stima su {String(costs.months).replace(".", ",")} mesi letti</span>
-            </div>
-            <div className="tile">
-              <span className="tile-label">Nel periodo</span>
-              <span className="tile-value">{eur(costs.total)}</span>
-              <span className="tile-sub">
-                dal {day(costs.from)} al {day(costs.to)}
-              </span>
-            </div>
-            <div className="tile">
-              <span className="tile-label">Risparmiabili</span>
-              <span className="tile-value">{eur(costs.suggestions.filter((s) => s.item !== "canone").reduce((s, x) => s + x.yearly, 0))}</span>
-              <span className="tile-sub">l’anno, spostando operazioni</span>
-            </div>
-          </div>
+          {costs.yearly > 0 ? (
+            <section className="hero" aria-labelledby="cost-label">
+              <span id="cost-label" className="hero-label">Ti costano, all’anno</span>
+              <div className="hero-value"><CountUp value={costs.yearly} /></div>
+              <div className="hero-chips">
+                <span className="chip">{eur(costs.total)} dal {day(costs.from)}</span>
+                {saving > 0 && <span className="chip chip-pos">{eur(saving)} l’anno risparmiabili</span>}
+              </div>
+            </section>
+          ) : (
+            <section className="card free-state">
+              <span className="icon-bubble tone-s1" aria-hidden><Icon name="shield" size={20} /></span>
+              <div>
+                <div className="form-title">I tuoi conti non ti costano niente</div>
+                <p className="chart-note" style={{ margin: 0 }}>
+                  Nessun canone, commissione o bollo nei movimenti dal {day(costs.from)} al {day(costs.to)}. Se arriva un costo nuovo lo vedi qui.
+                </p>
+              </div>
+            </section>
+          )}
 
           {costs.suggestions.length > 0 && (
             <section className="card chart-card">
@@ -77,7 +81,7 @@ export default async function BankCostsPage() {
             </section>
           )}
 
-          {costs.banks.map((b) => (
+          {costs.yearly > 0 && costs.banks.map((b) => (
             <section key={b.bank} className="card bank">
               <div className="bank-head">
                 <div className="bank-name">{b.bank}</div>
@@ -98,9 +102,24 @@ export default async function BankCostsPage() {
               ))}
             </section>
           ))}
+          {costs.yearly === 0 && costs.banks.length > 0 && (
+            <section className="card chart-card">
+              <div className="chart-title">Le banche controllate</div>
+              <div className="tx-list">
+                {costs.banks.map((b) => (
+                  <div key={b.bank} className="rule">
+                    <span className="swatch" style={{ background: "var(--positive)" }} aria-hidden />
+                    <span className="rule-main"><span className="tx-party">{b.bank}</span></span>
+                    <span className="tx-dim">gratis</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
           <p className="chart-note">
-            Le voci si vedono anche in <Link href="/movimenti?cat=banca">Movimenti</Link>. Se una commissione finisce altrove, correggila da{" "}
-            <Link href="/categorie">Categorie</Link>.
+            I costi si riconoscono dalle descrizioni della banca (categoria <Link href="/movimenti?cat=banca">Costi bancari</Link>), con cashback e rimborsi del canone già
+            tolti; la stima annua parte da {String(costs.months).replace(".", ",")} mesi di movimenti. Se una commissione finisce in un’altra categoria, correggila da{" "}
+            <Link href="/categorie">Categorie e regole</Link>.
           </p>
         </>
       )}
