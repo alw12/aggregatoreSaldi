@@ -171,3 +171,19 @@ export function cardBills(
     return { id: c.id, months, last: a.last, average: full.length ? r2(full.reduce((s, x) => s + x.spent, 0) / full.length) : null };
   });
 }
+
+/**
+ * Le carte che hai aggiunto tu (nome salvato per ultime 4 cifre) e che non si vedono ancora:
+ * né nei pagamenti del periodo (`seen`) né tra le carte di credito inserite a mano.
+ */
+export function addedCards(
+  names: Record<string, string>,
+  seen: string[],
+  credit: { last4: string | null }[],
+): { last4: string; name: string }[] {
+  const taken = new Set([...seen, ...credit.flatMap((c) => (c.last4 ? [c.last4] : []))]);
+  return Object.entries(names)
+    .filter(([last4, name]) => /^\d{4}$/.test(last4) && name.trim() && !taken.has(last4))
+    .map(([last4, name]) => ({ last4, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "it"));
+}

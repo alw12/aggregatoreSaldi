@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardBills, cardMonths, cardSpending, isCardBill } from "@/lib/card-spend";
+import { addedCards, cardBills, cardMonths, cardSpending, isCardBill } from "@/lib/card-spend";
 import { cardOf } from "@/lib/move-details";
 import type { Movement } from "@/lib/flows";
 
@@ -105,5 +105,21 @@ describe("addebiti delle carte di credito", () => {
     const [a] = cardBills([mv("2026-12-15", -200, "NEXI PAYMENTS")], [amex], { today });
     expect(a.months.at(-1)!.spent).toBe(200);
     expect(isCardBill(pos("2026-12-01", -5, "Bar", "1006"))).toBe(false);
+  });
+});
+
+describe("carte aggiunte da te", () => {
+  it("restano quelle con un nome che non si vedono ancora nei pagamenti né tra le carte di credito", () => {
+    const names = { "4821": "Bancomat", "7730": "Postepay", "1005": "Amex" };
+    const added = addedCards(names, ["4821"], [{ last4: "1005" }, { last4: null }]);
+    expect(added).toEqual([{ last4: "7730", name: "Postepay" }]);
+  });
+
+  it("ignorano chiavi che non sono 4 cifre e nomi vuoti, in ordine di nome", () => {
+    const added = addedCards({ "12": "X", "2222": "", "3333": "Zeta", "4444": "Alfa" }, [], []);
+    expect(added).toEqual([
+      { last4: "4444", name: "Alfa" },
+      { last4: "3333", name: "Zeta" },
+    ]);
   });
 });

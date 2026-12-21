@@ -2194,3 +2194,14 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 .cs-other .slip-sub { margin: 0; }
 .cs-other .slip-rows dt small { padding-left: 0; }
 @media (min-width: 900px) { .cs-visual { position: sticky; top: var(--sp-6); } }
+/* Carta aggiunta da te, in attesa del primo pagamento: la carta disegnata più spenta */
+.cs-new .pay-card { opacity: .72; }
+:is(.cs-new, .cs-wait) .cs-body { align-content: start; }
+:is(.cs-new, .cs-wait) .slip-sub { margin: 0; max-width: 56ch; }
+.cs-remove { color: var(--muted); }
+.cs-remove:hover { color: var(--negative); }
+/* Modulo "Aggiungi una carta" */
+.cs-add-row { display: grid; gap: var(--sp-4); }
+@media (min-width: 560px) { .cs-add-row { grid-template-columns: minmax(0, 1fr) 160px; } }
+.cs-kind .cat-opt > span { display: grid; gap: 2px; }
+.cs-kind .cat-opt small { color: var(--muted); font-size: var(--fs-12); }

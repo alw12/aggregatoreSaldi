@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getCard, removeCard, saveCard } from "@/lib/cards";
+import { getCard, listCards, removeCard, saveCard } from "@/lib/cards";
 import { parseNumber } from "@/lib/parse";
 import { setCardName } from "@/lib/card-names";
 
@@ -22,6 +22,29 @@ export async function POST(request: NextRequest) {
     if (!/^\d{4}$/.test(last4)) url.searchParams.set("error", "Carta non riconosciuta");
     else await setCardName(last4, label);
     url.hash = last4 ? `carta-${last4}` : "";
+    return NextResponse.redirect(url, 303);
+  }
+
+  // Carta nuova da Spese per carta: di debito si ricorda solo il nome, di credito diventa una carta di credito a mano
+  if (action === "add") {
+    const url = new URL("/spese-carte", request.url);
+    const fail = (msg: string) => {
+      url.searchParams.set("error", msg);
+      url.hash = "modulo";
+      return NextResponse.redirect(url, 303);
+    };
+    const name = String(form.get("name") ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+    const last4 = String(form.get("last4") ?? "").replace(/\s/g, "");
+    if (!name) return fail("Inserisci un nome per la carta");
+    if (!/^\d{4}$/.test(last4)) return fail("Inserisci le ultime 4 cifre della carta");
+    if (form.get("kind") === "credit") {
+      if ((await listCards()).some((c) => c.last4 === last4)) return fail(`Una carta di credito •••• ${last4} c’è già`);
+      await saveCard({ id: crypto.randomUUID(), name, last4, balance: 0, limit: null, chargeDay: null, updatedAt: new Date().toISOString() });
+      url.hash = "carte-credito";
+    } else {
+      await setCardName(last4, name);
+      url.hash = `carta-${last4}`;
+    }
     return NextResponse.redirect(url, 303);
   }
 
