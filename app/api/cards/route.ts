@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCard, removeCard, saveCard } from "@/lib/cards";
 import { parseNumber } from "@/lib/parse";
+import { setCardName } from "@/lib/card-names";
 
 function back(request: NextRequest, params: Record<string, string> = {}) {
   const url = new URL("/carte", request.url);
@@ -12,6 +13,17 @@ export async function POST(request: NextRequest) {
   const form = await request.formData();
   const action = String(form.get("action") ?? "save");
   const id = String(form.get("id") ?? "").trim();
+
+  // Nome di una carta vista nei movimenti (solo le ultime 4 cifre, mai il numero intero)
+  if (action === "label") {
+    const last4 = String(form.get("last4") ?? "").trim();
+    const label = String(form.get("label") ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+    const url = new URL("/spese-carte", request.url);
+    if (!/^\d{4}$/.test(last4)) url.searchParams.set("error", "Carta non riconosciuta");
+    else await setCardName(last4, label);
+    url.hash = last4 ? `carta-${last4}` : "";
+    return NextResponse.redirect(url, 303);
+  }
 
   if (action === "delete") {
     if (id) await removeCard(id);

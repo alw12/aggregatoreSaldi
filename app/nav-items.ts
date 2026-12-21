@@ -100,6 +100,7 @@ export const HUBS: NavItem[][] = [
   [
     { href: "/debiti", label: "Debiti" },
     { href: "/carte", label: "Carte di credito" },
+    { href: "/spese-carte", label: "Spese per carta" },
   ],
   [
     { href: "/beni", label: "Beni" },

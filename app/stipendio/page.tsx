@@ -183,23 +183,18 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
           )}
 
           {meal && (
-            <section className="card mv-card">
-              <div className="bank-head">
+            <section className="card slip-card" aria-label="Buoni pasto">
+              <SlipHead
+                title="Buoni pasto"
+                sub={[`nel ${meal.year}`, meal.yearCount !== null ? `${meal.yearCount} buoni` : null].filter(Boolean).join(" · ")}
+                total={eur(meal.yearTotal)}
+                note={meal.prevYearTotal !== null ? `${eur(meal.prevYearTotal)} nel ${meal.prevYear}` : null}
+              />
+              <dl className="slip-stats">
                 <div>
-                  <div className="bank-name">Buoni pasto</div>
-                  <div className="bank-meta">
-                    nel {meal.year}
-                    {meal.yearCount !== null && ` · ${meal.yearCount} buoni`}
-                    {meal.prevYearTotal !== null && ` · nel ${meal.prevYear} ${eur(meal.prevYearTotal)}`}
-                  </div>
-                </div>
-                <div className="bank-sum">{eur(meal.yearTotal)}</div>
-              </div>
-              <div className="mv-facts">
-                <div className="mv-fact">
-                  <span className="tile-label">{monthLabel(meal.latest.month)}</span>
-                  <strong>{eur(meal.latest.total)}</strong>
-                  <span className="account-iban">
+                  <dt>{monthLabel(meal.latest.month).split(" ")[0]}</dt>
+                  <dd>{eur(meal.latest.total)}</dd>
+                  <span>
                     {meal.latest.total <= 0
                       ? "nessun buono nel mese"
                       : meal.latest.count
@@ -211,99 +206,93 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
                           : "nel mese"}
                   </span>
                 </div>
-                <div className="mv-fact">
-                  <span className="tile-label">Media al mese</span>
-                  <strong>{eur(meal.avgMonth)}</strong>
-                  <span className="account-iban">
+                <div>
+                  <dt>Media al mese</dt>
+                  <dd>{eur(meal.avgMonth)}</dd>
+                  <span>
                     {meal.avgCount !== null ? `${num(meal.avgCount)} buoni, ` : ""}
                     {Math.min(12, meal.months.length) === 1 ? "su 1 mese" : `su ${Math.min(12, meal.months.length)} mesi`}
                   </span>
                 </div>
                 {last.mealVouchers ? (
-                  <div className="mv-fact">
-                    <span className="tile-label">Netto più buoni</span>
-                    <strong>{eur(last.net + last.mealVouchers)}</strong>
-                    <span className="account-iban">quanto ti arriva davvero a {monthLabel(last.month).split(" ")[0]}</span>
+                  <div>
+                    <dt>Netto più buoni</dt>
+                    <dd>{eur(last.net + last.mealVouchers)}</dd>
+                    <span>quello che ti arriva davvero a {monthLabel(last.month).split(" ")[0]}</span>
                   </div>
                 ) : null}
                 {/* Se i mesi sono tutti di quest'anno "In tutto" ripeterebbe il totale in testa */}
                 {meal.allTotal !== meal.yearTotal && (
-                  <div className="mv-fact">
-                    <span className="tile-label">In tutto</span>
-                    <strong>{eur(meal.allTotal)}</strong>
-                    <span className="account-iban">da {monthLabel(meal.months[0].month)}</span>
+                  <div>
+                    <dt>In tutto</dt>
+                    <dd>{eur(meal.allTotal)}</dd>
+                    <span>da {monthLabel(meal.months[0].month)}</span>
                   </div>
                 )}
-              </div>
+              </dl>
               {meal.months.length >= 2 && <MealChart months={meal.months.slice(-12)} />}
             </section>
           )}
 
-          <div className="duo">
+          <div className="slip-duo">
             {(last.pensionDeductible !== null || last.tfrToFund) && (
-              <section className="card bank">
-                <div className="bank-head">
-                  <div>
-                    <div className="bank-name">Fondo pensione</div>
-                    <div className="bank-meta">{last.pensionFund ?? "dal cedolino"} · {monthLabel(last.month)}</div>
-                  </div>
-                  <div className="bank-sum">{eur(pensionInflow(last))}</div>
-                </div>
-                <div className="account"><div className="account-label">Tua quota</div><div className="amount">{eur(last.pensionEmployee)}</div></div>
-                <div className="account">
-                  <div>
-                    <div className="account-label">Quota dell’azienda</div>
-                    <div className="account-iban">deducibili {eur(last.pensionDeductible ?? 0)} meno la tua quota</div>
-                  </div>
-                  <div className="amount">{eur(employerPension(last) ?? 0)}</div>
-                </div>
-                {last.tfrToFund && <div className="account"><div className="account-label">TFR</div><div className="amount">{eur(last.tfrMonth ?? 0)}</div></div>}
-                <form method="post" action="/api/payslip" style={{ marginTop: 8 }}>
+              <section className="card slip-card" aria-label="Fondo pensione">
+                <SlipHead title="Fondo pensione" sub={`${last.pensionFund ? prettyFund(last.pensionFund) : "dal cedolino"} · ${monthLabel(last.month)}`} total={eur(pensionInflow(last))} note="versato nel mese" />
+                <SplitBar
+                  label={`Cosa entra nel fondo a ${monthLabel(last.month)}`}
+                  parts={[
+                    { key: "you", label: "Tua quota", value: last.pensionEmployee },
+                    { key: "firm", label: "Quota dell’azienda", value: employerPension(last) ?? 0, hint: `deducibili ${eur(last.pensionDeductible ?? 0)} meno la tua quota` },
+                    ...(last.tfrToFund ? [{ key: "tfr", label: "TFR", value: last.tfrMonth ?? 0 }] : []),
+                  ]}
+                />
+                <form className="slip-link" method="post" action="/api/payslip">
                   <input type="hidden" name="action" value="link" />
-                  <label className="account-iban">
-                    Aggiorna da solo il versamento mensile di{" "}
-                    <select name="pensionFundId" defaultValue={settings.pensionFundId ?? ""}>
+                  <label htmlFor="slip-fund">Aggiorna da solo il versamento mensile di</label>
+                  <div className="slip-link-row">
+                    <select id="slip-fund" name="pensionFundId" defaultValue={settings.pensionFundId ?? ""}>
                       <option value="">nessun fondo</option>
                       {funds.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
                     </select>
-                  </label>{" "}
-                  <button className="btn btn-ghost" type="submit">Salva</button>
+                    <button className="btn" type="submit">Salva</button>
+                  </div>
+                  {linked && <p className="form-hint">A ogni cedolino nuovo, {linked.name} prende come versamento mensile quello del mese.</p>}
                 </form>
-                {linked && <p className="chart-note" style={{ margin: "8px 0 0" }}>A ogni cedolino nuovo, {linked.name} prende come versamento mensile quello del mese.</p>}
               </section>
             )}
 
-            <section className="card bank">
-              <div className="bank-head">
-                <div>
-                  <div className="bank-name">TFR</div>
-                  <div className="bank-meta">maturato in tutto, fino a {monthLabel(last.month)}</div>
-                </div>
-                <div className="bank-sum">{eur((last.tfrPriorYears ?? 0) + (last.tfrYear ?? 0))}</div>
-              </div>
-              <div className="account"><div className="account-label">Fino al 31/12 dell’anno scorso</div><div className="amount">{eur(last.tfrPriorYears ?? 0)}</div></div>
-              <div className="account"><div className="account-label">Quest’anno</div><div className="amount">{eur(last.tfrYear ?? 0)}</div></div>
-              {last.tfrFundYear ? <div className="account"><div className="account-label">di cui al fondo pensione</div><div className="amount">{eur(last.tfrFundYear)}</div></div> : null}
-              <div className="account">
-                <div className="account-label">Questo mese</div>
-                <div className="amount">{eur(last.tfrMonth ?? 0)}</div>
-              </div>
+            <section className="card slip-card" aria-label="TFR">
+              <SlipHead title="TFR" sub={`maturato fino a ${monthLabel(last.month)}`} total={eur((last.tfrPriorYears ?? 0) + (last.tfrYear ?? 0))} note={last.tfrMonth ? `+${eur(last.tfrMonth)} questo mese` : null} />
+              <SplitBar
+                label="Da quando si è formato"
+                parts={[
+                  { key: "past", label: "Fino al 31/12 dell’anno scorso", value: last.tfrPriorYears ?? 0 },
+                  {
+                    key: "year",
+                    label: "Quest’anno",
+                    value: last.tfrYear ?? 0,
+                    hint: last.tfrFundYear ? `di cui ${eur(last.tfrFundYear)} al fondo pensione` : null,
+                  },
+                ]}
+              />
+              <p className="slip-foot">
+                {last.tfrToFund
+                  ? `Il TFR di ogni mese va al fondo pensione${last.pensionFund ? ` ${prettyFund(last.pensionFund)}` : ""}.`
+                  : "Il TFR resta in azienda e si rivaluta ogni anno: lo ricevi quando il rapporto di lavoro finisce."}
+              </p>
             </section>
 
             {(last.leaveHours !== null || last.rolHours !== null) && (
-              <section className="card bank">
-                <div className="bank-head">
-                  <div>
-                    <div className="bank-name">Ferie e permessi</div>
-                    <div className="bank-meta">residui a fine {monthLabel(last.month)}, giornate da 8 ore</div>
-                  </div>
-                </div>
-                {last.leaveHours !== null && (
-                  <div className="account"><div className="account-label">Ferie</div><div className="amount">{num(last.leaveHours)} ore · {num(last.leaveHours / 8)} gg</div></div>
-                )}
-                {last.rolHours !== null && (
-                  <div className="account"><div className="account-label">Permessi (ROL)</div><div className="amount">{num(last.rolHours)} ore · {num(last.rolHours / 8)} gg</div></div>
-                )}
+              <section className="card slip-card" aria-label="Ferie e permessi">
+                <SlipHead title="Ferie e permessi" sub={`residui a fine ${monthLabel(last.month)}`} total={`${num(((last.leaveHours ?? 0) + (last.rolHours ?? 0)) / 8)} gg`} note="giornate da 8 ore" />
+                <dl className="slip-rows">
+                  {last.leaveHours !== null && (
+                    <div><dt>Ferie</dt><dd>{num(last.leaveHours / 8)} gg <span>{num(last.leaveHours)} ore</span></dd></div>
+                  )}
+                  {last.rolHours !== null && (
+                    <div><dt>Permessi (ROL)</dt><dd>{num(last.rolHours / 8)} gg <span>{num(last.rolHours)} ore</span></dd></div>
+                  )}
+                </dl>
               </section>
             )}
           </div>
@@ -475,4 +464,51 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
       <PayslipViewer docs={docs} />
     </main>
   );
+}
+
+/** Testa dei blocchi del cedolino: titolo e sottotitolo a sinistra, la cifra a destra. */
+function SlipHead({ title, sub, total, note }: { title: string; sub: string; total: string; note?: string | null }) {
+  return (
+    <header className="slip-head">
+      <div>
+        <h3 className="slip-title">{title}</h3>
+        <p className="slip-sub">{sub}</p>
+      </div>
+      <div className="slip-fig">
+        <strong className="slip-total">{total}</strong>
+        {note && <span className="slip-note">{note}</span>}
+      </div>
+    </header>
+  );
+}
+
+/** Una barra divisa nelle sue parti, con sotto le righe in legenda: colore, nome, importo. */
+function SplitBar({ label, parts }: { label: string; parts: { key: string; label: string; value: number; hint?: string | null }[] }) {
+  const total = parts.reduce((s, x) => s + Math.max(0, x.value), 0);
+  return (
+    <div className="slip-split">
+      {total > 0 && (
+        <div className="slip-bar" role="img" aria-label={label}>
+          {parts.map((x, i) => x.value > 0 && <span key={x.key} className={`slip-seg s${i + 1}`} style={{ flexGrow: x.value }} />)}
+        </div>
+      )}
+      <dl className="slip-rows">
+        {parts.map((x, i) => (
+          <div key={x.key}>
+            <dt>
+              <i className={`slip-dot s${i + 1}`} aria-hidden />
+              {x.label}
+              {x.hint && <small>{x.hint}</small>}
+            </dt>
+            <dd>{eur(x.value)}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/** "AMUNDI SECONDA PENSIONE" → "Amundi Seconda Pensione". */
+function prettyFund(name: string): string {
+  return name === name.toUpperCase() ? name.toLowerCase().replace(/(^|\s)(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase()) : name;
 }
