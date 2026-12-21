@@ -1,44 +1,44 @@
-/* Saldi — il libretto dei conti, letto la sera sul telefono.
-   Direzione (DESIGN.md): inchiostro caldo e carta, come un estratto conto stampato e rilegato.
-   Le cifre grandi e i titoli in Newsreader (serif con cifre tabellari), tutto il resto in Geist.
-   Un solo accento, il cedro, per ciò che si tocca e per la cosa più importante della pagina; il verde vale
+/* Saldi — una banca moderna in tasca: chiara di giorno, scura la sera (segue il telefono).
+   Un solo font, Geist: i totali in semibold con cifre tabellari e spaziatura stretta, il resto regular/medium.
+   Un solo accento, il blu elettrico, per ciò che si tocca e per la cosa più importante della pagina; il verde vale
    solo per i soldi che entrano o crescono, il rosso per quelli che escono o calano, l'ambra per gli avvisi.
-   Superfici piatte con un filo da 1px, ombre morbide a più strati solo sopra il contenuto (barra, menu).
-   Firma: la doppia riga sotto i totali veri, come nei libri contabili.
+   Superfici piatte con un filo da 1px, ombre morbide a più strati solo dove qualcosa sta sopra (carte, barra, menu).
 
-   Tutti i valori stanno qui, in :root: il resto del file usa solo queste variabili. */
+   Tutti i valori stanno qui, in :root (scuro) e nel blocco "Tema chiaro": il resto del file usa solo queste
+   variabili, così ogni colore esiste in tutti e due i temi. */
 
 :root {
-  color-scheme: dark;
+  color-scheme: dark light;
 
-  /* ── Neutri: inchiostro caldo, dal chiaro (50) allo scuro (950) ── */
-  --n-50: #f6f4ef;
-  --n-100: #ece9e2;
-  --n-200: #d9d5cb;
-  --n-300: #bcb7ab;
-  --n-400: #a29d92;
-  --n-500: #8a857b;
-  --n-600: #625e56;
-  --n-700: #47443f;
-  --n-800: #292725;
-  --n-850: #1f1e1c;
-  --n-900: #171615;
-  --n-950: #0f0e0d;
+  /* ── Neutri: grigi freddi, dal chiaro (50) allo scuro (950) ── */
+  --n-50: #f5f7fa;
+  --n-100: #e8ebf1;
+  --n-200: #d5dae3;
+  --n-300: #b4bbc9;
+  --n-400: #9aa2b2;
+  --n-500: #7d8597;
+  --n-600: #4a5263;
+  --n-700: #2c3240;
+  --n-800: #1f2430;
+  --n-850: #181c24;
+  --n-900: #12151c;
+  --n-950: #0b0d12;
 
-  /* ── Accento: cedro (uno solo) ── */
-  --accent: #d4f06a;
-  --accent-strong: #e2f78f; /* hover del pulsante pieno */
-  --accent-text: var(--n-950); /* testo sopra l'accento */
-  --accent-soft: rgb(212 240 106 / .12);
-  --accent-line: rgb(212 240 106 / .4);
+  /* ── Accento: blu elettrico (uno solo). Pieno per pulsanti e barre; --accent-fg quando è testo o icona ── */
+  --accent: #2f6bff; /* testo bianco sopra: 4,5:1 */
+  --accent-strong: #2559e0; /* hover del pulsante pieno */
+  --accent-text: #fff; /* testo sopra l'accento */
+  --accent-fg: #7ea6ff; /* link e icone sullo scuro: 7,6:1 */
+  --accent-soft: rgb(47 107 255 / .16);
+  --accent-line: rgb(47 107 255 / .45);
 
   /* ── Semantici ── */
-  --positive: #45d69a;
-  --positive-soft: rgb(69 214 154 / .12);
-  --negative: #ff7a72;
-  --negative-soft: rgb(255 122 114 / .12);
-  --warn-text: #f2b250;
-  --warn-bg: rgb(242 178 80 / .12);
+  --positive: #3ddc97;
+  --positive-soft: rgb(61 220 151 / .12);
+  --negative: #ff7b72;
+  --negative-soft: rgb(255 123 114 / .12);
+  --warn-text: #f5b74f;
+  --warn-bg: rgb(245 183 79 / .12);
 
   /* ── Ruoli (alias dei neutri) ── */
   --bg: var(--n-950);
@@ -46,31 +46,32 @@
   --sunken: var(--n-850);
   --raised: var(--n-800);
   --text: var(--n-50);
-  --muted: var(--n-400); /* 6,7:1 sulla carta */
-  --faint: var(--n-500); /* 4,9:1 sulla carta: solo testo secondario, mai su --raised */
-  --border: rgb(246 244 239 / .07);
-  --border-strong: rgb(246 244 239 / .14);
+  --muted: var(--n-400); /* 7,1:1 sulle carte */
+  --faint: var(--n-500); /* 4,9:1 sulle carte: solo testo secondario, mai su --raised */
+  --border: rgb(245 247 250 / .07);
+  --border-strong: rgb(245 247 250 / .14);
+  --glass: rgb(18 21 28 / .82); /* barre sopra il contenuto (con sfocatura) */
 
   /* ── Dati: voci del patrimonio (con etichette e importi sempre scritti) ── */
-  --s1: var(--accent);
-  --s2: #7cc4fa;
+  --s1: #4f86ff;
+  --s2: #a78bfa;
   --s3: #f0a875;
   --s4: #f08fb8;
-  --s5: #6adbc9;
+  --s5: #45d3c1;
   /* categorie di spesa: 8 tinte per voce, più il grigio di "Altro" */
-  --c1: #7cc4fa;
+  --c1: #6ea8fe;
   --c2: #f59e6c;
   --c3: #6fd6a0;
   --c4: #f2d264;
   --c5: #f08fb8;
-  --c6: #b8e06a;
+  --c6: #45d3c1;
   --c7: #b9a2f5;
   --c8: #f58a84;
   --c0: var(--n-600);
 
   /* ── Tipografia ── */
   --font-text: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-title: var(--font-display), ui-serif, Georgia, serif;
+  --font-title: var(--font-text);
   --fs-12: 12px;
   --fs-14: 14px;
   --fs-16: 16px;
@@ -81,7 +82,7 @@
   --fs-64: 64px;
   --lh-text: 1.5;
   --lh-title: 1.15;
-  --track-title: -0.02em;
+  --track-title: -0.025em;
   --track-display: -0.035em;
 
   /* ── Spaziature: solo multipli di 4 ── */
@@ -104,6 +105,7 @@
   --shadow-sm: 0 1px 1px rgb(0 0 0 / .12), 0 2px 4px rgb(0 0 0 / .08);
   --shadow: 0 1px 2px rgb(0 0 0 / .12), 0 4px 8px rgb(0 0 0 / .1), 0 12px 24px rgb(0 0 0 / .1);
   --shadow-lg: 0 2px 4px rgb(0 0 0 / .12), 0 8px 16px rgb(0 0 0 / .12), 0 24px 48px rgb(0 0 0 / .16);
+  --card-shadow: none; /* sullo scuro le carte stanno sul fondo col solo filo */
 
   /* ── Movimento ── */
   --ease: cubic-bezier(.22, 1, .36, 1);
@@ -112,6 +114,52 @@
   --t-ui: 220ms;
   --t-enter: 560ms;
   --stagger: 60ms;
+}
+
+/* ── Tema chiaro: fondo grigio perla, carte bianche con un'ombra appena accennata ── */
+@media (prefers-color-scheme: light) {
+  :root {
+    --accent-fg: #1d55e0; /* 6,1:1 sul bianco */
+    --accent-soft: rgb(47 107 255 / .1);
+
+    --positive: #05714f;
+    --positive-soft: rgb(5 113 79 / .1);
+    --negative: #bf2d27;
+    --negative-soft: rgb(191 45 39 / .08);
+    --warn-text: #9c4c08;
+    --warn-bg: rgb(245 158 11 / .14);
+
+    --bg: #f3f5f8;
+    --surface: #fff;
+    --sunken: var(--n-50);
+    --raised: #e6eaf0;
+    --text: var(--n-950);
+    --muted: var(--n-600); /* 7,8:1 sul bianco */
+    --faint: #5f6778; /* 5,7:1 sul bianco */
+    --border: rgb(11 13 18 / .08);
+    --border-strong: rgb(11 13 18 / .16);
+    --glass: rgb(255 255 255 / .82);
+
+    --s1: #2f6bff;
+    --s2: #7c5ce0;
+    --s3: #d9792f;
+    --s4: #d6538c;
+    --s5: #0f9e8c;
+    --c1: #3b7be8;
+    --c2: #e0773a;
+    --c3: #2f9e66;
+    --c4: #c99a12;
+    --c5: #d6538c;
+    --c6: #0f9e8c;
+    --c7: #7c5ce0;
+    --c8: #d9534c;
+    --c0: var(--n-400);
+
+    --shadow-sm: 0 1px 1px rgb(16 24 40 / .04), 0 1px 3px rgb(16 24 40 / .06);
+    --shadow: 0 1px 2px rgb(16 24 40 / .05), 0 4px 8px rgb(16 24 40 / .05), 0 12px 24px rgb(16 24 40 / .06);
+    --shadow-lg: 0 2px 4px rgb(16 24 40 / .05), 0 8px 16px rgb(16 24 40 / .07), 0 24px 48px rgb(16 24 40 / .1);
+    --card-shadow: 0 1px 2px rgb(16 24 40 / .04), 0 1px 1px rgb(16 24 40 / .02);
+  }
 }
 
 * { box-sizing: border-box; }
@@ -130,17 +178,17 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Le cifre e i titoli in serif: tabellari, così le colonne di importi restano in riga */
+/* Le cifre e i titoli: Geist semibold, stretti, con le cifre tabellari così le colonne di importi restano in riga */
 .display, .page-title, .section-head, .hero-value, .tile-value, .inv-total, .planner-result, .runway-value, .infl-value,
 .split-pct, .nospend-value, .pmix-value, .ring-value, .yr-value, .report-month, .due-next-amt, .bond-figs .now, .pay-card-figs strong, .login h1 {
-  font-family: var(--font-title); font-weight: 400; font-optical-sizing: auto;
-  font-feature-settings: "tnum", "lnum"; letter-spacing: var(--track-title); line-height: var(--lh-title);
+  font-family: var(--font-title); font-weight: 600;
+  font-feature-settings: "tnum"; letter-spacing: var(--track-title); line-height: var(--lh-title);
 }
 
-/* Date, meta e segni del libretto: Geist con le cifre tabellari, un tono sotto */
+/* Date e meta: un tono sotto */
 .mono { font-size: .92em; color: var(--muted); }
 
-a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a { color: var(--accent-fg); text-decoration: none; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 a:hover { text-decoration: underline; }
 ::selection { background: var(--accent); color: var(--accent-text); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
@@ -154,20 +202,20 @@ a:hover { text-decoration: underline; }
 .masthead-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .wordmark {
   display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--text);
-  font-family: var(--font-title); font-size: var(--fs-24); font-weight: 500; letter-spacing: var(--track-title); line-height: 1;
+  font-family: var(--font-title); font-size: var(--fs-20); font-weight: 600; letter-spacing: var(--track-title); line-height: 1;
 }
-/* Il segno: una S serif incisa nel cedro, come il timbro di un libretto */
+/* Il segno: una S bianca, piena, sul blu */
 .logo {
   display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-sm);
   background: var(--accent); color: var(--accent-text);
-  font-family: var(--font-title); font-size: var(--fs-24); font-weight: 600; font-style: italic; line-height: 1;
+  font-family: var(--font-title); font-size: var(--fs-20); font-weight: 700; letter-spacing: -0.04em; line-height: 1;
 }
 .wordmark:hover { text-decoration: none; }
 .tools { display: flex; gap: var(--sp-1); }
 .tools form { margin: 0; }
 
 /* Menu a due livelli: gruppi in testata (su telefono nella barra in basso), pagine del gruppo sotto.
-   I gruppi sono parole, la voce accesa ha un filo di cedro sotto (scorre sulla nuova voce: "Tra le pagine") */
+   I gruppi sono parole, la voce accesa ha un filo blu sotto (scorre sulla nuova voce: "Tra le pagine") */
 .navgroups { display: flex; gap: var(--sp-6); margin: 0 auto 0 var(--sp-8); }
 @media (min-width: 640px) and (max-width: 1023px) { .navgroups { gap: var(--sp-4); margin-left: var(--sp-4); } .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 .navgroup-link {
@@ -200,14 +248,15 @@ a:hover { text-decoration: underline; }
 
 /* ── Totale (l'elemento forte) ───────────────────────── */
 
-/* Il totale sta sulla pagina, non dentro una carta: una cifra grande in serif e, sotto, il filo del libretto */
+/* Il totale sta sulla pagina, non dentro una carta: una cifra grande in semibold e, sotto, un filo */
 .hero { margin: var(--sp-4) 0 var(--sp-8); }
 .hero-label { color: var(--muted); font-size: var(--fs-14); font-weight: 500; }
 .hero-value {
   font-size: var(--fs-48); letter-spacing: var(--track-display); line-height: 1;
   margin: var(--sp-3) 0 var(--sp-4); white-space: nowrap;
 }
-.hero-value .cents { color: var(--faint); }
+/* I centesimi più piccoli, sulla stessa linea di base, come nelle app delle banche */
+.hero-value .cents { color: var(--muted); font-size: .56em; letter-spacing: -0.02em; }
 @media (min-width: 480px) { .hero-value { font-size: var(--fs-64); } }
 
 /* Il contatore a rulli (CountUp): ogni cifra è una colonna 0–9 vista da una finestra alta una riga */
@@ -243,7 +292,7 @@ a:hover { text-decoration: underline; }
 /* ── Gruppi (banche, portafoglio, buoni, carte…) ─────── */
 
 /* Riquadro: carta piatta con un filo, niente ombra (le ombre restano a ciò che sta sopra la pagina) */
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-4); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-4); box-shadow: var(--card-shadow); }
 @media (min-width: 480px) { .card { padding: var(--sp-6); } }
 .bank { margin-bottom: var(--sp-4); }
 .bank-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-2); }
@@ -277,7 +326,7 @@ a:hover { text-decoration: underline; }
 .bank-link:hover { text-decoration: none; }
 .bank.clickable { transition: border-color .15s; }
 .bank.clickable:hover { border-color: var(--faint); }
-.bank.clickable:hover .bank-name { color: var(--accent); }
+.bank.clickable:hover .bank-name { color: var(--accent-fg); }
 
 .notice { background: var(--warn-bg); color: var(--warn-text); border-radius: var(--radius); padding: var(--sp-3) var(--sp-4); font-size: var(--fs-14); margin-bottom: var(--sp-4); }
 .notice.error { background: var(--negative-soft); color: var(--negative); }
@@ -340,7 +389,7 @@ a:hover { text-decoration: underline; }
 
 /* ── Pulsanti e moduli ───────────────────────────────── */
 
-/* Pulsanti: rettangoli morbidi (--radius-sm). Pieno in cedro = l'azione principale della pagina, una sola;
+/* Pulsanti: rettangoli morbidi (--radius-sm). Pieno in blu = l'azione principale della pagina, una sola;
    gli altri sono pieni in grigio o solo testo. Tutti hanno hover, pressione, focus da tastiera e disabilitato. */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 40px;
@@ -362,7 +411,7 @@ a:hover { text-decoration: underline; }
 :is(.btn-ghost, .btn-quiet):disabled:hover { background: transparent; color: var(--muted); }
 form .btn-ghost[value="delete"], .btn-ghost.danger:hover { color: var(--negative); }
 
-/* Campi: pozzetti scuri con un filo; al focus il filo diventa cedro e si apre un alone sottile */
+/* Campi: pozzetti scuri con un filo; al focus il filo diventa blu e si apre un alone sottile */
 input, select, textarea {
   width: 100%; min-height: 48px; padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
   background: var(--bg); color: var(--text); font: inherit; font-size: var(--fs-16);
@@ -378,13 +427,13 @@ input[type="checkbox"], input[type="radio"] { min-height: 0; }
 .form-grid { display: grid; gap: var(--sp-4); }
 .form-grid label { display: grid; gap: var(--sp-2); font-size: var(--fs-14); color: var(--muted); }
 .form-grid .btn { justify-content: center; min-height: 48px; padding: var(--sp-3); }
-.form-title { font-family: var(--font-title); font-weight: 400; font-size: var(--fs-24); letter-spacing: var(--track-title); line-height: var(--lh-title); }
+.form-title { font-family: var(--font-title); font-weight: 600; font-size: var(--fs-20); letter-spacing: -0.01em; line-height: var(--lh-title); }
 .form-hint { color: var(--muted); font-size: var(--fs-14); margin: calc(-1 * var(--sp-2)) 0 var(--sp-1); }
 
 .quick { margin-top: var(--sp-1); text-align: right; }
 .quick summary { cursor: pointer; color: var(--muted); font-size: var(--fs-14); list-style: none; white-space: nowrap; }
 .quick summary::-webkit-details-marker { display: none; }
-.quick summary:hover { color: var(--accent); }
+.quick summary:hover { color: var(--accent-fg); }
 .quick form { display: flex; gap: var(--sp-2); justify-content: flex-end; align-items: center; flex-wrap: wrap; margin-top: var(--sp-2); }
 .quick input { width: 132px; min-height: 40px; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); font-size: var(--fs-16); text-align: right; }
 .quick .btn { padding: var(--sp-2) var(--sp-3); font-size: var(--fs-14); }
@@ -439,7 +488,7 @@ input[type="checkbox"], input[type="radio"] { min-height: 0; }
 /* ── Grafici e consigli ──────────────────────────────── */
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-2); margin: 0 0 var(--sp-4); }
-.tile { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-4); display: grid; gap: var(--sp-1); }
+.tile { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--card-shadow); padding: var(--sp-4); display: grid; gap: var(--sp-1); }
 .tile-label { color: var(--muted); font-size: var(--fs-14); display: flex; align-items: center; gap: var(--sp-2); }
 .tile-value { font-size: var(--fs-32); line-height: 1.1; white-space: nowrap; margin-top: var(--sp-2); }
 /* Le cifre lunghe ("46.914,38 €") in una casella stretta: un gradino più piccole invece di uscire dal bordo */
@@ -528,12 +577,12 @@ a.tile-link:hover { text-decoration: none; background: var(--raised); }
   /* La riga delle pagine scorre da bordo a bordo */
   .subnav { width: auto; margin: var(--sp-4) calc(-1 * var(--sp-4)) 0; padding: var(--sp-1) var(--sp-4); }
   .container { padding-bottom: calc(var(--sp-24) + var(--sp-8) + env(safe-area-inset-bottom)); }
-  /* Barra flottante sopra il contenuto: inchiostro smerigliato, la voce accesa ha l'icona in cedro e un filo sopra */
+  /* Barra flottante sopra il contenuto: vetro smerigliato, la voce accesa ha l'icona in blu e un filo sopra */
   .tabbar {
     position: fixed; z-index: 20; left: var(--sp-3); right: var(--sp-3); bottom: calc(var(--sp-3) + env(safe-area-inset-bottom));
     display: grid; grid-template-columns: repeat(var(--tabs, 5), 1fr);
     padding: var(--sp-1); border-radius: var(--radius);
-    background: color-mix(in srgb, var(--n-900) 82%, transparent);
+    background: var(--glass);
     backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4);
     border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg);
   }
@@ -544,7 +593,7 @@ a.tile-link:hover { text-decoration: none; background: var(--raised); }
   }
   .tab:hover { text-decoration: none; color: var(--text); }
   .tab[aria-current="true"] { color: var(--text); background: var(--raised); }
-  .tab[aria-current="true"] svg { color: var(--accent); }
+  .tab[aria-current="true"] svg { color: var(--accent-fg); }
 }
 
 /* ── Nascondi importi ────────────────────────────────── */
@@ -666,10 +715,10 @@ a.tile-link:hover { text-decoration: none; background: var(--raised); }
 
 /* La frase d'apertura (anno/year-story.tsx): si accende parola per parola scorrendo */
 .yr-lead {
-  font-family: var(--font-title); font-weight: 400; font-size: var(--fs-32); line-height: 1.2; letter-spacing: var(--track-title);
+  font-family: var(--font-title); font-weight: 500; font-size: var(--fs-32); line-height: 1.2; letter-spacing: var(--track-title);
   max-width: 22ch; margin: var(--sp-16) 0 var(--sp-12); text-wrap: pretty;
 }
-.yr-lead strong { font-weight: 500; color: var(--accent); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.yr-lead strong { font-weight: 600; color: var(--accent-fg); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
 @media (min-width: 640px) { .yr-lead { font-size: var(--fs-48); } }
 
 /* Le schede dell'anno. Su schermi larghi (con JavaScript, .is-pinned) la sezione si ferma e scorrono di lato */
@@ -707,7 +756,7 @@ a.tile-link:hover { text-decoration: none; background: var(--raised); }
 .credit-fold { flex: 1 1 100%; }
 .credit-fold > summary { cursor: pointer; color: var(--muted); list-style: none; width: fit-content; }
 .credit-fold > summary::-webkit-details-marker { display: none; }
-.credit-fold > summary:hover { color: var(--accent); }
+.credit-fold > summary:hover { color: var(--accent-fg); }
 .credit-add { margin-top: var(--sp-2); flex-wrap: wrap; }
 .credit-add .credit-amount { flex: 0 1 96px; }
 .import { margin-top: var(--sp-4); }
@@ -754,7 +803,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 .due-amt { font-weight: 500; white-space: nowrap; }
 .due-amt.up { color: var(--positive); }
 /* Pulsante che sembra un link (azioni secondarie dentro una riga) */
-.link-btn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-size: var(--fs-12); cursor: pointer; text-align: left; }
+.link-btn { border: 0; background: none; padding: 0; color: var(--accent-fg); font: inherit; font-size: var(--fs-12); cursor: pointer; text-align: left; }
 .link-btn:hover { text-decoration: underline; }
 .sub-cancel { margin-top: var(--sp-1); }
 .sub-mark { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--fs-12); color: var(--muted); }
@@ -835,7 +884,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 
 .tx-link { color: inherit; }
 .tx-link:hover { text-decoration: none; background: var(--sunken); }
-.tx-link:hover .tx-meta { color: var(--accent); }
+.tx-link:hover .tx-meta { color: var(--accent-fg); }
 /* La categoria con il pallino del suo colore, lo stesso dei grafici */
 .tx-cat { color: var(--muted); white-space: nowrap; }
 .tx-cat::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: var(--sp-1); border-radius: 50%; background: var(--cat, var(--accent)); vertical-align: 1px; }
@@ -988,7 +1037,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 .pay-steps { margin: 0; padding-left: var(--sp-6); display: grid; gap: var(--sp-2); font-size: var(--fs-14); color: var(--muted); }
 .pay-steps strong { color: var(--text); }
 .pay-pis > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-14); }
-.pay-pis > summary:hover { color: var(--accent); }
+.pay-pis > summary:hover { color: var(--accent-fg); }
 .pay-pis[open] > summary { margin-bottom: var(--sp-2); }
 
 /* ── Live ────────────────────────────────────────────── */
@@ -1024,7 +1073,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 .ledger .ledger-minus { margin-top: 0; }
 .ledger-link { color: var(--text); }
 .ledger-link:hover { text-decoration: none; }
-.ledger-link:hover .alloc-label { color: var(--accent); }
+.ledger-link:hover .alloc-label { color: var(--accent-fg); }
 .ledger-link .alloc-label::after { content: " ›"; color: var(--faint); }
 .ledger-sign { width: 12px; text-align: center; color: var(--faint); line-height: 1; }
 .alloc-value.neg { color: var(--negative); }
@@ -1203,7 +1252,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
   transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
 .quick-action:hover { text-decoration: none; background: var(--surface); border-color: color-mix(in srgb, var(--text) 24%, transparent); }
-.quick-icon { display: grid; place-items: center; color: var(--accent); }
+.quick-icon { display: grid; place-items: center; color: var(--accent-fg); }
 .quick-icon svg { width: 16px; height: 16px; stroke-width: 2; }
 @media (min-width: 640px) { .quick-actions { margin-inline: 0; padding: 0; } }
 
@@ -1405,7 +1454,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
    dopo l'altra, cambiando mese scivolano dal lato della freccia premuta. */
 .pv-open-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); margin: 0 0 var(--sp-4); }
 .pv-open { display: inline-flex; align-items: center; gap: var(--sp-2); }
-.pv-open svg { color: var(--accent); }
+.pv-open svg { color: var(--accent-fg); }
 html:has(.pv[open]) { overflow: hidden; }
 
 .pv {
@@ -1586,9 +1635,9 @@ html:has(.pv[open]) { overflow: hidden; }
 /* Carta di pagamento disegnata */
 .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--sp-4); margin-bottom: var(--sp-4); }
 .card-item { display: grid; gap: var(--sp-3); align-content: start; }
-/* Tre carte fisiche: cedro, bosco e grafite. Il riflesso segue il dito o il mouse (app/tilt-card.tsx, --gx/--gy) */
+/* Tre carte fisiche: blu, bosco e grafite. Il riflesso segue il dito o il mouse (app/tilt-card.tsx, --gx/--gy) */
 .pay-card {
-  --ink: var(--n-950); --card: var(--accent);
+  --ink: #fff; --card: var(--accent);
   position: relative; isolation: isolate; overflow: hidden; aspect-ratio: 1.586; border-radius: var(--radius); padding: var(--sp-4) var(--sp-6);
   display: grid; grid-template-rows: auto 1fr auto; color: var(--ink);
   background: linear-gradient(160deg, color-mix(in srgb, var(--card) 100%, white 6%), color-mix(in srgb, var(--card) 88%, black));
@@ -1623,7 +1672,7 @@ html:has(.pv[open]) { overflow: hidden; }
 .bond-figs .arrow { color: var(--faint); }
 .bond-figs .later { color: var(--positive); font-weight: 500; }
 .bond-meta { color: var(--muted); font-size: var(--fs-14); }
-.more-fields > summary { cursor: pointer; color: var(--accent); font-size: var(--fs-14); font-weight: 500; padding: var(--sp-1) 0; }
+.more-fields > summary { cursor: pointer; color: var(--accent-fg); font-size: var(--fs-14); font-weight: 500; padding: var(--sp-1) 0; }
 .more-fields[open] > summary { margin-bottom: var(--sp-2); }
 .more-fields > .form-grid { padding: 0; }
 
@@ -1633,7 +1682,7 @@ html:has(.pv[open]) { overflow: hidden; }
   border: 1.5px dashed var(--border-strong); border-radius: var(--radius); background: color-mix(in srgb, var(--sunken) 50%, transparent);
   transition: border-color .15s var(--ease), background-color .15s var(--ease);
 }
-.dropzone svg { color: var(--accent); }
+.dropzone svg { color: var(--accent-fg); }
 .dropzone strong { color: var(--text); font-weight: 500; }
 .dropzone input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .dropzone:hover, .dropzone:focus-within { border-color: var(--accent); background: var(--accent-soft); }

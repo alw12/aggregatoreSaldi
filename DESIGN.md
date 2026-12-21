@@ -149,9 +149,11 @@ Ispirati alla qualità di: Linear, Vercel, Stripe, Raycast, e ai siti su Awwward
 
 ## Le scelte di Saldi (da rispettare nelle modifiche)
 
-- **Direzione**: libretto / estratto conto. Neutri caldi d'inchiostro, un solo accento "cedro" (`--accent`), carte piatte con bordi sottili, totali come cifre grandi sulla pagina e non dentro una carta.
-- **Token**: tutti in testa a `app/globals.css` (`:root`): neutri `--n-50…--n-950`, ruoli (`--bg`, `--surface`, `--text`, `--muted`…), semantici (`--positive`, `--negative`, `--warn-text`), serie dati `--s1…--s5`, scala `--fs-*`, spaziature `--sp-*`, raggi `--radius` / `--radius-sm` (`--round` solo per barre, puntini e badge), ombre `--shadow*`, movimento `--ease`, `--t-fast`, `--t-ui`, `--t-enter`, `--stagger`.
-- **Font**: Newsreader (titoli e cifre grandi, numeri tabellari) e Geist (testo), locali in `app/fonts/`.
+- **Direzione**: app bancaria moderna. Grigi freddi, un solo accento blu elettrico (`--accent` #2F6BFF), carte piatte con bordi sottili (nel tema chiaro carte bianche su fondo grigio perla con un'ombra appena accennata), totali come cifre grandi sulla pagina con i centesimi più piccoli.
+- **Temi**: segue il telefono. I colori del tema scuro sono in `:root`, quelli del chiaro nel blocco `@media (prefers-color-scheme: light)` subito sotto: ogni nuovo colore va scritto in tutti e due.
+- **Token**: tutti in testa a `app/globals.css`: neutri `--n-50…--n-950`, ruoli (`--bg`, `--surface`, `--text`, `--muted`, `--glass`…), accento pieno `--accent` e accento come testo o icona `--accent-fg`, semantici (`--positive`, `--negative`, `--warn-text`), serie dati `--s1…--s5`, categorie `--c0…--c8`, scala `--fs-*`, spaziature `--sp-*`, raggi `--radius` / `--radius-sm` (`--round` solo per barre, puntini e badge), ombre `--shadow*` e `--card-shadow`, movimento `--ease`, `--t-fast`, `--t-ui`, `--t-enter`, `--stagger`.
+- **Font**: solo Geist (locale in `app/fonts/`): titoli e cifre in semibold con cifre tabellari e spaziatura stretta.
 - **Movimento**: entrate di sezione in `app/reveal-on-view.tsx` (Web Animations, una volta sola); microinterazioni e grafici nella sezione "Movimento" di `globals.css`; tra le pagine `app/template.tsx` (View Transitions).
 - **Momenti forti**: contatore a rulli dei totali (`app/count-up.tsx`), cursore a molla sui grafici (`app/trend-chart.tsx`), carte che s'inclinano (`app/tilt-card.tsx`), anello e linee che si disegnano, "Il tuo anno" con frase che si accende e schede in orizzontale (`app/anno/year-story.tsx`, GSAP + ScrollTrigger).
+- **Icone**: `public/icons/*` e `app/favicon.ico`, S bianca in Geist su blu pieno.
 - **Nascondi importi**: ogni nuova classe che mostra un importo va aggiunta alle liste `[data-private]` di `globals.css`.

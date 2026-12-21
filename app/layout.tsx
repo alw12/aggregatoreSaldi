@@ -3,11 +3,9 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { RevealOnView } from "./reveal-on-view";
 
-// Due font nel repo (OFL), la build non dipende da Google Fonts (DESIGN.md, "Design system"):
-// Geist per il testo e l'interfaccia, Newsreader (serif con cifre tabellari) per titoli e cifre grandi,
-// come un estratto conto stampato
+// Un solo font nel repo (OFL), la build non dipende da Google Fonts (DESIGN.md, "Design system"):
+// Geist per tutto, i totali in semibold con le cifre tabellari
 const sans = localFont({ src: "./fonts/Geist-Variable.woff2", weight: "100 900", variable: "--font-sans", display: "swap" });
-const display = localFont({ src: "./fonts/Newsreader-Variable.woff2", weight: "200 800", variable: "--font-display", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Saldi",
@@ -24,14 +22,18 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover", // la barra in basso usa env(safe-area-inset-bottom)
-  themeColor: "#0f0e0d", // il fondo inchiostro dell'app (--bg in globals.css)
-  colorScheme: "dark",
+  // Il fondo dell'app (--bg in globals.css) nei due temi: segue il telefono
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f3f5f8" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b0d12" },
+  ],
+  colorScheme: "dark light",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // data-private è impostato dallo script prima di React
-    <html lang="it" className={`${sans.variable} ${display.variable}`} suppressHydrationWarning>
+    <html lang="it" className={sans.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: PRIVACY_BOOT }} />
       </head>
