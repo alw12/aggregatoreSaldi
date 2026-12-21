@@ -45,6 +45,7 @@
   --surface: var(--n-900);
   --sunken: var(--n-850);
   --raised: var(--n-800);
+  --seg-on: var(--n-800); /* voce accesa di un selettore a pillole, sopra --sunken */
   --text: var(--n-50);
   --muted: var(--n-400); /* 7,1:1 sulle carte */
   --faint: var(--n-500); /* 4,9:1 sulle carte: solo testo secondario, mai su --raised */
@@ -133,6 +134,7 @@
     --surface: #fff;
     --sunken: var(--n-50);
     --raised: #e6eaf0;
+    --seg-on: #fff;
     --text: var(--n-950);
     --muted: var(--n-600); /* 7,8:1 sul bianco */
     --faint: #5f6778; /* 5,7:1 sul bianco */
@@ -235,12 +237,13 @@ a:hover { text-decoration: underline; }
   overflow-x: auto; scrollbar-width: none;
 }
 .subnav::-webkit-scrollbar { display: none; }
+/* Le pagine del gruppo: pillole tonde, la accesa piena e bordata */
 .subnav-link {
-  flex: none; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); font-size: var(--fs-14); font-weight: 500; color: var(--muted);
+  flex: none; padding: var(--sp-2) var(--sp-4); border-radius: var(--round); font-size: var(--fs-14); font-weight: 500; color: var(--muted);
   border: 1px solid transparent;
 }
 .subnav-link:hover { color: var(--text); text-decoration: none; background: var(--surface); }
-.subnav-link[aria-current="page"] { color: var(--text); background: var(--surface); border-color: var(--border-strong); }
+.subnav-link[aria-current="page"] { color: var(--text); background: var(--surface); border-color: var(--border-strong); box-shadow: var(--card-shadow); }
 
 .page-title { font-size: var(--fs-32); margin: 0 0 var(--sp-2); letter-spacing: var(--track-title); }
 .page-lead { color: var(--muted); margin: 0 0 var(--sp-8); max-width: 56ch; }
@@ -589,7 +592,7 @@ a.tile-link:hover { text-decoration: none; background: var(--raised); }
   .tab {
     position: relative; display: grid; justify-items: center; gap: var(--sp-1); padding: var(--sp-2) 0; min-height: 56px;
     color: var(--muted); font: inherit; font-size: var(--fs-12); font-weight: 500;
-    background: none; border: 0; cursor: pointer; border-radius: var(--radius-sm);
+    background: none; border: 0; cursor: pointer; border-radius: calc(var(--radius) - var(--sp-1));
   }
   .tab:hover { text-decoration: none; color: var(--text); }
   .tab[aria-current="true"] { color: var(--text); background: var(--raised); }
@@ -1198,21 +1201,19 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 
 /* ── Schede tra pagine affini (Investimenti, Conti, Debiti e carte, Scadenze) ── */
 .hubtabs {
-  display: flex; gap: var(--sp-6); margin: var(--sp-6) 0 0; border-bottom: 1px solid var(--border);
+  display: flex; gap: 2px; width: fit-content; max-width: 100%; margin: var(--sp-4) 0 0; padding: var(--sp-1);
+  background: var(--sunken); border: 1px solid var(--border); border-radius: var(--round);
   overflow-x: auto; scrollbar-width: none;
 }
 .hubtabs::-webkit-scrollbar { display: none; }
+/* Le schede tra pagine affini: un selettore a pillole, la accesa sollevata (scivola sulla nuova con la transizione) */
 .hubtab {
-  position: relative; flex: none; padding: 0 0 var(--sp-3); font-size: var(--fs-14); font-weight: 500; color: var(--muted);
-  transition: color .2s;
+  flex: none; padding: var(--sp-2) var(--sp-4); border-radius: var(--round); font-size: var(--fs-14); font-weight: 500; color: var(--muted);
+  white-space: nowrap;
 }
-.hubtab::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: var(--radius-sm);
-  background: var(--accent); transform: scaleX(0); transition: transform .25s var(--ease);
-}
-.hubtab:hover { color: var(--text); text-decoration: none; }
-.hubtab[aria-current="page"] { color: var(--text); }
-.hubtab[aria-current="page"]::after { transform: scaleX(1); }
+.hubtab:hover { color: var(--text); text-decoration: none; background: color-mix(in srgb, var(--seg-on) 50%, transparent); }
+.hubtab[aria-current="page"] { color: var(--text); background: var(--seg-on); box-shadow: var(--shadow-sm); }
+.hubtab:focus-visible { outline-offset: -2px; border-radius: var(--round); }
 
 /* ── Testata: strumenti a icona (su web con la scritta Aggiorna) ── */
 .tools { align-items: center; }
@@ -1247,7 +1248,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 @keyframes fade-end { from, 92% { --fade-end: 40px; } to { --fade-end: 0px; } }
 .quick-action {
   flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 40px; padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); border-radius: var(--round);
   color: var(--text); font-size: var(--fs-14); font-weight: 500;
   transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
@@ -1816,7 +1817,6 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
   .perf-bar { animation: grow-x 700ms calc(160ms + var(--r, 0) * 40ms) var(--ease) backwards; }
   :is(.infl-bar, .mv-bar, .vbar-fill) { transform-origin: bottom; animation: grow-y 600ms calc(120ms + var(--k, var(--i, 0)) * 40ms) var(--ease) backwards; }
   .ring-arc { animation: arc-draw 900ms 120ms var(--ease) backwards; }
-  .hubtab[aria-current="page"]::after { animation: grow-x var(--t-ui) var(--ease) backwards; }
 
   /* Avvisi e voci del riepilogo: uno dopo l'altro, 60 ms */
   .alert, .stat-tiles > .tile { animation: rise var(--t-enter) calc(80ms + var(--r, 0) * var(--stagger)) var(--ease) backwards; }
@@ -1845,4 +1845,57 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 @media (prefers-reduced-motion: reduce) {
   :is(.btn, .quick-action, a.tile-link, .tab, .subnav-link, .bank-item, .period):active { transform: none; }
   a.tile-link .tile-label::after { transform: none; }
+}
+
+/* ══ Icone vive ══════════════════════════════════════════════════════════════════════════════════════════
+   Ogni tratto ha lunghezza 1 (app/icons.tsx), quindi si può disegnare. Tre momenti, tutti brevi:
+   - la voce della barra in basso che si accende: l'icona si disegna tratto dopo tratto e fa un piccolo scatto;
+   - sotto il dito o il cursore: ogni icona fa il suo gesto (le frecce si scambiano, la casa alza il tetto,
+     l'orologio di Futuro gira le lancette, aggiorna fa mezzo giro…), e alla pressione si stringe;
+   - le icone nelle bolle e nelle azioni rapide si disegnano una volta all'apertura della pagina.
+   Con "riduci movimento" restano disegnate e ferme. */
+.ico * { transform-box: fill-box; transform-origin: center; }
+.ico, .ico * { transition: transform var(--t-ui) var(--ease); }
+@keyframes ico-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ico-pop { 0% { transform: scale(.72); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* La voce accesa: si disegna (60 ms tra un tratto e l'altro) */
+  .tab[aria-current="true"] .ico { animation: ico-pop 420ms var(--ease) both; }
+  :is(.tab[aria-current="true"], .icon-bubble, .quick-icon) .ico [pathLength] { stroke-dasharray: 1; animation: ico-draw 640ms var(--ease) both; }
+  :is(.tab[aria-current="true"], .icon-bubble, .quick-icon) .ico > :nth-child(2) { animation-delay: 60ms; }
+  :is(.tab[aria-current="true"], .icon-bubble, .quick-icon) .ico > :nth-child(3) { animation-delay: 120ms; }
+  :is(.tab[aria-current="true"], .icon-bubble, .quick-icon) .ico > :nth-child(n + 4) { animation-delay: 180ms; }
+  .icon-bubble .ico [pathLength] { animation-duration: 800ms; }
+  .quick-action:nth-child(2) .ico [pathLength] { animation-delay: calc(var(--stagger) + 60ms); }
+  .quick-action:nth-child(3) .ico [pathLength] { animation-delay: calc(2 * var(--stagger) + 60ms); }
+  .quick-action:nth-child(n + 4) .ico [pathLength] { animation-delay: calc(3 * var(--stagger) + 60ms); }
+  /* Occhio: il tratto che lo barra si disegna quando nascondi gli importi */
+  .ico-eye .ico-slash { stroke-dasharray: 1; animation: ico-draw 360ms var(--ease) both; }
+
+  /* Il gesto di ogni icona, sotto il cursore (solo dove c'è un cursore) */
+  @media (hover: hover) {
+    :is(.tab, .icon-btn, .quick-action, .btn, a):hover {
+      .ico-home > :first-child { transform: translateY(-1.5px); }
+      .ico-arrows > :first-child { transform: translateY(2px); }
+      .ico-arrows > :last-child { transform: translateY(-2px); }
+      .ico-chart > :last-child { transform: translate(1.5px, -1.5px); }
+      .ico-target > :last-child { transform-box: view-box; transform-origin: 12px 12px; transform: rotate(90deg); }
+      .ico-grid > :nth-child(1), .ico-grid > :nth-child(4) { transform: scale(.78); }
+      .ico-search { transform: rotate(-12deg) scale(1.06); }
+      .ico-refresh { transform: rotate(180deg); transition-duration: 520ms; }
+      .ico-logout > :last-child { transform: translateX(-2px); }
+      .ico-plus { transform: rotate(90deg); }
+      .ico-send { transform: translate(2px, -2px); }
+      .ico-eye > :nth-child(2) { transform: translateX(1.5px); }
+      .ico-calendar > :last-child { transform: translateY(-1px); }
+      .ico-report > :last-child { transform: scaleY(1.15); transform-origin: bottom; }
+      .ico-wallet > :nth-child(2) { transform: translateX(1px); }
+      .ico-card > :last-child { transform: translateX(1px); }
+      .ico-tag { transform: rotate(-8deg); }
+      .ico-repeat { transform: rotate(180deg); transition-duration: 520ms; }
+    }
+  }
+  /* Alla pressione l'icona si stringe, come un tasto */
+  :is(.tab, .icon-btn, .quick-action):active .ico { transform: scale(.86); transition-duration: var(--t-fast); }
 }

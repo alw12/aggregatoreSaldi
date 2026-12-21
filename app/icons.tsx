@@ -1,9 +1,18 @@
-import type { ReactNode } from "react";
+import { Children, Fragment, cloneElement, isValidElement, type ReactElement, type ReactNode, type SVGProps } from "react";
 
-/** Icone a tratto, 24×24, che prendono il colore del testo: un solo stile in tutta l'app. */
-const svg = (d: ReactNode, size = 22) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    {d}
+/**
+ * Icone a tratto, 24×24, che prendono il colore del testo: un solo stile in tutta l'app. Ogni tratto ha
+ * lunghezza 1 (pathLength), così il CSS lo può disegnare da zero quando la voce si accende ("Icone vive" in
+ * globals.css); i tratteggi veri (stroke-dasharray) restano come sono.
+ */
+const drawable = (d: ReactNode): ReactNode =>
+  Children.map(isValidElement<{ children?: ReactNode }>(d) && d.type === Fragment ? d.props.children : d, (c) =>
+    isValidElement<SVGProps<SVGElement>>(c) && !c.props.strokeDasharray ? cloneElement(c as ReactElement<SVGProps<SVGElement>>, { pathLength: 1 }) : c,
+  );
+
+const svg = (name: string, d: ReactNode, size = 22) => (
+  <svg className={`ico ico-${name}`} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    {drawable(d)}
   </svg>
 );
 
@@ -17,7 +26,7 @@ const PATHS = {
   shield: <><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z" /><path d="M9 12l2 2 4-4" /></>,
   flame: <><path d="M12 21c-3.9 0-7-2.8-7-6.5 0-3 2-5 3.5-6.5.3 2 1.3 3 2.5 3.5C11 8 12.5 5 15 3c0 3 4 5.5 4 11 0 4-3.1 7-7 7z" /><path d="M12 21c-1.7 0-3-1.2-3-2.8 0-1.6 1.5-2.7 3-4.2 1.5 1.5 3 2.6 3 4.2 0 1.6-1.3 2.8-3 2.8z" /></>,
   home: <><path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" /></>,
-  arrows: <><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" /></>,
+  arrows: <><path d="M7 4v16M3 16l4 4 4-4" /><path d="M17 20V4M13 8l4-4 4 4" /></>,
   target: <><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /><circle cx="12" cy="12" r="5" /><path d="M12 10v2l1.5 1.5" /></>,
   search: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>,
   refresh: <><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8" /><path d="M4 4v4h4" /><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16" /><path d="M20 20v-4h-4" /></>,
@@ -41,7 +50,7 @@ const PATHS = {
 export type IconName = keyof typeof PATHS;
 
 export function Icon({ name, size }: { name: IconName; size?: number }) {
-  return svg(PATHS[name], size);
+  return svg(name, PATHS[name], size);
 }
 
 /** Tono di una bolla: le voci del patrimonio (s1…s5) o il rosso di debiti e carte. */
