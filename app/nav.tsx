@@ -54,7 +54,7 @@ export function Nav({ current }: { current: string }) {
           <form method="post" action="/api/refresh">
             <button className="btn btn-quiet icon-btn" type="submit" title="Rileggi saldi e prezzi">
               <Icon name="refresh" size={20} />
-              <span className="tool-label">Aggiorna</span>
+              <span className="sr-only">Rileggi saldi e prezzi</span>
             </button>
           </form>
           <form method="post" action="/api/logout">
