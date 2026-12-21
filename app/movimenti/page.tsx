@@ -14,7 +14,9 @@ import { listCustomCategories, loadCatOpts } from "@/lib/cat-store";
 import { TxAvatar, avatarColor } from "../avatar";
 import { CATEGORIES, categorize, isCategory, type CatOpts, type CategoryKey } from "@/lib/categories";
 import { displayParty } from "@/lib/party";
-import { cardOf, moveDetails } from "@/lib/move-details";
+import { moveDetails } from "@/lib/move-details";
+import { paidWithCard } from "@/lib/card-spend";
+import { linkedAccounts, listCardAccounts } from "@/lib/card-names";
 import { getBudget } from "@/lib/budget-store";
 import { CALENDAR, periodCfg, periodOf, periodRange, type PeriodCfg } from "@/lib/period";
 import { allTagNames, listOneOffTags, loadTagStore } from "@/lib/tag-store";
@@ -60,12 +62,13 @@ function href(f: Filters, extra: Record<string, string> = {}) {
 }
 
 /** Un movimento passa i filtri: testo (controparte, causale, conto, etichette), mese dei conti, categoria, conto, tipo, etichetta. */
-function matches(m: Movement, f: Filters, cat: CatOpts, p: PeriodCfg, tags: string[]): boolean {
+function matches(m: Movement, f: Filters, cat: CatOpts, p: PeriodCfg, tags: string[], linked: Record<string, string>): boolean {
   if (f.etichetta && !tags.some((t) => sameTag(t, f.etichetta))) return false;
   if (f.tipo && m.kind !== f.tipo) return false;
   if (f.mese && periodOf(m.date, p) !== f.mese) return false;
   if (f.conto && m.account !== f.conto) return false;
-  if (f.carta && cardOf([m.info?.text, m.party].filter(Boolean).join(" · ")) !== f.carta) return false;
+  // La carta dalle ultime 4 cifre, o dal conto a cui è collegata quando la banca non le scrive (es. Revolut)
+  if (f.carta && paidWithCard(m, linked) !== f.carta) return false;
   if (f.cat && (m.kind !== "out" || m.currency !== "EUR" || categorize(m, cat) !== f.cat)) return false;
   if (f.q) {
     const hay = `${m.party} ${displayParty(m.party)} ${m.info?.text ?? ""} ${m.account} ${tags.join(" ")}`.toLowerCase();
@@ -267,6 +270,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   let tagStore: TagStore = {};
   let credits: Credit[] = [];
   let oneOffTags: string[] = [];
+  let linked: Record<string, string> = {};
   if (hasStore()) {
     try {
       const psu = psuHeadersFrom(await headers());
@@ -284,6 +288,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
       ]);
       // Il mese dei conti (dal 1° o dal giorno scelto in Budget)
       p = periodCfg(budget);
+      if (f.carta) linked = linkedAccounts(await listCardAccounts().catch(() => ({})));
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -298,7 +303,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   const tagNames = allTagNames(tagStore);
   const tagsOf = (m: Movement) => tagged.get(m.id) ?? [];
   const reversed = reversals(all, tagged);
-  const found = all.filter((m) => matches(m, f, cat, p, tagsOf(m)));
+  const found = all.filter((m) => matches(m, f, cat, p, tagsOf(m), linked));
   const visible = found.slice(0, shown);
   // I filtri attivi (tranne il tipo, che ha le sue pastiglie), ognuno si toglie con un tocco
   const activeFilters: { key: keyof Filters; label: string }[] = [

@@ -1,7 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCard, listCards, removeCard, saveCard } from "@/lib/cards";
 import { parseNumber } from "@/lib/parse";
-import { setCardName } from "@/lib/card-names";
+import { listCardAccounts, setCardAccount, setCardName } from "@/lib/card-names";
+
+/** Un conto paga con una carta sola: se un'altra carta usa già quel conto, il suo numero. */
+async function accountTaken(account: string, last4: string): Promise<string | null> {
+  if (!account) return null;
+  const linked = await listCardAccounts();
+  return Object.entries(linked).find(([l4, a]) => a === account && l4 !== last4)?.[0] ?? null;
+}
+
+const accountOf = (form: FormData) => String(form.get("account") ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
 
 function back(request: NextRequest, params: Record<string, string> = {}) {
   const url = new URL("/carte", request.url);
@@ -20,8 +29,25 @@ export async function POST(request: NextRequest) {
     const label = String(form.get("label") ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
     const url = new URL("/spese-carte", request.url);
     if (!/^\d{4}$/.test(last4)) url.searchParams.set("error", "Carta non riconosciuta");
-    else await setCardName(last4, label);
-    url.hash = last4 ? `carta-${last4}` : "";
+    else {
+      await setCardName(last4, label);
+      // Togliere una carta aggiunta da te toglie anche il conto collegato
+      if (!label) await setCardAccount(last4, "");
+    }
+    url.hash = last4 && label ? `carta-${last4}` : "";
+    return NextResponse.redirect(url, 303);
+  }
+
+  // Il conto da cui paga una carta, quando la banca non ne scrive le cifre (es. Revolut)
+  if (action === "account") {
+    const last4 = String(form.get("last4") ?? "").trim();
+    const account = accountOf(form);
+    const url = new URL("/spese-carte", request.url);
+    const other = /^\d{4}$/.test(last4) ? await accountTaken(account, last4) : null;
+    if (!/^\d{4}$/.test(last4)) url.searchParams.set("error", "Carta non riconosciuta");
+    else if (other) url.searchParams.set("error", `I pagamenti di quel conto vanno già alla carta •••• ${other}: scollegala prima`);
+    else await setCardAccount(last4, account);
+    url.hash = `carta-${last4}`;
     return NextResponse.redirect(url, 303);
   }
 
@@ -42,7 +68,11 @@ export async function POST(request: NextRequest) {
       await saveCard({ id: crypto.randomUUID(), name, last4, balance: 0, limit: null, chargeDay: null, updatedAt: new Date().toISOString() });
       url.hash = "carte-credito";
     } else {
+      const account = accountOf(form);
+      const other = await accountTaken(account, last4);
+      if (other) return fail(`I pagamenti di quel conto vanno già alla carta •••• ${other}`);
       await setCardName(last4, name);
+      await setCardAccount(last4, account);
       url.hash = `carta-${last4}`;
     }
     return NextResponse.redirect(url, 303);

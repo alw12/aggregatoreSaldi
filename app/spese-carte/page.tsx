@@ -14,7 +14,7 @@ import { loadTagStore } from "@/lib/tag-store";
 import { resolveTags } from "@/lib/tags";
 import { reversals } from "@/lib/analysis";
 import { listCards, type CreditCard } from "@/lib/cards";
-import { listCardNames } from "@/lib/card-names";
+import { linkedAccounts, listCardAccounts, listCardNames } from "@/lib/card-names";
 import { addedCards, cardBills, cardSpending, type CardBills, type CardSpend } from "@/lib/card-spend";
 import { AddFold } from "@/app/add-fold";
 import { MonthBars } from "./month-bars";
@@ -37,24 +37,27 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
   let p: PeriodCfg = CALENDAR;
   let manual: CreditCard[] = [];
   let names: Record<string, string> = {};
+  let cardAccounts: Record<string, string> = {};
   let exclude = new Set<string>();
   let loadError: string | null = null;
   if (hasStore()) {
     try {
       const psu = psuHeadersFrom(await headers());
-      const [sessions, budget, data, tagStore, cards, labels] = await Promise.all([
+      const [sessions, budget, data, tagStore, cards, labels, links] = await Promise.all([
         listSessions(),
         getBudget().catch(() => null),
         listSessions().then((s) => (s.length ? loadMovements(psu) : null)),
         loadTagStore().catch(() => ({})),
         listCards().catch(() => []),
         listCardNames().catch(() => ({})),
+        listCardAccounts().catch(() => ({})),
       ]);
       hasBanks = sessions.length > 0;
       p = periodCfg(budget);
       moves = data?.moves ?? [];
       manual = cards;
       names = labels;
+      cardAccounts = links;
       // Stornati e segnati "Non contare" restano fuori, come nel resto dell'app
       exclude = new Set(reversals(moves, resolveTags(moves, tagStore)).keys());
     } catch (e) {
@@ -62,7 +65,9 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
     }
   }
 
-  const spend = cardSpending(moves, { today, period: p, exclude, withoutNumber: true });
+  // Le carte collegate a un conto prendono i pagamenti di quel conto senza numero (es. Revolut)
+  const spend = cardSpending(moves, { today, period: p, exclude, withoutNumber: true, linked: linkedAccounts(cardAccounts) });
+  const accounts = [...new Set(moves.filter((m) => !m.manual).map((m) => m.account))].sort((a, b) => a.localeCompare(b, "it"));
   const numbered = spend.filter((c) => c.last4);
   const unnumbered = spend.filter((c) => !c.last4);
   // Le carte di credito inserite a mano che non si vedono nei pagamenti: si leggono dagli addebiti dell'estratto conto
@@ -132,10 +137,10 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
           {numbered.length + added.length > 0 && (
             <div className="cs-list">
               {numbered.map((s, i) => (
-                <CardBlock key={s.key} s={s} i={i} name={nameOf(s)} named={!!(s.last4 && names[s.last4])} credit={manual.find((c) => c.last4 === s.last4) ?? null} />
+                <CardBlock key={s.key} s={s} i={i} name={nameOf(s)} named={!!(s.last4 && names[s.last4])} credit={manual.find((c) => c.last4 === s.last4) ?? null} linkedTo={(s.last4 && cardAccounts[s.last4]) || null} accounts={accounts} />
               ))}
               {added.map((a, i) => (
-                <AddedBlock key={a.last4} last4={a.last4} name={a.name} i={numbered.length + i} now={now} spans={spend[0]?.months.length ?? 6} unnumbered={unnumbered.length > 0} />
+                <AddedBlock key={a.last4} last4={a.last4} name={a.name} i={numbered.length + i} now={now} spans={spend[0]?.months.length ?? 6} unnumbered={unnumbered.length > 0} linkedTo={cardAccounts[a.last4] ?? null} accounts={accounts} />
               ))}
             </div>
           )}
@@ -175,7 +180,7 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
             </section>
           )}
 
-          <AddCard open={!!error || adding} />
+          <AddCard open={!!error || adding} accounts={accounts} />
 
           <p className="chart-note">
             Contano gli acquisti meno i rimborsi arrivati sulla stessa carta; i prelievi stanno a parte. Restano fuori gli
@@ -184,13 +189,13 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
           </p>
         </>
       )}
-      {nothing && !loadError && hasBanks && <AddCard open />}
+      {nothing && !loadError && hasBanks && <AddCard open accounts={accounts} />}
     </main>
   );
 }
 
 /** Una carta vista nei pagamenti: la carta disegnata, le cifre del mese, le colonne e dove hai speso di più. */
-function CardBlock({ s, i, name, named, credit }: { s: CardSpend; i: number; name: string; named: boolean; credit: CreditCard | null }) {
+function CardBlock({ s, i, name, named, credit, linkedTo, accounts }: { s: CardSpend; i: number; name: string; named: boolean; credit: CreditCard | null; linkedTo: string | null; accounts: string[] }) {
   const now = s.months.at(-1)!.key;
   const prev = s.months.at(-2)!.key;
   return (
@@ -210,7 +215,7 @@ function CardBlock({ s, i, name, named, credit }: { s: CardSpend; i: number; nam
           </div>
         </TiltCard>
         <p className="cs-where">
-          {credit ? "Carta di credito" : "Addebita su"} {bankOf(s.account)} · ultimo uso il {day(s.last)}
+          {credit ? "Carta di credito" : linkedTo ? "Collegata a" : "Addebita su"} {bankOf(s.account)} · ultimo uso il {day(s.last)}
         </p>
       </div>
 
@@ -269,9 +274,31 @@ function CardBlock({ s, i, name, named, credit }: { s: CardSpend; i: number; nam
               <button className="btn" type="submit">Salva</button>
             </form>
           </details>
+          {linkedTo && <AccountPick last4={s.last4!} current={linkedTo} accounts={accounts} />}
+          {linkedTo && <RemoveCard last4={s.last4!} />}
         </div>
       </div>
     </section>
+  );
+}
+
+/** Il conto da cui paga la carta, quando la banca non ne scrive le cifre: i pagamenti di quel conto senza numero vanno a lei. */
+function AccountPick({ last4, current, accounts }: { last4: string; current: string | null; accounts: string[] }) {
+  return (
+    <details className="cs-name" open={false}>
+      <summary className="link-btn">{current ? "Cambia conto" : "Collega a un conto"}</summary>
+      <form method="post" action="/api/cards" className="slip-link-row">
+        <input type="hidden" name="action" value="account" />
+        <input type="hidden" name="last4" value={last4} />
+        <select name="account" defaultValue={current ?? ""} aria-label={`Conto da cui paga la carta •••• ${last4}`}>
+          <option value="">Nessuno: la banca scrive le cifre</option>
+          {accounts.map((a) => (
+            <option key={a} value={a}>{a}</option>
+          ))}
+        </select>
+        <button className="btn" type="submit">Salva</button>
+      </form>
+    </details>
   );
 }
 
@@ -339,7 +366,7 @@ function CreditBlock({ c, b, i }: { c: CreditCard; b: CardBills; i: number }) {
 }
 
 /** Una carta che hai aggiunto tu e che nei movimenti non si vede ancora. */
-function AddedBlock({ last4, name, i, now, spans, unnumbered }: { last4: string; name: string; i: number; now: string; spans: number; unnumbered: boolean }) {
+function AddedBlock({ last4, name, i, now, spans, unnumbered, linkedTo, accounts }: { last4: string; name: string; i: number; now: string; spans: number; unnumbered: boolean; linkedTo: string | null; accounts: string[] }) {
   return (
     <section className="card cs-card cs-new" id={`carta-${last4}`} aria-label={`${name}, carta •••• ${last4}`}>
       <div className="cs-visual">
@@ -356,15 +383,23 @@ function AddedBlock({ last4, name, i, now, spans, unnumbered }: { last4: string;
             </span>
           </div>
         </TiltCard>
-        <p className="cs-where">Aggiunta da te · ancora nessun pagamento</p>
+        <p className="cs-where">{linkedTo ? `Collegata a ${bankOf(linkedTo)}` : "Aggiunta da te"} · ancora nessun pagamento</p>
       </div>
       <div className="cs-body">
         <h3 className="slip-title">In attesa del primo pagamento</h3>
-        <p className="slip-sub">
-          Negli ultimi {spans} mesi nessun pagamento porta le cifre «****{last4}». Appena la banca le scrive, qui compaiono lo
-          speso, le colonne dei mesi e dove l’hai usata.
-          {unnumbered && " Se invece la banca non scrive il numero della carta, i pagamenti finiscono in «Pagamenti con carta senza numero»."}
-        </p>
+        {linkedTo ? (
+          <p className="slip-sub">
+            Negli ultimi {spans} mesi su {linkedTo} non c’è un pagamento da contare. Appena ne arriva uno, qui compaiono lo speso, le
+            colonne dei mesi e dove l’hai usata.
+          </p>
+        ) : (
+          <p className="slip-sub">
+            Negli ultimi {spans} mesi nessun pagamento porta le cifre «****{last4}». Appena la banca le scrive, qui compaiono lo
+            speso, le colonne dei mesi e dove l’hai usata. Se la banca non le scrive mai (succede con Revolut e altre app),{" "}
+            <strong>collega la carta al suo conto</strong>: i pagamenti di quel conto andranno a lei.
+            {unnumbered && " Finché non lo fai, i pagamenti senza numero restano in «Pagamenti con carta senza numero»."}
+          </p>
+        )}
         <div className="cs-actions">
           <details className="cs-name">
             <summary className="link-btn">Cambia nome</summary>
@@ -375,12 +410,8 @@ function AddedBlock({ last4, name, i, now, spans, unnumbered }: { last4: string;
               <button className="btn" type="submit">Salva</button>
             </form>
           </details>
-          <form method="post" action="/api/cards">
-            <input type="hidden" name="action" value="label" />
-            <input type="hidden" name="last4" value={last4} />
-            <input type="hidden" name="label" value="" />
-            <button className="link-btn cs-remove" type="submit">Togli la carta</button>
-          </form>
+          <AccountPick last4={last4} current={linkedTo} accounts={accounts} />
+          <RemoveCard last4={last4} />
         </div>
       </div>
     </section>
@@ -388,7 +419,7 @@ function AddedBlock({ last4, name, i, now, spans, unnumbered }: { last4: string;
 }
 
 /** Il modulo per aggiungere una carta: di debito o prepagata (si legge dai movimenti) oppure di credito. */
-function AddCard({ open }: { open: boolean }) {
+function AddCard({ open, accounts }: { open: boolean; accounts: string[] }) {
   return (
     <AddFold title="Aggiungi una carta" open={open}>
       <form className="form-grid" method="post" action="/api/cards">
@@ -406,6 +437,21 @@ function AddCard({ open }: { open: boolean }) {
             <input name="last4" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} placeholder="1234" autoComplete="off" />
           </label>
         </div>
+        {accounts.length > 0 && (
+          <label>
+            Paga dal conto (facoltativo)
+            <select name="account" defaultValue="">
+              <option value="">Lo riconosce Saldi dalle cifre</option>
+              {accounts.map((a) => (
+                <option key={a} value={a}>{a}</option>
+              ))}
+            </select>
+            <span className="form-note">
+              Sceglilo se la banca non scrive le cifre della carta nei pagamenti (es. Revolut): i pagamenti di quel conto senza
+              numero andranno a questa carta. Solo per le carte di debito.
+            </span>
+          </label>
+        )}
         <fieldset className="cat-pick cs-kind">
           <legend className="sr-only">Tipo di carta</legend>
           <label className="cat-opt">
@@ -426,5 +472,17 @@ function AddCard({ open }: { open: boolean }) {
         <button className="btn btn-primary" type="submit">Aggiungi la carta</button>
       </form>
     </AddFold>
+  );
+}
+
+/** Togli una carta aggiunta da te: si dimenticano il nome e il conto collegato, i movimenti restano. */
+function RemoveCard({ last4 }: { last4: string }) {
+  return (
+    <form method="post" action="/api/cards">
+      <input type="hidden" name="action" value="label" />
+      <input type="hidden" name="last4" value={last4} />
+      <input type="hidden" name="label" value="" />
+      <button className="link-btn cs-remove" type="submit">Togli la carta</button>
+    </form>
   );
 }

@@ -1,5 +1,5 @@
 import type { Movement } from "./flows";
-import { cardOf, channelOf } from "./move-details";
+import { cardOf, channelOf, type Channel } from "./move-details";
 import { CARD_BILL } from "./forecast";
 import { displayParty } from "./party";
 import { addMonths, CALENDAR, periodOf, type PeriodCfg } from "./period";
@@ -36,6 +36,7 @@ export type CardSpendOpts = {
   span?: number; // mesi da mostrare, compreso quello in corso
   exclude?: Set<string>; // movimenti da non contare (stornati, "Non contare")
   withoutNumber?: boolean; // raggruppa per conto i pagamenti con carta senza numero
+  linked?: Record<string, string>; // conto → ultime 4 cifre: la carta che paga da quel conto quando la banca non scrive il numero
 };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -52,6 +53,31 @@ export const isCardBill = (m: Movement) => m.amount < 0 && !cardPurchase(m) && C
 // Un pagamento POS o online fatto con la carta del conto, anche se la causale nomina "carta di credito"
 const cardPurchase = (m: Movement) => /pagamento pos|\bpos\b|acquisto|e-?commerce/i.test(textOf(m));
 
+// Bonifici, F24, pagoPA e simili: sul conto collegato a una carta non sono pagamenti con la carta
+const NOT_CARD = /bonific|\bsepa\b|\bsct\b|transfer|\bf24\b|stipendio|pagopa|\bmav\b|\brav\b|^to |^from |payment from/i;
+
+/**
+ * Con quale carta è stato pagato un movimento: le ultime 4 cifre scritte dalla banca, oppure la carta
+ * collegata al conto (`linked`) quando la banca non le scrive (es. Revolut). Sul conto collegato contano
+ * le uscite che non sono bonifici o addebiti diretti; le entrate solo se la banca dice che sono di carta.
+ */
+function cardKey(m: Movement, linked: Record<string, string> | undefined): { last4: string | null; channel: Channel } {
+  const text = textOf(m);
+  const { channel } = channelOf(`${text} ${m.info?.code ?? ""}`, m.info?.mcc);
+  const last4 = cardOf(text);
+  if (last4) return { last4, channel };
+  const link = linked?.[m.account];
+  if (!link || m.kind === "internal" || m.kind === "invest" || channel === "transfer" || channel === "debit" || NOT_CARD.test(text))
+    return { last4: null, channel };
+  if (channel === "unknown" && m.amount > 0) return { last4: null, channel };
+  return { last4: link, channel };
+}
+
+/** Le ultime 4 cifre della carta con cui è stato pagato il movimento (vedi `cardKey`), o null. */
+export function paidWithCard(m: Movement, linked?: Record<string, string>): string | null {
+  return cardKey(m, linked).last4;
+}
+
 export function cardSpending(moves: Movement[], o: CardSpendOpts): CardSpend[] {
   const p = o.period ?? CALENDAR;
   const keys = cardMonths(o.today, o.span ?? 6, p);
@@ -64,9 +90,7 @@ export function cardSpending(moves: Movement[], o: CardSpendOpts): CardSpend[] {
   for (const m of moves) {
     if (m.currency !== "EUR" || m.date > o.today || o.exclude?.has(m.id)) continue;
     if (m.kind === "internal" || m.kind === "invest" || isCardBill(m)) continue;
-    const text = textOf(m);
-    const last4 = cardOf(text);
-    const { channel } = channelOf(`${text} ${m.info?.code ?? ""}`, m.info?.mcc);
+    const { last4, channel } = cardKey(m, o.linked);
     let key: string;
     if (last4) key = last4;
     else if (o.withoutNumber && (channel === "store" || channel === "online" || channel === "card" || channel === "atm")) key = `conto:${m.account}`;

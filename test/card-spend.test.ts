@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addedCards, cardBills, cardMonths, cardSpending, isCardBill } from "@/lib/card-spend";
+import { addedCards, cardBills, cardMonths, cardSpending, isCardBill, paidWithCard } from "@/lib/card-spend";
 import { cardOf } from "@/lib/move-details";
 import type { Movement } from "@/lib/flows";
 
@@ -121,5 +121,46 @@ describe("carte aggiunte da te", () => {
       { last4: "4444", name: "Alfa" },
       { last4: "3333", name: "Zeta" },
     ]);
+  });
+});
+
+describe("carta collegata a un conto (la banca non scrive le cifre, es. Revolut)", () => {
+  const REV = "Revolut, Mario Rossi";
+  const rev = (date: string, amount: number, party: string, over: Partial<Movement> = {}) => mv(date, amount, party, undefined, { account: REV, ...over });
+  const linked = { [REV]: "7981" };
+
+  it("i pagamenti del conto senza numero vanno alla carta collegata", () => {
+    const moves = [
+      rev("2026-12-19", -50.1, "Zara 17031"),
+      rev("2026-12-19", -9.8, "Bim Firenze Gigli"),
+      rev("2026-11-20", -20, "Lidl 1666"),
+      rev("2026-12-18", 300, "Apple Pay Top-Up by *8043", { kind: "internal" }),
+      pos("2026-12-05", -60, "ENI Station", "4821"),
+    ];
+    const cards = cardSpending(moves, { today, linked, withoutNumber: true });
+    const r = cards.find((c) => c.key === "7981")!;
+    expect(r).toMatchObject({ last4: "7981", account: REV, current: 59.9, previous: 20, count: 2 });
+    expect(cards.some((c) => c.key.startsWith("conto:"))).toBe(false);
+  });
+
+  it("le entrate senza segno di carta (bonifici ricevuti) non diventano rimborsi; bonifici e addebiti diretti restano fuori", () => {
+    const moves = [
+      rev("2026-12-10", -30, "Esselunga"),
+      rev("2026-12-11", 25, "Luca Bianchi"),
+      rev("2026-12-12", -100, "Affitto", { info: { text: "Bonifico SEPA affitto" } }),
+      rev("2026-12-13", -40, "Enel", { info: { text: "Addebito diretto SDD Enel" } }),
+      rev("2026-12-14", 10, "Esselunga", { info: { text: "Rimborso pagamento carta Esselunga" } }),
+    ];
+    const [r] = cardSpending(moves, { today, linked });
+    expect(r).toMatchObject({ key: "7981", current: 20, refunds: 10, count: 1 });
+  });
+
+  it("paidWithCard dice con quale carta è stato pagato un movimento, numero o conto collegato", () => {
+    expect(paidWithCard(pos("2026-12-05", -60, "ENI", "4821"), linked)).toBe("4821");
+    expect(paidWithCard(rev("2026-12-19", -9.8, "Bim"), linked)).toBe("7981");
+    expect(paidWithCard(rev("2026-12-11", 25, "Luca Bianchi"), linked)).toBeNull();
+    expect(paidWithCard(rev("2026-12-19", -9.8, "Bim"), {})).toBeNull();
+    // La ricarica del conto con un'altra carta è un giroconto, non un pagamento con la carta collegata
+    expect(paidWithCard(rev("2026-12-18", 300, "Apple Pay Top-Up by *8043", { kind: "internal" }), linked)).toBeNull();
   });
 });
