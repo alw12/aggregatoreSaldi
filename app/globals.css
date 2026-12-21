@@ -52,6 +52,12 @@
   --border: rgb(245 247 250 / .07);
   --border-strong: rgb(245 247 250 / .14);
   --glass: rgb(18 21 28 / .82); /* barre sopra il contenuto (con sfocatura) */
+  /* Vetro "liquido" della barra in basso: fondo, riflesso sul bordo (chiaro e tenue), lente della voce accesa */
+  --lg-fill: rgb(30 34 43 / .58);
+  --lg-rim: rgb(255 255 255 / .24);
+  --lg-rim-soft: rgb(255 255 255 / .05);
+  --lg-lens: rgb(255 255 255 / .11);
+  --lg-shadow: 0 1px 2px rgb(0 0 0 / .3), 0 8px 24px rgb(0 0 0 / .35), 0 20px 48px rgb(0 0 0 / .25);
 
   /* ── Dati: voci del patrimonio (con etichette e importi sempre scritti) ── */
   --s1: #4f86ff;
@@ -141,6 +147,11 @@
     --border: rgb(11 13 18 / .08);
     --border-strong: rgb(11 13 18 / .16);
     --glass: rgb(255 255 255 / .82);
+    --lg-fill: rgb(255 255 255 / .6);
+    --lg-rim: rgb(255 255 255 / .95);
+    --lg-rim-soft: rgb(255 255 255 / .35);
+    --lg-lens: rgb(11 20 40 / .07);
+    --lg-shadow: 0 1px 2px rgb(11 13 18 / .06), 0 8px 24px rgb(11 13 18 / .1), 0 20px 48px rgb(11 13 18 / .08);
 
     --s1: #2f6bff;
     --s2: #7c5ce0;
@@ -358,7 +369,7 @@ a:hover { text-decoration: underline; }
 .tooltip {
   position: absolute; left: 0; top: 0; pointer-events: none; min-width: 140px; padding: var(--sp-2) var(--sp-3);
   background: color-mix(in srgb, var(--raised) 92%, transparent); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   box-shadow: var(--shadow-lg);
 }
 .tooltip-date { color: var(--muted); font-size: var(--fs-12); }
@@ -572,7 +583,7 @@ a.tile-link:hover { text-decoration: none; background: var(--raised); }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .icon-btn { padding: var(--sp-2) var(--sp-2); }
-.tabbar { display: none; }
+.tabbar, .tabbar-fade { display: none; }
 
 @media (max-width: 639px) {
   .navgroups { display: none; }
@@ -580,23 +591,46 @@ a.tile-link:hover { text-decoration: none; background: var(--raised); }
   /* La riga delle pagine scorre da bordo a bordo */
   .subnav { width: auto; margin: var(--sp-4) calc(-1 * var(--sp-4)) 0; padding: var(--sp-1) var(--sp-4); }
   .container { padding-bottom: calc(var(--sp-24) + var(--sp-8) + env(safe-area-inset-bottom)); }
-  /* Barra flottante sopra il contenuto: vetro smerigliato, la voce accesa ha l'icona in blu e un filo sopra */
+  /* Barra alla maniera di iOS: una capsula di vetro sospesa sopra il contenuto, con il riflesso
+     sul bordo; la voce accesa sta in una "lente" che scivola da una voce all'altra (nav-tab),
+     con icona piena e testo nel blu dell'app. Sotto, il contenuto sfuma verso il fondo. */
   .tabbar {
-    position: fixed; z-index: 20; left: var(--sp-3); right: var(--sp-3); bottom: calc(var(--sp-3) + env(safe-area-inset-bottom));
+    position: fixed; z-index: 20; left: var(--sp-4); right: var(--sp-4);
+    bottom: max(var(--sp-3), calc(env(safe-area-inset-bottom) - var(--sp-3)));
     display: grid; grid-template-columns: repeat(var(--tabs, 5), 1fr);
-    padding: var(--sp-1); border-radius: var(--radius);
-    background: var(--glass);
-    backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4);
-    border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg);
+    padding: var(--sp-1); border-radius: var(--round);
+    background: var(--lg-fill);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
+    box-shadow: inset 0 1px 0 var(--lg-rim-soft), var(--lg-shadow);
+    isolation: isolate;
+  }
+  /* Il bordo di luce: più acceso in alto a sinistra e in basso a destra, come un vetro curvo */
+  .tabbar::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    border-radius: inherit; padding: 1px;
+    background: linear-gradient(135deg, var(--lg-rim), var(--lg-rim-soft) 35%, var(--lg-rim-soft) 65%, var(--lg-rim));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  .tabbar-fade {
+    display: block; position: fixed; z-index: 19; left: 0; right: 0; bottom: 0; pointer-events: none;
+    height: calc(var(--sp-24) + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, var(--bg) 25%, color-mix(in srgb, var(--bg) 60%, transparent) 60%, transparent);
   }
   .tab {
-    position: relative; display: grid; justify-items: center; gap: var(--sp-1); padding: var(--sp-2) 0; min-height: 56px;
-    color: var(--muted); font: inherit; font-size: var(--fs-12); font-weight: 500;
-    background: none; border: 0; cursor: pointer; border-radius: calc(var(--radius) - var(--sp-1));
+    position: relative; display: grid; justify-items: center; align-content: center; gap: 2px;
+    min-height: 54px; padding: var(--sp-1) 0;
+    color: var(--text); font: inherit; font-size: var(--fs-12); font-weight: 600; letter-spacing: -0.01em;
+    background: none; border: 0; cursor: pointer; border-radius: var(--round);
+    -webkit-tap-highlight-color: transparent;
   }
-  .tab:hover { text-decoration: none; color: var(--text); }
-  .tab[aria-current="true"] { color: var(--text); background: var(--raised); }
-  .tab[aria-current="true"] svg { color: var(--accent-fg); }
+  .tab .ico { width: 24px; height: 24px; }
+  .tab:hover { text-decoration: none; }
+  .tab[aria-current="true"] { color: var(--accent-fg); background: var(--lg-lens); }
+  /* Icona piena sulla voce accesa, come i simboli ".fill" */
+  .tab[aria-current="true"] :is(.ico-home, .ico-grid) :is(path, rect) { fill: currentColor; }
+  .tab[aria-current="true"] .ico-target circle { fill: currentColor; fill-opacity: .2; }
+  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 }
 
 /* ── Nascondi importi ────────────────────────────────── */
@@ -1433,6 +1467,8 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
   ::view-transition-group(nav-group), ::view-transition-group(nav-sub), ::view-transition-group(nav-hub), ::view-transition-group(nav-tab) {
     z-index: 101; animation-duration: 380ms; animation-timing-function: var(--ease);
   }
+  /* La lente della barra in basso scivola come una molla: supera appena la voce e torna */
+  ::view-transition-group(nav-tab) { animation-duration: 520ms; animation-timing-function: linear(0, .009, .035 2.1%, .141 4.4%, .723 12.9%, .938 16.7%, 1.017 19.4%, 1.067, 1.099 24.3%, 1.108 26%, 1.104, 1.089 30.4%, 1.019 39.5%, .997 43.7%, .986 47.6%, .992 58.5%, 1.001 71.8%, 1); }
   ::view-transition-old(nav-group), ::view-transition-new(nav-group), ::view-transition-old(nav-sub), ::view-transition-new(nav-sub),
   ::view-transition-old(nav-hub), ::view-transition-new(nav-hub), ::view-transition-old(nav-tab), ::view-transition-new(nav-tab) {
     height: 100%; animation-duration: 240ms;
@@ -1564,10 +1600,11 @@ html:has(.pv[open]) { overflow: hidden; }
 .mv-cols:has(.is-year) { margin-bottom: var(--sp-4); }
 /* Vetro: con "riduci trasparenza" i pannelli diventano pieni; senza backdrop-filter quasi opachi */
 @media (prefers-reduced-transparency: reduce) {
-  .tabbar, .tooltip, .pv-tools, .pv-head { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .tabbar, .tooltip, .pv-tools, .pv-head { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .tabbar { background: color-mix(in srgb, var(--surface) 96%, transparent); }
+  .tabbar::before { display: none; }
 }
 
 /* ── Schermate ripensate: Portafoglio, Buoni, Carte, Stipendio, Salute, Scadenze (app/screen-ui.tsx) ── */
@@ -1861,11 +1898,16 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 
 @media (prefers-reduced-motion: no-preference) {
   /* La voce accesa: si disegna (60 ms tra un tratto e l'altro) */
-  .tab[aria-current="true"] .ico { animation: ico-pop 420ms var(--ease) both; }
-  :is(.tab[aria-current="true"], .icon-bubble, .quick-icon) .ico [pathLength] { stroke-dasharray: 1; animation: ico-draw 640ms var(--ease) both; }
-  :is(.tab[aria-current="true"], .icon-bubble, .quick-icon) .ico > :nth-child(2) { animation-delay: 60ms; }
-  :is(.tab[aria-current="true"], .icon-bubble, .quick-icon) .ico > :nth-child(3) { animation-delay: 120ms; }
-  :is(.tab[aria-current="true"], .icon-bubble, .quick-icon) .ico > :nth-child(n + 4) { animation-delay: 180ms; }
+  /* Sulla barra: solo quando cambi gruppo (app/tab-draw.tsx), non a ogni pagina né due volte con lo scheletro */
+  .tabbar.draw .tab[aria-current="true"] .ico { animation: ico-pop 420ms var(--ease) both; }
+  :is(.icon-bubble, .quick-icon) .ico [pathLength] { stroke-dasharray: 1; animation: ico-draw 640ms var(--ease) both; }
+  .tabbar.draw .tab[aria-current="true"] .ico [pathLength] { stroke-dasharray: 1; animation: ico-draw 640ms var(--ease) both; }
+  :is(.icon-bubble, .quick-icon) .ico > :nth-child(2) { animation-delay: 60ms; }
+  .tabbar.draw .tab[aria-current="true"] .ico > :nth-child(2) { animation-delay: 60ms; }
+  :is(.icon-bubble, .quick-icon) .ico > :nth-child(3) { animation-delay: 120ms; }
+  .tabbar.draw .tab[aria-current="true"] .ico > :nth-child(3) { animation-delay: 120ms; }
+  :is(.icon-bubble, .quick-icon) .ico > :nth-child(n + 4) { animation-delay: 180ms; }
+  .tabbar.draw .tab[aria-current="true"] .ico > :nth-child(n + 4) { animation-delay: 180ms; }
   .icon-bubble .ico [pathLength] { animation-duration: 800ms; }
   .quick-action:nth-child(2) .ico [pathLength] { animation-delay: calc(var(--stagger) + 60ms); }
   .quick-action:nth-child(3) .ico [pathLength] { animation-delay: calc(2 * var(--stagger) + 60ms); }
@@ -2072,3 +2114,12 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 .meal-btn .ico { color: var(--accent-fg); }
 .meal-start { margin-bottom: var(--sp-4); }
 .meal-start .how-steps { margin-top: var(--sp-4); }
+
+/* ── Barra in basso: la lente si gonfia al tocco, l'icona piena arriva dopo il disegno ── */
+@media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
+  .tabbar .tab { transition: transform 420ms linear(0, .2 6%, .58 14%, .86 22%, 1.03 31%, 1.07 38%, 1.05 47%, 1 62%, .99 78%, 1), background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
+  .tabbar .tab:active { transform: scale(1.1); background: var(--lg-lens); transition-duration: 160ms; }
+  .tabbar.draw .tab[aria-current="true"] :is(.ico-home, .ico-grid) :is(path, rect),
+  .tabbar.draw .tab[aria-current="true"] .ico-target circle { animation: ico-fill 280ms 420ms var(--ease) backwards; }
+}
+@keyframes ico-fill { from { fill-opacity: 0; } }
