@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { loadMovements } from "@/lib/transactions";
 import { addTag, removeTag, renameTag, setOneOffTag } from "@/lib/tag-store";
+import { EXCLUDE_TAG, ONE_OFF_TAG, STORNO_TAG } from "@/lib/analysis";
 
 /** Solo indirizzi interni del sito, per tornare alla pagina da cui si è partiti. */
 const backTo = (v: FormDataEntryValue | null, fallback: string) => {
@@ -9,7 +10,8 @@ const backTo = (v: FormDataEntryValue | null, fallback: string) => {
 };
 
 /**
- * Etichette dei movimenti: `add` (id, tag), `remove` (id, tag), `rename` (tag, to) e `delete` (tag).
+ * Etichette dei movimenti: `add` (id, tag), `remove` (id, tag), `rename` (tag, to) e `delete` (tag);
+ * `count` (id, mode) sceglie come contare un movimento: "normale", "una-tantum" o "non-contare".
  * Dopo, si torna a `back` (Movimenti o Etichette) con l'esito.
  */
 export async function POST(request: NextRequest) {
@@ -25,6 +27,14 @@ export async function POST(request: NextRequest) {
       const m = (await loadMovements(null)).moves.find((x) => x.id === id);
       if (!m) throw new Error("Movimento non trovato: ricarica la pagina");
       await addTag(m, tag);
+    } else if (action === "count") {
+      const mode = String(form.get("mode") ?? "");
+      const m = (await loadMovements(null)).moves.find((x) => x.id === id);
+      if (!m) throw new Error("Movimento non trovato: ricarica la pagina");
+      for (const t of [ONE_OFF_TAG, EXCLUDE_TAG, STORNO_TAG]) await removeTag(id, t);
+      if (mode === "una-tantum") await addTag(m, ONE_OFF_TAG);
+      else if (mode === "non-contare") await addTag(m, EXCLUDE_TAG);
+      else if (mode !== "normale") throw new Error("Scelta non valida");
     } else if (action === "remove") {
       await removeTag(id, tag);
     } else if (action === "rename") {

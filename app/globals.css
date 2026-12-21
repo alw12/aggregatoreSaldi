@@ -45,12 +45,19 @@
   --surface: var(--n-900);
   --sunken: var(--n-850);
   --raised: var(--n-800);
+  --seg-on: var(--n-800); /* voce accesa di un selettore a pillole, sopra --sunken */
   --text: var(--n-50);
   --muted: var(--n-400); /* 7,1:1 sulle carte */
   --faint: var(--n-500); /* 4,9:1 sulle carte: solo testo secondario, mai su --raised */
   --border: rgb(245 247 250 / .07);
   --border-strong: rgb(245 247 250 / .14);
   --glass: rgb(18 21 28 / .82); /* barre sopra il contenuto (con sfocatura) */
+  /* Vetro "liquido" della barra in basso: fondo, riflesso sul bordo (chiaro e tenue), lente della voce accesa */
+  --lg-fill: rgb(30 34 43 / .58);
+  --lg-rim: rgb(255 255 255 / .24);
+  --lg-rim-soft: rgb(255 255 255 / .05);
+  --lg-lens: rgb(255 255 255 / .11);
+  --lg-shadow: 0 1px 2px rgb(0 0 0 / .3), 0 8px 24px rgb(0 0 0 / .35), 0 20px 48px rgb(0 0 0 / .25);
 
   /* ── Dati: voci del patrimonio (con etichette e importi sempre scritti) ── */
   --s1: #4f86ff;
@@ -133,12 +140,18 @@
     --surface: #fff;
     --sunken: var(--n-50);
     --raised: #e6eaf0;
+    --seg-on: #fff;
     --text: var(--n-950);
     --muted: var(--n-600); /* 7,8:1 sul bianco */
     --faint: #5f6778; /* 5,7:1 sul bianco */
     --border: rgb(11 13 18 / .08);
     --border-strong: rgb(11 13 18 / .16);
     --glass: rgb(255 255 255 / .82);
+    --lg-fill: rgb(255 255 255 / .6);
+    --lg-rim: rgb(255 255 255 / .95);
+    --lg-rim-soft: rgb(255 255 255 / .35);
+    --lg-lens: rgb(11 20 40 / .07);
+    --lg-shadow: 0 1px 2px rgb(11 13 18 / .06), 0 8px 24px rgb(11 13 18 / .1), 0 20px 48px rgb(11 13 18 / .08);
 
     --s1: #2f6bff;
     --s2: #7c5ce0;
@@ -235,12 +248,13 @@ a:hover { text-decoration: underline; }
   overflow-x: auto; scrollbar-width: none;
 }
 .subnav::-webkit-scrollbar { display: none; }
+/* Le pagine del gruppo: pillole tonde, la accesa piena e bordata */
 .subnav-link {
-  flex: none; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); font-size: var(--fs-14); font-weight: 500; color: var(--muted);
+  flex: none; padding: var(--sp-2) var(--sp-4); border-radius: var(--round); font-size: var(--fs-14); font-weight: 500; color: var(--muted);
   border: 1px solid transparent;
 }
 .subnav-link:hover { color: var(--text); text-decoration: none; background: var(--surface); }
-.subnav-link[aria-current="page"] { color: var(--text); background: var(--surface); border-color: var(--border-strong); }
+.subnav-link[aria-current="page"] { color: var(--text); background: var(--surface); border-color: var(--border-strong); box-shadow: var(--card-shadow); }
 
 .page-title { font-size: var(--fs-32); margin: 0 0 var(--sp-2); letter-spacing: var(--track-title); }
 .page-lead { color: var(--muted); margin: 0 0 var(--sp-8); max-width: 56ch; }
@@ -355,7 +369,7 @@ a:hover { text-decoration: underline; }
 .tooltip {
   position: absolute; left: 0; top: 0; pointer-events: none; min-width: 140px; padding: var(--sp-2) var(--sp-3);
   background: color-mix(in srgb, var(--raised) 92%, transparent); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   box-shadow: var(--shadow-lg);
 }
 .tooltip-date { color: var(--muted); font-size: var(--fs-12); }
@@ -569,7 +583,7 @@ a.tile-link:hover { text-decoration: none; background: var(--raised); }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .icon-btn { padding: var(--sp-2) var(--sp-2); }
-.tabbar { display: none; }
+.tabbar, .tabbar-fade { display: none; }
 
 @media (max-width: 639px) {
   .navgroups { display: none; }
@@ -577,23 +591,46 @@ a.tile-link:hover { text-decoration: none; background: var(--raised); }
   /* La riga delle pagine scorre da bordo a bordo */
   .subnav { width: auto; margin: var(--sp-4) calc(-1 * var(--sp-4)) 0; padding: var(--sp-1) var(--sp-4); }
   .container { padding-bottom: calc(var(--sp-24) + var(--sp-8) + env(safe-area-inset-bottom)); }
-  /* Barra flottante sopra il contenuto: vetro smerigliato, la voce accesa ha l'icona in blu e un filo sopra */
+  /* Barra alla maniera di iOS: una capsula di vetro sospesa sopra il contenuto, con il riflesso
+     sul bordo; la voce accesa sta in una "lente" che scivola da una voce all'altra (nav-tab),
+     con icona piena e testo nel blu dell'app. Sotto, il contenuto sfuma verso il fondo. */
   .tabbar {
-    position: fixed; z-index: 20; left: var(--sp-3); right: var(--sp-3); bottom: calc(var(--sp-3) + env(safe-area-inset-bottom));
+    position: fixed; z-index: 20; left: var(--sp-4); right: var(--sp-4);
+    bottom: max(var(--sp-3), calc(env(safe-area-inset-bottom) - var(--sp-3)));
     display: grid; grid-template-columns: repeat(var(--tabs, 5), 1fr);
-    padding: var(--sp-1); border-radius: var(--radius);
-    background: var(--glass);
-    backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4);
-    border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg);
+    padding: var(--sp-1); border-radius: var(--round);
+    background: var(--lg-fill);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
+    box-shadow: inset 0 1px 0 var(--lg-rim-soft), var(--lg-shadow);
+    isolation: isolate;
+  }
+  /* Il bordo di luce: più acceso in alto a sinistra e in basso a destra, come un vetro curvo */
+  .tabbar::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    border-radius: inherit; padding: 1px;
+    background: linear-gradient(135deg, var(--lg-rim), var(--lg-rim-soft) 35%, var(--lg-rim-soft) 65%, var(--lg-rim));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  .tabbar-fade {
+    display: block; position: fixed; z-index: 19; left: 0; right: 0; bottom: 0; pointer-events: none;
+    height: calc(var(--sp-24) + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, var(--bg) 25%, color-mix(in srgb, var(--bg) 60%, transparent) 60%, transparent);
   }
   .tab {
-    position: relative; display: grid; justify-items: center; gap: var(--sp-1); padding: var(--sp-2) 0; min-height: 56px;
-    color: var(--muted); font: inherit; font-size: var(--fs-12); font-weight: 500;
-    background: none; border: 0; cursor: pointer; border-radius: var(--radius-sm);
+    position: relative; display: grid; justify-items: center; align-content: center; gap: 2px;
+    min-height: 54px; padding: var(--sp-1) 0;
+    color: var(--text); font: inherit; font-size: var(--fs-12); font-weight: 600; letter-spacing: -0.01em;
+    background: none; border: 0; cursor: pointer; border-radius: var(--round);
+    -webkit-tap-highlight-color: transparent;
   }
-  .tab:hover { text-decoration: none; color: var(--text); }
-  .tab[aria-current="true"] { color: var(--text); background: var(--raised); }
-  .tab[aria-current="true"] svg { color: var(--accent-fg); }
+  .tab .ico { width: 24px; height: 24px; }
+  .tab:hover { text-decoration: none; }
+  .tab[aria-current="true"] { color: var(--accent-fg); background: var(--lg-lens); }
+  /* Icona piena sulla voce accesa, come i simboli ".fill" */
+  .tab[aria-current="true"] :is(.ico-home, .ico-grid) :is(path, rect) { fill: currentColor; }
+  .tab[aria-current="true"] .ico-target circle { fill: currentColor; fill-opacity: .2; }
+  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 }
 
 /* ── Nascondi importi ────────────────────────────────── */
@@ -1198,21 +1235,19 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 
 /* ── Schede tra pagine affini (Investimenti, Conti, Debiti e carte, Scadenze) ── */
 .hubtabs {
-  display: flex; gap: var(--sp-6); margin: var(--sp-6) 0 0; border-bottom: 1px solid var(--border);
+  display: flex; gap: 2px; width: fit-content; max-width: 100%; margin: var(--sp-4) 0 0; padding: var(--sp-1);
+  background: var(--sunken); border: 1px solid var(--border); border-radius: var(--round);
   overflow-x: auto; scrollbar-width: none;
 }
 .hubtabs::-webkit-scrollbar { display: none; }
+/* Le schede tra pagine affini: un selettore a pillole, la accesa sollevata (scivola sulla nuova con la transizione) */
 .hubtab {
-  position: relative; flex: none; padding: 0 0 var(--sp-3); font-size: var(--fs-14); font-weight: 500; color: var(--muted);
-  transition: color .2s;
+  flex: none; padding: var(--sp-2) var(--sp-4); border-radius: var(--round); font-size: var(--fs-14); font-weight: 500; color: var(--muted);
+  white-space: nowrap;
 }
-.hubtab::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: var(--radius-sm);
-  background: var(--accent); transform: scaleX(0); transition: transform .25s var(--ease);
-}
-.hubtab:hover { color: var(--text); text-decoration: none; }
-.hubtab[aria-current="page"] { color: var(--text); }
-.hubtab[aria-current="page"]::after { transform: scaleX(1); }
+.hubtab:hover { color: var(--text); text-decoration: none; background: color-mix(in srgb, var(--seg-on) 50%, transparent); }
+.hubtab[aria-current="page"] { color: var(--text); background: var(--seg-on); box-shadow: var(--shadow-sm); }
+.hubtab:focus-visible { outline-offset: -2px; border-radius: var(--round); }
 
 /* ── Testata: strumenti a icona (su web con la scritta Aggiorna) ── */
 .tools { align-items: center; }
@@ -1247,7 +1282,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 @keyframes fade-end { from, 92% { --fade-end: 40px; } to { --fade-end: 0px; } }
 .quick-action {
   flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 40px; padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); border-radius: var(--round);
   color: var(--text); font-size: var(--fs-14); font-weight: 500;
   transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
@@ -1432,6 +1467,8 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
   ::view-transition-group(nav-group), ::view-transition-group(nav-sub), ::view-transition-group(nav-hub), ::view-transition-group(nav-tab) {
     z-index: 101; animation-duration: 380ms; animation-timing-function: var(--ease);
   }
+  /* La lente della barra in basso scivola come una molla: supera appena la voce e torna */
+  ::view-transition-group(nav-tab) { animation-duration: 520ms; animation-timing-function: linear(0, .009, .035 2.1%, .141 4.4%, .723 12.9%, .938 16.7%, 1.017 19.4%, 1.067, 1.099 24.3%, 1.108 26%, 1.104, 1.089 30.4%, 1.019 39.5%, .997 43.7%, .986 47.6%, .992 58.5%, 1.001 71.8%, 1); }
   ::view-transition-old(nav-group), ::view-transition-new(nav-group), ::view-transition-old(nav-sub), ::view-transition-new(nav-sub),
   ::view-transition-old(nav-hub), ::view-transition-new(nav-hub), ::view-transition-old(nav-tab), ::view-transition-new(nav-tab) {
     height: 100%; animation-duration: 240ms;
@@ -1563,10 +1600,11 @@ html:has(.pv[open]) { overflow: hidden; }
 .mv-cols:has(.is-year) { margin-bottom: var(--sp-4); }
 /* Vetro: con "riduci trasparenza" i pannelli diventano pieni; senza backdrop-filter quasi opachi */
 @media (prefers-reduced-transparency: reduce) {
-  .tabbar, .tooltip, .pv-tools, .pv-head { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .tabbar, .tooltip, .pv-tools, .pv-head { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .tabbar { background: color-mix(in srgb, var(--surface) 96%, transparent); }
+  .tabbar::before { display: none; }
 }
 
 /* ── Schermate ripensate: Portafoglio, Buoni, Carte, Stipendio, Salute, Scadenze (app/screen-ui.tsx) ── */
@@ -1736,7 +1774,7 @@ html:has(.pv[open]) { overflow: hidden; }
 .tl-actions { justify-content: flex-start; margin: var(--sp-1) 0 0 calc(-1 * var(--sp-3)); }
 
 
-[data-private] :is(.yr-lead strong, .yr-money, .yr-sub, .yr-hero .chip, .row-fold-body strong, .inline-form input, .mv-fact strong, .pill, .stack-value, .pay-card-figs, .ring-value, .bond-figs, .due-next-amt, .vbar-score) { filter: blur(7px); user-select: none; }
+[data-private] :is(.yr-lead strong, .yr-money, .yr-sub, .yr-hero .chip, .row-fold-body strong, .inline-form input, .mv-fact strong, .pill, .stack-value, .pay-card-figs, .ring-value, .bond-figs, .due-next-amt, .vbar-score, .cat-amt, .fc-sub, .goal-figs strong, .goal-left, .goal-plan, .meal-worth) { filter: blur(7px); user-select: none; }
 
 /* ── Profilo: foto tonda o iniziali, in testata e nella pagina ── */
 .avatar {
@@ -1816,7 +1854,6 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
   .perf-bar { animation: grow-x 700ms calc(160ms + var(--r, 0) * 40ms) var(--ease) backwards; }
   :is(.infl-bar, .mv-bar, .vbar-fill) { transform-origin: bottom; animation: grow-y 600ms calc(120ms + var(--k, var(--i, 0)) * 40ms) var(--ease) backwards; }
   .ring-arc { animation: arc-draw 900ms 120ms var(--ease) backwards; }
-  .hubtab[aria-current="page"]::after { animation: grow-x var(--t-ui) var(--ease) backwards; }
 
   /* Avvisi e voci del riepilogo: uno dopo l'altro, 60 ms */
   .alert, .stat-tiles > .tile { animation: rise var(--t-enter) calc(80ms + var(--r, 0) * var(--stagger)) var(--ease) backwards; }
@@ -1846,3 +1883,243 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
   :is(.btn, .quick-action, a.tile-link, .tab, .subnav-link, .bank-item, .period):active { transform: none; }
   a.tile-link .tile-label::after { transform: none; }
 }
+
+/* ══ Icone vive ══════════════════════════════════════════════════════════════════════════════════════════
+   Ogni tratto ha lunghezza 1 (app/icons.tsx), quindi si può disegnare. Tre momenti, tutti brevi:
+   - la voce della barra in basso che si accende: l'icona si disegna tratto dopo tratto e fa un piccolo scatto;
+   - sotto il dito o il cursore: ogni icona fa il suo gesto (le frecce si scambiano, la casa alza il tetto,
+     l'orologio di Futuro gira le lancette, aggiorna fa mezzo giro…), e alla pressione si stringe;
+   - le icone nelle bolle e nelle azioni rapide si disegnano una volta all'apertura della pagina.
+   Con "riduci movimento" restano disegnate e ferme. */
+.ico * { transform-box: fill-box; transform-origin: center; }
+.ico, .ico * { transition: transform var(--t-ui) var(--ease); }
+@keyframes ico-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ico-pop { 0% { transform: scale(.72); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* La voce accesa: si disegna (60 ms tra un tratto e l'altro) */
+  /* Sulla barra: solo quando cambi gruppo (app/tab-draw.tsx), non a ogni pagina né due volte con lo scheletro */
+  .tabbar.draw .tab[aria-current="true"] .ico { animation: ico-pop 420ms var(--ease) both; }
+  :is(.icon-bubble, .quick-icon) .ico [pathLength] { stroke-dasharray: 1; animation: ico-draw 640ms var(--ease) both; }
+  .tabbar.draw .tab[aria-current="true"] .ico [pathLength] { stroke-dasharray: 1; animation: ico-draw 640ms var(--ease) both; }
+  :is(.icon-bubble, .quick-icon) .ico > :nth-child(2) { animation-delay: 60ms; }
+  .tabbar.draw .tab[aria-current="true"] .ico > :nth-child(2) { animation-delay: 60ms; }
+  :is(.icon-bubble, .quick-icon) .ico > :nth-child(3) { animation-delay: 120ms; }
+  .tabbar.draw .tab[aria-current="true"] .ico > :nth-child(3) { animation-delay: 120ms; }
+  :is(.icon-bubble, .quick-icon) .ico > :nth-child(n + 4) { animation-delay: 180ms; }
+  .tabbar.draw .tab[aria-current="true"] .ico > :nth-child(n + 4) { animation-delay: 180ms; }
+  .icon-bubble .ico [pathLength] { animation-duration: 800ms; }
+  .quick-action:nth-child(2) .ico [pathLength] { animation-delay: calc(var(--stagger) + 60ms); }
+  .quick-action:nth-child(3) .ico [pathLength] { animation-delay: calc(2 * var(--stagger) + 60ms); }
+  .quick-action:nth-child(n + 4) .ico [pathLength] { animation-delay: calc(3 * var(--stagger) + 60ms); }
+  /* Occhio: il tratto che lo barra si disegna quando nascondi gli importi */
+  .ico-eye .ico-slash { stroke-dasharray: 1; animation: ico-draw 360ms var(--ease) both; }
+
+  /* Il gesto di ogni icona, sotto il cursore (solo dove c'è un cursore) */
+  @media (hover: hover) {
+    :is(.tab, .icon-btn, .quick-action, .btn, a):hover {
+      .ico-home > :first-child { transform: translateY(-1.5px); }
+      .ico-arrows > :first-child { transform: translateY(2px); }
+      .ico-arrows > :last-child { transform: translateY(-2px); }
+      .ico-chart > :last-child { transform: translate(1.5px, -1.5px); }
+      .ico-target > :last-child { transform-box: view-box; transform-origin: 12px 12px; transform: rotate(90deg); }
+      .ico-grid > :nth-child(1), .ico-grid > :nth-child(4) { transform: scale(.78); }
+      .ico-search { transform: rotate(-12deg) scale(1.06); }
+      .ico-refresh { transform: rotate(180deg); transition-duration: 520ms; }
+      .ico-logout > :last-child { transform: translateX(-2px); }
+      .ico-plus { transform: rotate(90deg); }
+      .ico-send { transform: translate(2px, -2px); }
+      .ico-eye > :nth-child(2) { transform: translateX(1.5px); }
+      .ico-calendar > :last-child { transform: translateY(-1px); }
+      .ico-report > :last-child { transform: scaleY(1.15); transform-origin: bottom; }
+      .ico-wallet > :nth-child(2) { transform: translateX(1px); }
+      .ico-card > :last-child { transform: translateX(1px); }
+      .ico-tag { transform: rotate(-8deg); }
+      .ico-repeat { transform: rotate(180deg); transition-duration: 520ms; }
+    }
+  }
+  /* Alla pressione l'icona si stringe, come un tasto */
+  :is(.tab, .icon-btn, .quick-action):active .ico { transform: scale(.86); transition-duration: var(--t-fast); }
+}
+
+/* ── Previsione: il conto da oggi a tra 30 giorni, e come lo calcolo ── */
+.fc-ledger .chart-title { margin-bottom: 0; }
+.fc-sub { display: block; color: var(--muted); font-size: var(--fs-12); margin-top: 2px; }
+.alloc-value.pos { color: var(--positive); }
+.fc-ledger .alloc-item { align-items: start; }
+.fc-ledger .alloc-value { padding-top: 1px; }
+.fc-how { margin-bottom: var(--sp-4); }
+.fc-how > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); cursor: pointer; list-style: none; }
+.fc-how > summary::-webkit-details-marker { display: none; }
+.fc-how[open] > summary .row-chev { transform: rotate(45deg); }
+.fc-how-list { margin: var(--sp-4) 0 0; padding: 0 0 0 var(--sp-4); display: grid; gap: var(--sp-3); color: var(--muted); font-size: var(--fs-14); }
+.fc-how-list strong { color: var(--text); font-weight: 500; }
+
+/* ── Movimenti: come contare un movimento (selettore a pillole come le schede) ── */
+.count-edit { display: grid; gap: var(--sp-2); }
+.count-pick { display: inline-flex; flex-wrap: wrap; gap: 2px; width: fit-content; padding: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--round); }
+.count-opt {
+  padding: var(--sp-1) var(--sp-3); border: 0; border-radius: var(--round); background: none; color: var(--muted);
+  font: inherit; font-size: var(--fs-12); font-weight: 500; cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+.count-opt:hover { color: var(--text); }
+.count-opt:active { transform: scale(.96); }
+.count-opt[aria-pressed="true"] { background: var(--seg-on); color: var(--text); box-shadow: var(--shadow-sm); }
+.count-opt[aria-pressed="true"][value="non-contare"] { background: var(--warn-bg); color: var(--warn-text); }
+@media (max-width: 479px) { .tx-details:has(.count-edit) { grid-template-columns: minmax(0, 1fr); } .tx-details:has(.count-edit) dt:not(:first-child) { margin-top: var(--sp-2); } }
+@media (prefers-reduced-motion: reduce) { .count-opt:active { transform: none; } }
+
+/* ── Categorie e regole: i tre livelli, i modi di togliere una spesa, le categorie ── */
+.how-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-4); }
+.how-steps li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--sp-3); align-items: start; position: relative; }
+/* Un filo unisce i tre livelli: si legge come una scala */
+.how-steps li:not(:last-child)::before { content: ""; position: absolute; left: 15px; top: 36px; bottom: calc(-1 * var(--sp-4) + 4px); width: 1px; background: var(--border-strong); }
+.how-n {
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent-fg); font-weight: 600; font-size: var(--fs-14); font-feature-settings: "tnum";
+}
+.how-steps li:last-child .how-n { background: var(--accent); color: var(--accent-text); }
+.how-main { display: grid; gap: var(--sp-1); font-size: var(--fs-14); color: var(--muted); padding-top: 5px; }
+.how-main strong { color: var(--text); font-weight: 500; font-size: var(--fs-16); }
+
+.ways { display: grid; gap: var(--sp-4); }
+@media (min-width: 768px) { .ways { grid-template-columns: 1fr 1fr; gap: var(--sp-6) var(--sp-8); } }
+.way { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
+.way-main { display: grid; gap: var(--sp-1); font-size: var(--fs-14); }
+.way-main p { margin: 0; color: var(--muted); }
+.way-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1) var(--sp-3); }
+.way-head strong { font-weight: 500; font-size: var(--fs-16); }
+.way-count { font-size: var(--fs-12); color: var(--muted); }
+.way-how { font-size: var(--fs-14); }
+.way-how strong { color: var(--text); font-weight: 500; }
+
+.cat-list { display: grid; }
+.cat-row {
+  display: grid; grid-template-columns: 8px minmax(0, 1fr) auto minmax(9ch, auto); gap: var(--sp-3); align-items: center;
+  padding: var(--sp-3) var(--sp-2); margin: 0 calc(-1 * var(--sp-2)); border-top: 1px solid var(--border); border-radius: var(--radius-sm);
+  color: var(--text); font-size: var(--fs-14); transition: background-color var(--t-fast) var(--ease);
+}
+.cat-row:first-child { border-top: 0; }
+.cat-row:hover { background: var(--sunken); text-decoration: none; }
+.cat-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-n { color: var(--faint); font-size: var(--fs-12); }
+.cat-amt { text-align: right; font-weight: 500; font-feature-settings: "tnum"; }
+.cat-more { margin-top: var(--sp-4); border-top: 1px solid var(--border); padding-top: var(--sp-3); }
+.cat-more > summary { cursor: pointer; color: var(--accent-fg); font-size: var(--fs-14); font-weight: 500; list-style: none; }
+.cat-more > summary::-webkit-details-marker { display: none; }
+.cat-more > summary::after { content: " +"; }
+.cat-more[open] > summary::after { content: " −"; }
+.cat-more > summary + * { margin-top: var(--sp-3); }
+
+/* ── Movimenti: una barra di ricerca, i filtri in un pannello, quelli attivi come pillole da togliere ── */
+.search-field {
+  display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-4);
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--round);
+  transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+.search-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.search-field > svg { flex: none; color: var(--muted); }
+.search-field input { flex: 1; min-width: 0; border: 0; background: none; padding: var(--sp-2) 0; box-shadow: none; outline: none; }
+.search-field input:focus-visible { outline: none; }
+.search-go { flex: none; border-radius: var(--round); min-height: 36px; padding: var(--sp-1) var(--sp-4); }
+.tx-filter-fold > summary {
+  display: inline-flex; align-items: center; gap: var(--sp-2); cursor: pointer; list-style: none; font-size: var(--fs-14); font-weight: 500; color: var(--muted);
+  padding: var(--sp-1) var(--sp-2); margin-left: calc(-1 * var(--sp-2)); border-radius: var(--round);
+}
+.tx-filter-fold > summary::-webkit-details-marker { display: none; }
+.tx-filter-fold > summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--t-ui) var(--ease); }
+.tx-filter-fold[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
+.tx-filter-fold > summary:hover { color: var(--text); }
+.tx-filter-fold[open] > .tx-selects { margin-top: var(--sp-2); }
+.tx-filter-fold .tx-actions { margin-top: var(--sp-2); }
+.filter-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 var(--sp-1); border-radius: var(--round); background: var(--accent); color: var(--accent-text); font-size: var(--fs-12); font-weight: 600; }
+.filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
+.filter-chip {
+  display: inline-flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); border-radius: var(--round);
+  background: var(--accent-soft); color: var(--accent-fg); font-size: var(--fs-14); font-weight: 500;
+  transition: background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+.filter-chip:hover { text-decoration: none; background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.filter-chip:active { transform: scale(.96); }
+.filter-clear { font-size: var(--fs-14); color: var(--muted); }
+.periods-scroll { margin-bottom: var(--sp-3); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--sp-4)); padding-inline: var(--sp-4); }
+.periods-scroll::-webkit-scrollbar { display: none; }
+.period { flex: none; border-radius: var(--round); }
+@media (min-width: 640px) { .periods-scroll { margin-inline: 0; padding-inline: 0; } }
+@media (prefers-reduced-motion: reduce) { .filter-chip:active { transform: none; } }
+
+/* ── Abbonamenti: righe che si aprono, azioni a un tocco ── */
+.chip.chip-warn { color: var(--warn-text); }
+.row-end .muted-sum { font-size: var(--fs-12); }
+.row-fold-body .sub-mark { display: grid; gap: var(--sp-2); justify-items: start; }
+.row-fold-body .sub-mark .count-pick { background: var(--surface); }
+.row-fold-body .row-actions .btn { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.row-fold-body .row-actions form { margin: 0; }
+.row-fold .row-title .badge { margin-left: var(--sp-2); }
+
+/* ── Costo dei conti: quando non costano niente, lo si dice ── */
+.free-state { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--sp-3); align-items: start; margin-bottom: var(--sp-4); }
+.free-state .icon-bubble.tone-s1 { color: var(--positive); background: var(--positive-soft); }
+.chip.chip-pos { color: var(--positive); }
+
+/* ── Investimenti: posizioni con la barra del rendimento, tipo e broker affiancati ── */
+.pos-list { gap: 0; }
+.pos-row {
+  display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; column-gap: var(--sp-3); row-gap: var(--sp-2); align-items: center;
+  padding: var(--sp-3) 0; border-top: 1px solid var(--border);
+}
+.pos-row:first-child { border-top: 0; padding-top: 0; }
+.pos-track { grid-column: 2 / -1; height: 4px; }
+.pos-list .perf-track::before { top: -2px; bottom: -2px; }
+.where-grid { display: grid; gap: var(--sp-6); }
+@media (min-width: 768px) { .where-grid { grid-template-columns: 1fr 1fr; gap: var(--sp-12); } .where-grid:has(> :only-child) { grid-template-columns: 1fr; } }
+.where-head { font-size: var(--fs-12); font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: var(--sp-3); }
+
+/* ── Obiettivi: un anello che si riempie per ognuno, la frase che dice quando ci arrivi ── */
+.goal-list { display: grid; gap: var(--sp-4); margin-bottom: var(--sp-4); }
+@media (min-width: 1024px) { .goal-list { grid-template-columns: 1fr 1fr; } }
+.goal-card { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.goal-card .ring-value { font-size: var(--fs-20); }
+.goal-card.is-done { border-color: color-mix(in srgb, var(--positive) 40%, var(--border)); }
+.goal-body { display: grid; gap: var(--sp-1); min-width: 0; }
+.goal-name { font-size: var(--fs-16); font-weight: 500; }
+.goal-name .badge { margin-left: var(--sp-2); }
+.badge.badge-ok { background: var(--positive-soft); color: var(--positive); }
+.goal-figs { font-size: var(--fs-14); color: var(--muted); }
+.goal-figs strong { color: var(--text); font-size: var(--fs-20); font-weight: 600; letter-spacing: -0.02em; font-feature-settings: "tnum"; }
+.goal-meta { font-size: var(--fs-12); color: var(--faint); }
+.goal-plan { margin: var(--sp-2) 0 0; font-size: var(--fs-14); color: var(--muted); }
+.goal-plan strong { color: var(--text); font-weight: 500; }
+.goal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); margin-top: var(--sp-3); }
+.goal-actions .link-btn { font-size: var(--fs-14); }
+.goal-actions .quick { margin: 0; text-align: left; }
+.goal-actions .quick summary { color: var(--accent-fg); }
+.goal-actions .quick form { justify-content: flex-start; }
+
+/* ── Stipendio senza cedolini: cosa aggiungono i PDF ── */
+.slip-pitch { margin-top: var(--sp-4); }
+.pitch-list { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: grid; gap: var(--sp-3); font-size: var(--fs-14); color: var(--muted); }
+@media (min-width: 640px) { .pitch-list { grid-template-columns: 1fr 1fr; } }
+.pitch-list li { display: flex; align-items: center; gap: var(--sp-3); }
+.pitch-list .ico { flex: none; color: var(--accent-fg); }
+
+/* ── Buoni pasto: il numero in grande, un tocco per segnarli ── */
+.meal-count { font-feature-settings: "tnum"; }
+.meal-worth { font-size: .4em; color: var(--muted); font-weight: 500; letter-spacing: -0.01em; }
+.meal-use { margin-bottom: var(--sp-4); }
+.meal-quick { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.meal-quick form { margin: 0; }
+.meal-btn { display: inline-flex; align-items: center; gap: var(--sp-2); border-radius: var(--round); min-width: 88px; justify-content: center; }
+.meal-btn .ico { color: var(--accent-fg); }
+.meal-start { margin-bottom: var(--sp-4); }
+.meal-start .how-steps { margin-top: var(--sp-4); }
+
+/* ── Barra in basso: la lente si gonfia al tocco, l'icona piena arriva dopo il disegno ── */
+@media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
+  .tabbar .tab { transition: transform 420ms linear(0, .2 6%, .58 14%, .86 22%, 1.03 31%, 1.07 38%, 1.05 47%, 1 62%, .99 78%, 1), background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
+  .tabbar .tab:active { transform: scale(1.1); background: var(--lg-lens); transition-duration: 160ms; }
+  .tabbar.draw .tab[aria-current="true"] :is(.ico-home, .ico-grid) :is(path, rect),
+  .tabbar.draw .tab[aria-current="true"] .ico-target circle { animation: ico-fill 280ms 420ms var(--ease) backwards; }
+}
+@keyframes ico-fill { from { fill-opacity: 0; } }

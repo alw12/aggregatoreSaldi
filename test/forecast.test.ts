@@ -33,7 +33,8 @@ describe("saldo previsto", () => {
 
   it("eventi: stipendio, fisse, carta e scadenze con importo", () => {
     const ev = f.events.map((e) => `${e.date} ${e.kind} ${e.label} ${e.amount}`);
-    expect(ev).toContain("2026-12-27 stipendio Stipendio 1800");
+    // Il 27 dicembre 2026 è domenica, il 25 e 26 festivi: lo stipendio arriva giovedì 24
+    expect(ev).toContain("2026-12-24 stipendio Stipendio 1800");
     expect(ev).toContain("2027-01-01 fissa Affitto Rossi -700");
     expect(ev).toContain("2026-12-15 fissa Netflix -12.99");
     expect(ev).toContain("2026-12-15 carta Addebito carta Visa -250");
@@ -52,7 +53,7 @@ describe("saldo previsto", () => {
     const d15 = f.days.find((d) => d.date === "2026-12-15")!;
     expect(d15.balance).toBeCloseTo(1000 - 5 * f.daily - 262.99, 1);
     expect(f.below?.date).toBe("2026-12-20");
-    expect(f.low.date).toBe("2026-12-26");
+    expect(f.low.date).toBe("2026-12-23"); // il giorno prima dello stipendio
     expect(f.end).toBeGreaterThan(f.low.balance);
   });
 
@@ -71,5 +72,54 @@ describe("saldo previsto", () => {
     expect(text).toContain("BBVA, Conto sotto 600 € tra 10 giorni");
     expect(text).toContain("Addebito carta Visa: 250 €");
     expect(text).toContain("Bollo auto: 180 €");
+  });
+
+  it("stipendio: mediana dei mesi, la tredicesima dell'anno prima torna a dicembre", () => {
+    const pays = [
+      mv("2025-12-23", 3600, "ACME Stipendio"), // stipendio e tredicesima
+      mv("2026-01-27", 1800, "ACME Stipendio"),
+      mv("2026-07-27", 1800, "ACME Stipendio"),
+      mv("2026-08-27", 1800, "ACME Stipendio"),
+      mv("2026-09-25", 1800, "ACME Stipendio"),
+      mv("2026-10-27", 1800, "ACME Stipendio"),
+      mv("2026-11-27", 3700, "ACME Stipendio"), // un mese con un premio: la mediana non si sposta
+    ];
+    const g = forecastBalance({ start: 0, today, moves: pays, cards: [], manual: [] });
+    const dec = g.events.find((e) => e.kind === "stipendio")!;
+    expect(dec).toMatchObject({ date: "2026-12-24", label: "Stipendio e tredicesima", amount: 3600 });
+    expect(g.salary).toEqual({ amount: 1800, day: 27, from: "mediana" });
+    // Con il cedolino l'importo è il suo netto
+    expect(forecastBalance({ start: 0, today, moves: pays, cards: [], manual: [], salaryNet: 1850 }).salary?.amount).toBe(1850);
+  });
+
+  it("i versamenti al broker sono messi da parte, non spese di tutti i giorni", () => {
+    const pac = [
+      mv("2026-10-03", -100, "Trade Republic", { kind: "invest" }),
+      mv("2026-11-03", -100, "Trade Republic", { kind: "invest" }),
+      mv("2026-12-03", -100, "Trade Republic", { kind: "invest" }),
+      mv("2026-11-20", -40, "Scalable Capital", { kind: "invest" }), // una tantum, piccola: non è una spesa
+    ];
+    const g = forecastBalance({ start: 1000, today, moves: [...moves, ...pac], cards: [], manual: [] });
+    expect(g.events.find((e) => e.date === "2027-01-03")).toMatchObject({ kind: "risparmio", label: "Messo da parte: Trade Republic", amount: -100 });
+    // Sempre e solo i 300 € di bar, ora su 68 giorni di dati (dal 3 ottobre)
+    expect(g.daily).toBeCloseTo(300 / 68, 2);
+  });
+
+  it("l'addebito della carta sul conto non entra nella media (c'è già come addebito della carta)", () => {
+    const bills = [mv("2026-11-15", -180, "Addebito carta di credito Visa"), mv("2026-12-01", -120, "NEXI PAYMENTS")];
+    const g = forecastBalance({ start: 1000, today, moves: [...moves, ...bills], cards: [{ name: "Visa", balance: 250, nextCharge: "2026-12-15" }], manual: [] });
+    expect(g.daily).toBeCloseTo(f.daily, 5);
+  });
+
+  it("scadenza scritta a mano che è già una spesa fissa: una volta sola", () => {
+    const g = forecastBalance({ start: 1000, today, moves, cards: [], manual: [{ ...manual[0], id: "d2", name: "Netflix", date: "2026-12-15", amount: 12.99, repeat: "monthly" }] });
+    expect(g.events.filter((e) => e.label === "Netflix")).toHaveLength(1);
+    expect(g.events.some((e) => e.kind === "scadenza")).toBe(false);
+  });
+
+  it("forbice del saldo finale con settimane leggere e pesanti", () => {
+    expect(f.range).not.toBeNull();
+    expect(f.range!.low).toBeLessThanOrEqual(f.end);
+    expect(f.range!.high).toBeGreaterThanOrEqual(f.end);
   });
 });

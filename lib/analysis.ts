@@ -2,7 +2,8 @@
  * I movimenti come li vedono budget, medie e report: le spese divise valgono solo la tua quota (il lordo
  * resta in `gross`), le entrate che restituiscono quelle quote non sono entrate vere, e le spese con
  * un'etichetta una tantum sono segnate (`oneOff`) per restare fuori da medie, spesa abituale e avvisi, e i
- * movimenti stornati (etichetta "Storno" e il rientro che li annulla) non contano per niente.
+ * movimenti stornati (etichetta "Storno" e il rientro che li annulla) o con l'etichetta "Non contare" non
+ * contano per niente.
  * Logica pura (testata in analysis.test.ts); i dati arrivano da analysis-store.ts.
  */
 
@@ -21,6 +22,21 @@ export const STORNO_TAG = "Storno";
 
 export const isStornoTag = (tag: string) => tag.trim().toLocaleLowerCase("it") === STORNO_TAG.toLocaleLowerCase("it");
 
+/**
+ * Etichetta per un movimento da non contare da solo, senza cercare il movimento opposto: una spesa che ti
+ * rimborsa l'azienda, un acquisto fatto per qualcuno che ti ha già dato i soldi in contanti.
+ */
+export const EXCLUDE_TAG = "Non contare";
+
+export const isExcludeTag = (tag: string) => tag.trim().toLocaleLowerCase("it") === EXCLUDE_TAG.toLocaleLowerCase("it");
+
+/** Come contare un movimento, dalle sue etichette: normale, una tantum (fuori dalle medie) o per niente. */
+export function countMode(tags: string[], oneOff: string[] = []): "normale" | "una-tantum" | "non-contare" {
+  if (tags.some((t) => isExcludeTag(t) || isStornoTag(t))) return "non-contare";
+  if (tags.some((t) => isOneOffTag(t, oneOff))) return "una-tantum";
+  return "normale";
+}
+
 const dayDiff = (a: string, b: string) => Math.abs(Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
 
 /** Entro quanti giorni il rientro (o l'addebito) che annulla un movimento stornato si abbina da solo. */
@@ -31,9 +47,11 @@ export const STORNO_DAYS = 30;
  * l'etichetta "Storno" e, per ognuno, il movimento opposto sullo stesso conto (stesso importo col segno
  * contrario, entro 30 giorni prima o dopo): il bonifico sbagliato e il rimborso che lo restituisce si
  * annullano. Se i candidati alla stessa distanza sono più di uno non ne sceglie nessuno: va etichettato a mano.
+ * Ci sono anche, senza abbinamento, quelli con l'etichetta "Non contare".
  */
 export function reversals(moves: Movement[], tagged: Map<string, string[]>): Map<string, string | null> {
   const out = new Map<string, string | null>();
+  for (const m of moves) if ((tagged.get(m.id) ?? []).some(isExcludeTag)) out.set(m.id, null);
   const marked = moves.filter((m) => (tagged.get(m.id) ?? []).some(isStornoTag)).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   for (const m of marked) out.set(m.id, null);
   // Due movimenti opposti entrambi etichettati si annullano tra loro

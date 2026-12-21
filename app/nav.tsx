@@ -23,7 +23,8 @@ export function Nav({ current }: { current: string }) {
   const itemAt = item ? group.items.indexOf(item) : -1;
   const hubAt = hub ? hub.findIndex((i) => i.href === here) : -1;
   return (
-    // La testata resta ferma mentre la pagina sotto cambia (globals.css, "Tra le pagine")
+    <>
+    {/* La testata resta ferma mentre la pagina sotto cambia (globals.css, "Tra le pagine") */}
     <header className="masthead" style={{ viewTransitionName: "masthead" }}>
       <div className="masthead-row">
         <Link href="/" className="wordmark"><span className="logo" aria-hidden>S</span>Saldi</Link>
@@ -95,7 +96,9 @@ export function Nav({ current }: { current: string }) {
         </nav>
       )}
       <SubnavScroll />
-      <BottomNav active={group.key} />
     </header>
+    {/* Fuori dalla testata: la testata ha un nome di transizione e farebbe da limite al vetro (niente sfocatura) */}
+    <BottomNav active={group.key} />
+    </>
   );
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { NAV, navDirection, type NavGroup } from "./nav-items";
 import { Icon, type IconName } from "./icons";
+import { TabDraw } from "./tab-draw";
 
 const ICONS: Record<NavGroup["key"], IconName> = {
   riepilogo: "home",
@@ -15,6 +16,8 @@ const ICONS: Record<NavGroup["key"], IconName> = {
 export function BottomNav({ active }: { active: NavGroup["key"] }) {
   const at = NAV.findIndex((g) => g.key === active);
   return (
+    <>
+    <div className="tabbar-fade" aria-hidden />
     <nav className="tabbar" aria-label="Gruppi di sezioni" style={{ "--tabs": NAV.length, viewTransitionName: "tabbar" } as CSSProperties}>
       {NAV.map((g, i) => (
         <Link
@@ -29,6 +32,8 @@ export function BottomNav({ active }: { active: NavGroup["key"] }) {
           <span>{g.label}</span>
         </Link>
       ))}
+      <TabDraw active={active} />
     </nav>
+    </>
   );
 }

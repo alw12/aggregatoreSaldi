@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Movement } from "@/lib/flows";
 import { averageMonth, monthlyFlows } from "@/lib/flows";
 import { creditStatuses, ledgerByPerson, parsePeople, splitShares, type Credit } from "@/lib/credits";
-import { adjustMoves, isOneOffTag, ONE_OFF_TAG, reversals } from "@/lib/analysis";
+import { adjustMoves, countMode, isOneOffTag, ONE_OFF_TAG, reversals } from "@/lib/analysis";
 import { budgetLines, forecastMonth, runway, usualByCategory } from "@/lib/budget";
 import { spendingByCategory } from "@/lib/categories";
 import { monthReport } from "@/lib/report";
@@ -187,5 +187,23 @@ describe("storni", () => {
     const diverso = mv("2026-12-09", 300, "Rimborso");
     const r = reversals([doppio, altrove, tardi, diverso], new Map([[doppio.id, ["Storno"]]]));
     expect(r).toEqual(new Map([[doppio.id, null]]));
+  });
+});
+
+describe("non contare", () => {
+  it("un movimento segnato da non contare esce da solo, senza portarsi dietro l'opposto", () => {
+    const spesa = mv("2026-12-03", -120, "Hotel trasferta");
+    const rimborso = mv("2026-12-20", 120, "Hotel trasferta");
+    const tags = new Map([[spesa.id, ["Non contare"]]]);
+    expect(reversals([spesa, rimborso], tags)).toEqual(new Map([[spesa.id, null]]));
+    expect(adjustMoves([spesa, rimborso], [], tags).map((m) => m.id)).toEqual([rimborso.id]);
+  });
+
+  it("come contare un movimento, dalle etichette", () => {
+    expect(countMode([])).toBe("normale");
+    expect(countMode(["Lisbona 2026", "una tantum"])).toBe("una-tantum");
+    expect(countMode(["Viaggi"], ["viaggi"])).toBe("una-tantum");
+    expect(countMode(["Una tantum", "Non contare"])).toBe("non-contare");
+    expect(countMode(["Storno"])).toBe("non-contare");
   });
 });

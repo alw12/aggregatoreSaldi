@@ -2,6 +2,8 @@ import Link from "next/link";
 import { AddFold } from "@/app/add-fold";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
+import { Ring } from "@/app/screen-ui";
+import { CountUp } from "@/app/count-up";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadOverview, type Overview } from "@/lib/overview";
@@ -15,7 +17,6 @@ import { goalProgress, type GoalLink } from "@/lib/goals";
 
 export const dynamic = "force-dynamic";
 
-const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(n);
 const eur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
 const pct = (n: number) => new Intl.NumberFormat("it-IT", { style: "percent", maximumFractionDigits: 0 }).format(n);
 const it = (n: number | null) => (n !== null ? String(n).replace(".", ",") : undefined);
@@ -57,95 +58,109 @@ export default async function GoalsPage({ searchParams }: PageProps<"/obiettivi"
   const avg = o ? averageMonth(monthlyFlows(moves, per), periodOf(today, per)) : null;
   const accounts = o ? goalAccounts(o) : [];
   const editing = editId ? goals.find((g) => g.id === editId) ?? null : null;
+  // In testa: quanto hai messo da parte in tutto, su quanto ti serve, e quanti sono in ritardo
+  const progress = o ? goals.map((g) => ({ g, current: goalCurrent(g, o!) })) : [];
+  const sumCurrent = progress.reduce((t, x) => t + Math.min(x.current ?? 0, x.g.target), 0);
+  const sumTarget = goals.reduce((t, g) => t + g.target, 0);
+  const late = progress.filter((x) => x.current !== null && goalProgress(x.g, x.current, avg?.saved ?? null, today).onTrack === false).length;
 
   return (
     <main className="container">
       <Nav current="/obiettivi" />
       <h1 className="page-title">Obiettivi</h1>
       <p className="page-lead">
-        Un traguardo e una scadenza: fondo emergenza, anticipo casa, viaggio. Collegalo a un conto, alla liquidità o al patrimonio netto, oppure
-        aggiorna tu quanto hai messo da parte.
-        {avg && avg.saved > 0 && <> Negli ultimi mesi hai risparmiato in media {eur0(avg.saved)} al mese.</>}
+        Un traguardo e, se vuoi, una scadenza: fondo emergenza, anticipo casa, viaggio. Saldi ti dice quando ci arrivi al ritmo di oggi.
       </p>
 
       {error && <div className="notice error">{error}</div>}
       {loadError && <div className="notice error">{loadError}</div>}
 
+      {o && goals.length > 0 && (
+        <section className="hero" aria-labelledby="goal-label">
+          <span id="goal-label" className="hero-label">Messo da parte per i tuoi obiettivi</span>
+          <div className="hero-value"><CountUp value={sumCurrent} /></div>
+          <div className="hero-chips">
+            <span className="chip">di {eur0(sumTarget)}</span>
+            <span className="chip">{goals.length} {goals.length === 1 ? "obiettivo" : "obiettivi"}</span>
+            {late > 0 && <span className="chip chip-warn">{late} in ritardo</span>}
+            {avg && avg.saved > 0 && <span className="chip">risparmi {eur0(avg.saved)} al mese</span>}
+          </div>
+        </section>
+      )}
+
+      <div className="goal-list">
       {o && goals.map((g) => {
         const current = goalCurrent(g, o);
         if (current === null) {
           return (
-            <section key={g.id} className="card bank">
-              <div className="bank-head"><div className="bank-name">{g.name}</div><div className="bank-sum">{eur(g.target)}</div></div>
-              <p className="chart-note">Il conto collegato non è stato letto o non c’è più: <Link href={`/obiettivi?edit=${g.id}#modulo`}>cambia il collegamento</Link>.</p>
+            <section key={g.id} className="card goal-card">
+              <Ring value={0} max={1} label={`${g.name}: conto non letto`} size={88}><span className="ring-value">?</span></Ring>
+              <div className="goal-body">
+                <div className="goal-name">{g.name}</div>
+                <p className="goal-plan">Il conto collegato non è stato letto o non c’è più: <Link href={`/obiettivi?edit=${g.id}#modulo`}>cambia il collegamento</Link>.</p>
+              </div>
             </section>
           );
         }
         const p = goalProgress(g, current, avg?.saved ?? null, today);
         return (
-          <section key={g.id} className="card bank">
-            <div className="bank-head">
-              <div>
-                <div className="bank-name">
-                  {g.name}
-                  {p.reached ? <span className="badge">raggiunto</span> : p.onTrack === false ? <span className="badge">in ritardo</span> : null}
-                </div>
-                <div className="bank-meta">
-                  {linkLabel(g, accounts)}
-                  {g.deadline && ` · entro ${monthLabel(g.deadline)}`}
-                  {g.note && ` · ${g.note}`}
-                </div>
+          <section key={g.id} className={`card goal-card${p.reached ? " is-done" : ""}`}>
+            <Ring value={Math.min(current, g.target)} max={g.target} label={`${g.name}: ${pct(p.share)}`} size={88} tone={p.reached ? "pos" : p.onTrack === false ? "neg" : "accent"}>
+              <span className="ring-value">{pct(p.share)}</span>
+            </Ring>
+            <div className="goal-body">
+              <div className="goal-name">
+                {g.name}
+                {p.reached ? <span className="badge badge-ok">raggiunto</span> : p.onTrack === false ? <span className="badge">in ritardo</span> : p.onTrack === true ? <span className="badge badge-ok">in tempo</span> : null}
               </div>
-              <div className="bank-sum">
-                {eur(current)}
-                <div className="gain gain-pct">di {eur(g.target)}</div>
+              <div className="goal-figs">
+                <strong>{eur0(current)}</strong> di {eur0(g.target)}
+                {!p.reached && <span className="goal-left"> · mancano {eur0(p.remaining)}</span>}
               </div>
-            </div>
-            <div className="meter" role="meter" aria-valuemin={0} aria-valuemax={g.target} aria-valuenow={current} aria-label={`${g.name}: ${pct(p.share)}`}>
-              <div className="meter-track"><span className="meter-fill" style={{ width: `${p.share * 100}%` }} /></div>
-              <div className="meter-text">
-                {pct(p.share)}
-                {!p.reached && <> · mancano {eur(p.remaining)}</>}
+              <div className="goal-meta">
+                {linkLabel(g, accounts)}
+                {g.deadline && ` · entro ${monthLabel(g.deadline)}`}
+                {g.note && ` · ${g.note}`}
               </div>
-            </div>
-            {!p.reached && (
-              <p className="chart-note" style={{ margin: "8px 0 0" }}>
-                {p.needed !== null && (
-                  <>Per arrivarci entro {monthLabel(g.deadline!)} servono {eur(p.needed)} al mese{p.monthsLeft === 0 ? " (la scadenza è questo mese o è passata)" : ""}. </>
-                )}
-                {p.pace && p.eta ? (
-                  <>
-                    Con {eur(p.pace)} al mese{p.paceSource === "average" ? " (il tuo risparmio medio, che vale per tutti gli obiettivi insieme)" : ""} ci arrivi {/^[aeiou]/.test(monthLabel(p.eta)) ? "ad" : "a"}{" "}
-                    {monthLabel(p.eta)}
-                    {p.onTrack === true ? ", in tempo." : p.onTrack === false ? ", dopo la scadenza." : "."}
-                  </>
-                ) : (
-                  <>Indica quanto ci metti ogni mese per sapere quando ci arrivi.</>
-                )}
-              </p>
-            )}
-            <div className="row-actions" style={{ marginTop: 8 }}>
-              {g.link.kind === "manual" && (
-                <details className="quick">
-                  <summary>Aggiorna messo da parte</summary>
-                  <form method="post" action="/api/goals">
-                    <input type="hidden" name="action" value="saved" />
-                    <input type="hidden" name="id" value={g.id} />
-                    <input name="saved" inputMode="decimal" aria-label="Messo da parte" defaultValue={it(g.saved)} />
-                    <button className="btn" type="submit">Salva</button>
-                  </form>
-                </details>
+              {!p.reached && (
+                <p className="goal-plan">
+                  {p.pace && p.eta ? (
+                    <>
+                      Con {eur0(p.pace)} al mese{p.paceSource === "average" ? " (il tuo risparmio medio)" : ""} ci arrivi {/^[aeiou]/.test(monthLabel(p.eta)) ? "ad" : "a"} <strong>{monthLabel(p.eta)}</strong>
+                      {p.onTrack === true ? ", in tempo." : p.onTrack === false ? ", dopo la scadenza." : "."}
+                    </>
+                  ) : (
+                    <>Scrivi quanto ci metti ogni mese per sapere quando ci arrivi.</>
+                  )}
+                  {p.needed !== null && p.onTrack !== true && (
+                    <> Per la scadenza servono {eur0(p.needed)} al mese{p.monthsLeft === 0 ? " (la scadenza è questo mese o è passata)" : ""}.</>
+                  )}
+                </p>
               )}
-              <Link className="btn btn-ghost" href={`/obiettivi?edit=${g.id}#modulo`}>Modifica</Link>
-              <form method="post" action="/api/goals">
-                <input type="hidden" name="action" value="delete" />
-                <input type="hidden" name="id" value={g.id} />
-                <button className="btn btn-ghost danger" type="submit">Elimina</button>
-              </form>
+              <div className="goal-actions">
+                {g.link.kind === "manual" && (
+                  <details className="quick">
+                    <summary>Aggiorna</summary>
+                    <form method="post" action="/api/goals">
+                      <input type="hidden" name="action" value="saved" />
+                      <input type="hidden" name="id" value={g.id} />
+                      <input name="saved" inputMode="decimal" aria-label="Messo da parte" defaultValue={it(g.saved)} />
+                      <button className="btn" type="submit">Salva</button>
+                    </form>
+                  </details>
+                )}
+                <Link className="link-btn" href={`/obiettivi?edit=${g.id}#modulo`}>Modifica</Link>
+                <form method="post" action="/api/goals">
+                  <input type="hidden" name="action" value="delete" />
+                  <input type="hidden" name="id" value={g.id} />
+                  <button className="link-btn danger" type="submit">Elimina</button>
+                </form>
+              </div>
             </div>
           </section>
         );
       })}
+      </div>
 
       {!goals.length && !loadError && <div className="card empty"><p>Nessun obiettivo. Aggiungi il primo qui sotto, per esempio un fondo emergenza di 3-6 mesi di spese.</p></div>}
 
