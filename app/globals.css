@@ -1777,7 +1777,7 @@ html:has(.pv[open]) { overflow: hidden; }
 .tl-actions { justify-content: flex-start; margin: var(--sp-1) 0 0 calc(-1 * var(--sp-3)); }
 
 
-[data-private] :is(.slip-total, .slip-note, .slip-stats dd, .slip-rows dd, .yr-lead strong, .yr-money, .yr-sub, .yr-hero .chip, .row-fold-body strong, .inline-form input, .mv-fact strong, .pill, .stack-value, .pay-card-figs, .ring-value, .bond-figs, .due-next-amt, .vbar-score, .cat-amt, .fc-sub, .goal-figs strong, .goal-left, .goal-plan, .meal-worth) { filter: blur(7px); user-select: none; }
+[data-private] :is(.cs-bars .mv-val, .cs-extra strong, .slip-total, .slip-note, .slip-stats dd, .slip-rows dd, .yr-lead strong, .yr-money, .yr-sub, .yr-hero .chip, .row-fold-body strong, .inline-form input, .mv-fact strong, .pill, .stack-value, .pay-card-figs, .ring-value, .bond-figs, .due-next-amt, .vbar-score, .cat-amt, .fc-sub, .goal-figs strong, .goal-left, .goal-plan, .meal-worth) { filter: blur(7px); user-select: none; }
 
 /* ── Profilo: foto tonda o iniziali, in testata e nella pagina ── */
 .avatar {
@@ -2169,3 +2169,28 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 @media (prefers-reduced-motion: no-preference) {
   .slip-bar { transform-origin: left; animation: grow-x 700ms 120ms var(--ease) backwards; }
 }
+
+/* ── Spese per carta ── */
+.cs-list { display: grid; gap: var(--sp-4); margin-bottom: var(--sp-4); }
+.cs-card { display: grid; gap: var(--sp-6); }
+@media (min-width: 900px) { .cs-card { grid-template-columns: 300px minmax(0, 1fr); gap: var(--sp-8); align-items: start; } }
+.cs-visual { display: grid; gap: var(--sp-3); align-content: start; }
+.cs-where { margin: 0; font-size: var(--fs-12); color: var(--muted); text-align: center; }
+.cs-body { display: grid; gap: var(--sp-6); min-width: 0; }
+.cs-body > .slip-stats:first-child { padding-top: 0; border-top: 0; }
+.cs-bars { margin: 0; }
+.cs-bars .mv-cols { height: 140px; }
+.cs-top-title { margin: 0 0 var(--sp-1); font-size: var(--fs-14); font-weight: 600; }
+.cs-extra { margin: 0; font-size: var(--fs-14); color: var(--muted); }
+.cs-extra strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-4); }
+.cs-name summary { list-style: none; cursor: pointer; }
+.cs-name summary::-webkit-details-marker { display: none; }
+.cs-name[open] { flex-basis: 100%; }
+.cs-name[open] form { margin-top: var(--sp-3); }
+.cs-name input { flex: 1; min-width: 0; }
+.cs-other { display: grid; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.cs-other .slip-title { font-size: var(--fs-16); }
+.cs-other .slip-sub { margin: 0; }
+.cs-other .slip-rows dt small { padding-left: 0; }
+@media (min-width: 900px) { .cs-visual { position: sticky; top: var(--sp-6); } }

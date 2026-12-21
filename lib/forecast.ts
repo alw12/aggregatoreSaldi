@@ -53,7 +53,7 @@ export const DAILY_WINDOW = 90;
 export const ONE_OFF = 300;
 
 /** Il saldo della carta di credito addebitato sul conto: c'è già come evento "carta", non è una spesa di tutti i giorni. */
-const CARD_BILL = /nexi|american express|\bamex\b|carta di credito|estratto conto carta|saldo carta|addebito carta|cartasi|diners|\bcarta\s+(visa|mastercard)\b/i;
+export const CARD_BILL = /nexi|american express|\bamex\b|carta di credito|estratto conto carta|saldo carta|addebito carta|cartasi|diners|\bcarta\s+(visa|mastercard)\b/i;
 
 const shiftDay = (iso: string, days: number) => {
   const d = new Date(`${iso}T00:00:00Z`);

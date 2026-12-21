@@ -14,7 +14,7 @@ import { listCustomCategories, loadCatOpts } from "@/lib/cat-store";
 import { TxAvatar, avatarColor } from "../avatar";
 import { CATEGORIES, categorize, isCategory, type CatOpts, type CategoryKey } from "@/lib/categories";
 import { displayParty } from "@/lib/party";
-import { moveDetails } from "@/lib/move-details";
+import { cardOf, moveDetails } from "@/lib/move-details";
 import { getBudget } from "@/lib/budget-store";
 import { CALENDAR, periodCfg, periodOf, periodRange, type PeriodCfg } from "@/lib/period";
 import { allTagNames, listOneOffTags, loadTagStore } from "@/lib/tag-store";
@@ -49,7 +49,7 @@ const KINDS: { key: "" | Kind; label: string }[] = [
 ];
 const isKind = (v: unknown): v is Kind => v === "in" || v === "out" || v === "invest" || v === "internal";
 
-type Filters = { q: string; mese: string; cat: CategoryKey | ""; conto: string; tipo: Kind | ""; etichetta: string };
+type Filters = { q: string; mese: string; cat: CategoryKey | ""; conto: string; tipo: Kind | ""; etichetta: string; carta: string };
 
 /** Indirizzo di Movimenti con i filtri dati (quelli vuoti non compaiono). */
 function href(f: Filters, extra: Record<string, string> = {}) {
@@ -65,6 +65,7 @@ function matches(m: Movement, f: Filters, cat: CatOpts, p: PeriodCfg, tags: stri
   if (f.tipo && m.kind !== f.tipo) return false;
   if (f.mese && periodOf(m.date, p) !== f.mese) return false;
   if (f.conto && m.account !== f.conto) return false;
+  if (f.carta && cardOf([m.info?.text, m.party].filter(Boolean).join(" · ")) !== f.carta) return false;
   if (f.cat && (m.kind !== "out" || m.currency !== "EUR" || categorize(m, cat) !== f.cat)) return false;
   if (f.q) {
     const hay = `${m.party} ${displayParty(m.party)} ${m.info?.text ?? ""} ${m.account} ${tags.join(" ")}`.toLowerCase();
@@ -251,6 +252,8 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
     conto: str("conto"),
     tipo: isKind(str("tipo")) ? (str("tipo") as Kind) : "",
     etichetta: str("etichetta").slice(0, 60),
+    // Ultime 4 cifre della carta (da Spese per carta)
+    carta: /^\d{4}$/.test(str("carta")) ? str("carta") : "",
   };
   // Il movimento appena modificato (etichette): resta aperto al ritorno
   const opened = str("aperto");
@@ -304,6 +307,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
     ...(f.cat ? [{ key: "cat" as const, label: CATEGORIES[f.cat].label }] : []),
     ...(f.etichetta ? [{ key: "etichetta" as const, label: f.etichetta }] : []),
     ...(f.conto ? [{ key: "conto" as const, label: f.conto }] : []),
+    ...(f.carta ? [{ key: "carta" as const, label: `Carta •••• ${f.carta}` }] : []),
   ];
   // I totali non contano giroconti, stornati e movimenti segnati "Non contare"
   const counted = found.filter((m) => m.currency === "EUR" && m.kind !== "internal" && !reversed.has(m.id));
@@ -354,6 +358,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
               <button className="btn btn-primary search-go" type="submit">Cerca</button>
             </div>
             {f.tipo && <input type="hidden" name="tipo" value={f.tipo} />}
+            {f.carta && <input type="hidden" name="carta" value={f.carta} />}
             <details className="tx-filter-fold" open={!!(f.mese || f.cat || f.etichetta || f.conto) || undefined}>
               <summary>
                 Filtri{activeFilters.length > 0 && <span className="filter-count">{activeFilters.length}</span>}
@@ -401,7 +406,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                   {a.label} <span aria-hidden>×</span>
                 </Link>
               ))}
-              {activeFilters.length > 1 && <Link className="filter-clear" href={f.tipo ? href({ q: "", mese: "", cat: "", conto: "", tipo: f.tipo, etichetta: "" }) : "/movimenti"}>Togli tutti</Link>}
+              {activeFilters.length > 1 && <Link className="filter-clear" href={f.tipo ? href({ q: "", mese: "", cat: "", conto: "", tipo: f.tipo, etichetta: "", carta: "" }) : "/movimenti"}>Togli tutti</Link>}
             </div>
           )}
 

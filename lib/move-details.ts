@@ -101,6 +101,11 @@ const TRANSFER = /\bbonifico\b|postagiro|giroconto|\bsct\b|\btrn\b|transfer to|t
 const STORE = /pagamento pos|\bpos\b|contactless|c-less|apple pay|google pay|samsung pay/i;
 const CARD = /\bcarta\b|\bcard\b|\bvisa\b|mastercard|maestro/i;
 
+/** Ultime 4 cifre della carta scritte nella causale ("carta ****1234", "XXXX XXXX XXXX 1234"), se ci sono. */
+export function cardOf(text: string): string | null {
+  return text.match(/(?:\*{2,}|\bx{4,})\s?(\d{4})\b/i)?.[1] ?? null;
+}
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 function validTime(h: number, m: number): string | null {
@@ -184,7 +189,7 @@ export function moveDetails(m: Movement): MoveDetails {
     channel,
     channelLabel: CHANNEL_LABEL[channel],
     why,
-    card: text.match(/\*{2,}\s?(\d{4})\b/)?.[1] ?? null,
+    card: cardOf(text),
     mcc: info.mcc ? (MCC[info.mcc] ? `${MCC[info.mcc]} (${info.mcc})` : info.mcc) : null,
     original: info.original
       ? `${money(info.original.amount, info.original.currency)}${info.original.rate ? ` (cambio ${info.original.rate})` : ""}`
