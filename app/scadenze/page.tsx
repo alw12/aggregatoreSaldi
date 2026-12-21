@@ -77,7 +77,6 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
 
       {first && (
         <section className="hero balance-card" aria-label="La prossima scadenza">
-          <span className="balance-shine" aria-hidden />
           <div className="hero-top">
             <span className="hero-label">La prossima</span>
             <span className="hero-stamp">{dayLabel(first.date)}</span>

@@ -2,37 +2,53 @@
 
 import { useEffect } from "react";
 
-const SECTIONS = ".container > :not(.masthead):not([data-vw])";
+/** Le sezioni della pagina, sotto la testata. */
+// (non la sezione che GSAP ferma sullo schermo: dentro un antenato traslato il pin non terrebbe)
+const SECTIONS = ".container > :not(.masthead, .pin-spacer, .yr-story)";
+/** Entrata di sezione (DESIGN.md): 16 px e opacità, 560 ms, l'easing di casa. */
+const ENTER: Keyframe[] = [{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }];
+const TIMING: KeyframeAnimationOptions = { duration: 560, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "backwards" };
 
 /**
- * Le sezioni sotto il bordo dello schermo aspettano di essere viste: la loro entrata (e il disegno dei
- * grafici, il riempirsi delle barre) resta in pausa finché non ci arrivi scorrendo, invece di finire fuori
- * vista. Solo una classe in più: senza JavaScript, o con "riduci movimento", tutto appare come sempre.
+ * Le sezioni sotto il bordo dello schermo entrano quando ci arrivi scorrendo, una volta sola; insieme a loro
+ * partono le animazioni di grafici e barre che contengono (in pausa al primo fotogramma fino a quel momento).
+ * Il primo schermo invece arriva con la pagina, senza ritardi.
+ *
+ * Tutto con la Web Animations API: nessun attributo o classe cambia nel DOM, quindi niente differenze con
+ * l'HTML del server mentre React idrata le parti che arrivano in streaming. Senza JavaScript, o con
+ * "riduci movimento", si vede tutto subito.
  */
 export function RevealOnView() {
   useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window) || !Element.prototype.animate) return;
+    const seen = new WeakSet<Element>();
+    const waiting = new Map<Element, Animation[]>();
+    const play = (el: Element) => {
+      waiting.get(el)?.forEach((a) => a.play());
+      waiting.delete(el);
+      io.unobserve(el);
+    };
     const io = new IntersectionObserver(
       (entries) => {
-        for (const e of entries) {
-          if (!e.isIntersecting) continue;
-          e.target.classList.remove("vw-wait");
-          io.unobserve(e.target);
-        }
+        for (const e of entries) if (e.isIntersecting) play(e.target);
       },
-      { rootMargin: "0px 0px -6% 0px" },
+      { rootMargin: "0px 0px -8% 0px" },
     );
     const scan = () => {
-      // Sezioni già in attesa da un montaggio precedente (in sviluppo React monta l'effetto due volte e la
-      // prima pulizia scollega l'osservatore): si tornano a osservare, se no resterebbero in pausa per sempre
-      for (const el of document.querySelectorAll<HTMLElement>(".vw-wait")) io.observe(el);
-      // Distanza dall'inizio della pagina: dopo un cambio di pagina si riparte dall'alto
       for (const el of document.querySelectorAll<HTMLElement>(SECTIONS)) {
-        el.dataset.vw = "";
-        if (el.getBoundingClientRect().top + scrollY > innerHeight * 0.95) {
-          el.classList.add("vw-wait");
-          io.observe(el);
+        if (seen.has(el)) continue;
+        seen.add(el);
+        if (el.getBoundingClientRect().top < innerHeight * 0.92) continue;
+        const enter = el.animate(ENTER, TIMING);
+        enter.pause();
+        // Grafici e barre della sezione: aspettano con lei, dal primo fotogramma
+        const inner = el.getAnimations({ subtree: true }).filter((a) => a !== enter && "animationName" in a);
+        for (const a of inner) {
+          a.pause();
+          a.currentTime = 0;
         }
+        waiting.set(el, [enter, ...inner]);
+        io.observe(el);
       }
     };
     let frame = 0;
@@ -43,10 +59,15 @@ export function RevealOnView() {
     // Pagine nuove (navigazione) e sezioni che arrivano dopo (streaming)
     const mo = new MutationObserver(schedule);
     mo.observe(document.body, { childList: true, subtree: true });
+    // In stampa si vede tutto
+    const all = () => [...waiting.keys()].forEach(play);
+    addEventListener("beforeprint", all);
     return () => {
       cancelAnimationFrame(frame);
       mo.disconnect();
       io.disconnect();
+      removeEventListener("beforeprint", all);
+      all();
     };
   }, []);
   return null;

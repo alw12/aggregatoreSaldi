@@ -64,7 +64,6 @@ export default async function HealthPage(props: PageProps<"/salute">) {
       {health && (
         <>
           <section className="hero balance-card" aria-label="Voto della salute finanziaria">
-            <span className="balance-shine" aria-hidden />
             <div className="health-hero">
               <Ring value={health.score} max={10} label={`Voto ${num1(health.score)} su 10`} size={140} tone={health.score < 4 ? "neg" : "accent"}>
                 <span className="ring-value">{num1(health.score)}</span>

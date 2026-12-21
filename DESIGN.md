@@ -1,0 +1,157 @@
+# Linee guida: grafica e animazioni del sito
+
+Questo file contiene istruzioni per Claude Code. Seguile ogni volta che lavori su UI, stile o animazioni di questo progetto.
+
+## Obiettivo
+
+Il sito deve sembrare progettato da un designer senior, non generato da un'AI. Evita i default generici e scegli una direzione estetica precisa e coerente.
+
+## Da evitare (default "da AI")
+
+- Font Inter, Roboto, Arial o di sistema come scelta principale
+- Gradienti viola/blu e sfondi con blob sfocati
+- Card tutte uguali in griglie da 3
+- Hero con titolo + sottotitolo + 3 bottoni
+- Fade-in su ogni elemento della pagina
+- Emoji usate come icone
+- Ombre dure o troppo scure
+
+## Design system (rispettalo sempre)
+
+Prima di scrivere codice, definisci questi token in un unico punto (variabili CSS o config Tailwind) e usa solo quelli:
+
+- **Colori**: un neutro di base (scala 50–950), 1 solo colore d'accento, colori semantici (successo, errore, avviso). Contrasto testo minimo WCAG AA.
+- **Font**: 2 al massimo, uno display per i titoli e uno per il testo. Fonti: Google Fonts o Fontshare (es. Satoshi, General Sans, Clash Display, Geist).
+- **Scala tipografica**: gerarchia netta (es. 12 / 14 / 16 / 20 / 24 / 32 / 48 / 64 px), interlinea 1.5 per il testo e 1.1–1.2 per i titoli, letter-spacing leggermente negativo sui titoli grandi.
+- **Spaziature**: solo multipli di 4 (4 / 8 / 12 / 16 / 24 / 32 / 48 / 64 / 96 / 128).
+- **Raggi**: 1–2 valori coerenti in tutto il sito.
+- **Ombre**: morbide e stratificate (più livelli a bassa opacità); bordi da 1px a bassa opacità al posto di ombre pesanti.
+
+## Layout e componenti
+
+- Hero con una sola idea forte e una sola call to action principale.
+- Varia il ritmo delle sezioni (larghezze, allineamenti, densità) invece di ripetere lo stesso blocco.
+- Usa molto spazio bianco: in caso di dubbio, aumenta le spaziature.
+- Come base puoi usare componenti di qualità (shadcn/ui, Magic UI, Aceternity UI), ma adattali al design system: non copiarli così come sono.
+- Tutti gli elementi interattivi hanno stati hover, active, focus-visible e disabled.
+
+## Animazioni
+
+Intenzionali e coerenti. Ogni animazione deve avere uno scopo: dare feedback, guidare l'attenzione, raccontare il contenuto o spiegare una transizione. Il sito deve avere almeno 2–3 momenti "wow" con animazioni complesse (vedi "Animazioni avanzate"), mentre il resto dell'interfaccia resta pulito e sobrio.
+
+### Librerie
+
+- React: Motion (ex Framer Motion)
+- Animazioni legate allo scroll: GSAP + ScrollTrigger
+- Smooth scroll: Lenis (solo se serve davvero)
+- Siti semplici: transizioni CSS e View Transitions API
+
+### Regole
+
+- Durate: 150–300 ms per la UI (hover, toggle, menu), 400–700 ms per le entrate di sezione
+- Easing custom, mai `linear` per i movimenti. Default: `cubic-bezier(0.22, 1, 0.36, 1)`
+- Anima solo `transform` e `opacity`, così resta fluido a 60 fps. Niente animazioni su width, height, top o left.
+- Stagger di 40–80 ms sugli elementi di una lista
+- Entrate sobrie: spostamento di 8–24 px + opacità, niente rimbalzi esagerati
+- Ogni animazione d'entrata parte una volta sola, non a ogni scroll
+- Rispetta sempre `prefers-reduced-motion`, disattivando o riducendo il movimento
+- Curare sempre le microinterazioni (hover, press, focus, caricamenti, skeleton): sono la base, gli effetti avanzati si aggiungono sopra
+
+## Animazioni avanzate
+
+Implementa le tecniche seguenti dove hanno senso per il contenuto. Non serve usarle tutte: scegline 4–6 e realizzale bene.
+
+### Scroll storytelling (GSAP + ScrollTrigger)
+
+- Sezioni pinnate con `scrub`: la sezione resta ferma mentre l'animazione avanza con lo scroll
+- Timeline coordinate su più elementi (testo, immagini, forme) legate allo stesso trigger
+- Scroll orizzontale dentro una sezione verticale (gallerie, processi, timeline)
+- Card impilate (sticky stack) che si sovrappongono scalando leggermente
+- Parallax a più livelli con velocità diverse (sottile: 10–30% di differenza)
+- Barra di avanzamento della lettura o della sezione
+
+### Testo
+
+- Reveal dei titoli per riga, parola o carattere (GSAP SplitText o split manuale), con mask/clip-path dal basso
+- Testo che cambia peso, colore o opacità parola per parola durante lo scroll
+- Effetto scramble/decode su etichette o numeri
+- Contatori numerici animati all'entrata in vista
+- Marquee infinito con velocità che reagisce allo scroll
+
+### Transizioni e layout
+
+- Transizioni tra pagine (View Transitions API, oppure `AnimatePresence` di Motion)
+- Shared element transition: un'immagine o una card che si espande nella pagina di dettaglio (`layoutId` di Motion)
+- Animazioni di layout su filtri, riordinamenti e accordion (`layout` di Motion)
+- Reveal di immagini con `clip-path` (cerchio, rettangolo che si apre, diagonale)
+
+### Interazione e fisica
+
+- Animazioni spring (stiffness/damping) al posto delle durate fisse per gli elementi trascinabili o reattivi
+- Bottoni magnetici che seguono leggermente il cursore
+- Cursore personalizzato che cambia forma sopra link, immagini e bottoni (solo desktop)
+- Card con tilt 3D e riflesso luminoso che segue il mouse
+- Elementi trascinabili con inerzia (drag + momentum)
+- Spotlight/gradiente che segue il cursore su sfondi o bordi delle card
+
+### SVG e grafica
+
+- Disegno progressivo di path SVG (`stroke-dashoffset`) legato allo scroll
+- Morphing tra forme SVG
+- Gradient mesh o blob animati in modo lento e organico come sfondo
+- Icone animate con Lottie o Rive per stati e illustrazioni
+
+### 3D e WebGL (solo se il progetto lo giustifica)
+
+- Scena React Three Fiber / Three.js nell'hero, con oggetto che reagisce a mouse e scroll
+- Effetti shader su hover delle immagini (distorsione, onda, RGB shift)
+- Sistemi di particelle leggeri
+- Carica il 3D in modo lazy e prevedi un fallback statico (immagine) su mobile e dispositivi lenti
+
+### Regole tecniche per le animazioni complesse
+
+- In React usa `useGSAP` (o `gsap.context`) per fare il cleanup ed evitare leak e animazioni duplicate
+- Registra i plugin GSAP una sola volta; chiama `ScrollTrigger.refresh()` dopo il caricamento di immagini e font
+- Usa `will-change` solo durante l'animazione, non in modo permanente
+- Avvia le animazioni con IntersectionObserver o ScrollTrigger, non con listener di scroll manuali
+- Su mobile semplifica: niente cursore custom, meno parallax, niente pin troppo lunghi
+- Con `prefers-reduced-motion` mostra lo stato finale senza movimento
+- Verifica i 60 fps con il pannello Performance di Chrome; se scattano, semplifica
+- Nessuna animazione deve bloccare la lettura o ritardare l'accesso ai contenuti di oltre 1 secondo
+
+## Metodo di lavoro
+
+Procedi per passaggi, uno alla volta, verificando dopo ciascuno:
+
+1. Tipografia e gerarchia
+2. Spaziature e griglia
+3. Colore e contrasto
+4. Componenti (bottoni, card, navigazione, form)
+5. Responsive (mobile 375px, tablet 768px, desktop 1440px)
+6. Microinterazioni e animazioni di base
+7. Animazioni avanzate, una sezione alla volta, verificando fluidità e resa visiva dopo ciascuna
+
+## Verifica visiva (obbligatoria)
+
+Se è disponibile un MCP browser (Playwright o Chrome DevTools):
+
+1. Avvia il dev server e apri la pagina
+2. Fai screenshot desktop e mobile
+3. Se esiste un riferimento (es. `reference.png`), confrontalo ed elenca le differenze visive
+4. Critica il risultato come un senior designer severo: elenca almeno 10 problemi concreti
+5. Correggili e ripeti finché il risultato non è all'altezza
+
+Non dichiarare finito un lavoro visivo senza averlo guardato.
+
+## Riferimenti di stile
+
+Ispirati alla qualità di: Linear, Vercel, Stripe, Raycast, e ai siti su Awwwards e Godly. Prendi ritmo, spaziature, tipografia e cura dei dettagli, non i contenuti o i marchi.
+
+## Le scelte di Saldi (da rispettare nelle modifiche)
+
+- **Direzione**: libretto / estratto conto. Neutri caldi d'inchiostro, un solo accento "cedro" (`--accent`), carte piatte con bordi sottili, totali come cifre grandi sulla pagina e non dentro una carta.
+- **Token**: tutti in testa a `app/globals.css` (`:root`): neutri `--n-50…--n-950`, ruoli (`--bg`, `--surface`, `--text`, `--muted`…), semantici (`--positive`, `--negative`, `--warn-text`), serie dati `--s1…--s5`, scala `--fs-*`, spaziature `--sp-*`, raggi `--radius` / `--radius-sm` (`--round` solo per barre, puntini e badge), ombre `--shadow*`, movimento `--ease`, `--t-fast`, `--t-ui`, `--t-enter`, `--stagger`.
+- **Font**: Newsreader (titoli e cifre grandi, numeri tabellari) e Geist (testo), locali in `app/fonts/`.
+- **Movimento**: entrate di sezione in `app/reveal-on-view.tsx` (Web Animations, una volta sola); microinterazioni e grafici nella sezione "Movimento" di `globals.css`; tra le pagine `app/template.tsx` (View Transitions).
+- **Momenti forti**: contatore a rulli dei totali (`app/count-up.tsx`), cursore a molla sui grafici (`app/trend-chart.tsx`), carte che s'inclinano (`app/tilt-card.tsx`), anello e linee che si disegnano, "Il tuo anno" con frase che si accende e schede in orizzontale (`app/anno/year-story.tsx`, GSAP + ScrollTrigger).
+- **Nascondi importi**: ogni nuova classe che mostra un importo va aggiunta alle liste `[data-private]` di `globals.css`.

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { ringRatio, stackSegments } from "@/lib/screen-view";
 
 /**
@@ -15,7 +15,6 @@ const pct = (n: number) => new Intl.NumberFormat("it-IT", { style: "percent", ma
 export function HeroCard({ label, value, stamp, chips, children }: { label: string; value: ReactNode; stamp?: ReactNode; chips?: ReactNode; children?: ReactNode }) {
   return (
     <section className="hero balance-card" aria-label={label}>
-      <span className="balance-shine" aria-hidden />
       <div className="hero-top">
         <span className="hero-label">{label}</span>
         {stamp && <span className="hero-stamp">{stamp}</span>}
@@ -67,11 +66,12 @@ export function StackBar({ caption, rows }: { caption: ReactNode; rows: { key: s
   );
 }
 
-/** Un anello che si riempie fino a `value` su `max`, con il contenuto al centro. */
+/** Un anello che si riempie fino a `value` su `max`, con il contenuto al centro. Entrando, l'arco si disegna. */
 export function Ring({ value, max, label, size = 120, tone = "accent", children }: { value: number; max: number; label: string; size?: number; tone?: "accent" | "pos" | "neg"; children?: ReactNode }) {
   const stroke = size >= 100 ? 10 : 6;
   const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
+  // Lunghezza 1: l'arco si disegna dall'alto fino al valore (globals.css, --arc)
+  const ratio = ringRatio(value, max);
   return (
     <span className={`ring ${tone}`} style={{ width: size, height: size }}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label}>
@@ -84,7 +84,9 @@ export function Ring({ value, max, label, size = 120, tone = "accent", children 
           strokeWidth={stroke}
           fill="none"
           strokeLinecap="round"
-          strokeDasharray={`${c * ringRatio(value, max)} ${c}`}
+          pathLength={1}
+          strokeDasharray={`${ratio} 1`}
+          style={{ "--arc": ratio } as CSSProperties}
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
       </svg>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { motion, useReducedMotion, useSpring, useTransform } from "motion/react";
 
 type Point = { date: string; value: number };
 type Unit = "eur" | "pct";
@@ -25,16 +26,29 @@ const when = (iso: string, full = false) =>
     : new Date(iso).toLocaleString("it-IT", { ...ROME, hour: "2-digit", minute: "2-digit", ...(full ? { day: "numeric", month: "short" } : {}) });
 
 const H = 180;
-const PAD = { top: 12, right: 12, bottom: 24, left: 56 };
+const PAD = { top: 12, right: 12, bottom: 24, left: 64 };
+/** Il cursore scivola da un punto all'altro con una molla: rapido, senza rimbalzo visibile. */
+const SPRING = { stiffness: 520, damping: 44, mass: 0.6 };
+const TIP_W = 150;
 
-/** Andamento nel tempo: linea + crosshair e tooltip al passaggio (mouse, tocco o tastiera). */
+/**
+ * Andamento nel tempo: linea + crosshair e tooltip al passaggio (mouse, tocco o tastiera). Il valore mostrato è
+ * sempre quello di un punto vero; crosshair, punto e tooltip ci arrivano con una molla (Motion), e la parte di
+ * linea dopo il cursore si attenua, così si legge "fin qui". Con "riduci movimento" saltano senza molla.
+ */
 /** `threshold`: una linea tratteggiata orizzontale (es. la soglia sotto cui avvisare). */
 export function TrendChart({ points, unit = "eur", label, slot = 1, threshold = null }: { points: Point[]; unit?: Unit; label: string; slot?: 1 | 2 | 3 | 4 | "debt"; threshold?: number | null }) {
   const eur = (n: number) => FORMAT[unit].tick.format(n);
   const eurFull = (n: number) => FORMAT[unit].full.format(n);
   const ref = useRef<HTMLDivElement>(null);
   // Sfumatura sotto la linea: un id per grafico, il colore viene dal CSS (stop-color)
-  const fillId = `tf${useId().replace(/\W/g, "")}`;
+  const uid = useId().replace(/\W/g, "");
+  const fillId = `tf${uid}`;
+  const maskId = `tm${uid}`;
+  const reduce = useReducedMotion();
+  const sx = useSpring(0, SPRING);
+  const sy = useSpring(0, SPRING);
+  const was = useRef(false);
   const [width, setWidth] = useState(640);
   const [hover, setHover] = useState<number | null>(null);
 
@@ -72,6 +86,28 @@ export function TrendChart({ points, unit = "eur", label, slot = 1, threshold = 
     return { x, y, ticks, path, area, iw, ih };
   }, [points, width, unit, threshold]);
 
+  // Il primo punto toccato compare lì dov'è; dopo, la molla porta da un punto all'altro
+  useEffect(() => {
+    if (hover === null) {
+      was.current = false;
+      return;
+    }
+    const tx = geo.x(hover);
+    const ty = geo.y(points[hover].value);
+    if (!was.current || reduce) {
+      sx.jump(tx);
+      sy.jump(ty);
+    } else {
+      sx.set(tx);
+      sy.set(ty);
+    }
+    was.current = true;
+  }, [hover, geo, points, reduce, sx, sy]);
+
+  const tipX = useTransform(sx, (v) => Math.min(width - TIP_W, Math.max(0, v - TIP_W / 2)));
+  // Sopra il punto, lasciandolo scoperto; se non c'è spazio, sotto
+  const tipY = useTransform(sy, (v) => (v - 72 >= 0 ? v - 72 : v + 16));
+
   const pick = (clientX: number) => {
     const rect = ref.current?.getBoundingClientRect();
     if (!rect || points.length === 0) return;
@@ -106,6 +142,11 @@ export function TrendChart({ points, unit = "eur", label, slot = 1, threshold = 
             <stop className="trend-stop" offset="0" />
             <stop className="trend-stop end" offset="1" />
           </linearGradient>
+          {/* Dopo il cursore la linea resta, ma in tono minore (la maschera segue la stessa molla) */}
+          <mask id={maskId} maskUnits="userSpaceOnUse" x={0} y={0} width={width} height={H}>
+            <rect width={width} height={H} fill="#fff" />
+            {h && <motion.rect className="trend-veil" width={width} height={H} fill="#3a3a3a" style={{ x: sx }} />}
+          </mask>
         </defs>
         {geo.ticks.map((t) => (
           <g key={t}>
@@ -116,25 +157,24 @@ export function TrendChart({ points, unit = "eur", label, slot = 1, threshold = 
         <text className="tick" x={PAD.left} y={H - 6}>{when(first.date)}</text>
         {points.length > 1 && <text className="tick" x={width - PAD.right} y={H - 6} textAnchor="end">{when(last.date)}</text>}
         {threshold !== null && <line className="trend-threshold" x1={PAD.left} x2={width - PAD.right} y1={geo.y(threshold)} y2={geo.y(threshold)} />}
-        <path className="trend-area" d={geo.area} fill={`url(#${fillId})`} />
-        {/* pathLength 1: la linea si disegna da sinistra (globals.css), qualunque sia la sua lunghezza */}
-        <path className="trend-line" d={geo.path} pathLength={1} />
+        <g mask={`url(#${maskId})`}>
+          <path className="trend-area" d={geo.area} fill={`url(#${fillId})`} />
+          {/* pathLength 1: la linea si disegna da sinistra (globals.css), qualunque sia la sua lunghezza */}
+          <path className="trend-line" d={geo.path} pathLength={1} />
+        </g>
         {h && (
           <>
-            <line className="crosshair" x1={geo.x(hover!)} x2={geo.x(hover!)} y1={PAD.top} y2={PAD.top + geo.ih} />
-            <circle className="trend-dot" cx={geo.x(hover!)} cy={geo.y(h.value)} r={4.5} />
+            <motion.line className="crosshair" x1={0} x2={0} y1={PAD.top} y2={PAD.top + geo.ih} style={{ x: sx }} />
+            <motion.circle className="trend-dot" cx={0} cy={0} r={4.5} style={{ x: sx, y: sy }} />
           </>
         )}
         {!h && <circle className="trend-dot trend-last" cx={geo.x(points.length - 1)} cy={geo.y(last.value)} r={4} />}
       </svg>
       {h && (
-        <div
-          className="tooltip"
-          style={{ translate: `${Math.min(width - 150, Math.max(0, geo.x(hover!) - 70))}px ${Math.max(0, geo.y(h.value) - 58)}px` }}
-        >
+        <motion.div className="tooltip" style={{ x: tipX, y: tipY }}>
           <div className="tooltip-date">{when(h.date, true)}</div>
           <div className="tooltip-value">{eurFull(h.value)}</div>
-        </div>
+        </motion.div>
       )}
     </div>
   );

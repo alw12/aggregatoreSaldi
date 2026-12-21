@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { FlowChart, HoldingBars } from "@/app/charts";
 import { CountUp } from "@/app/count-up";
+import { FactsTrack, YearLead, type LeadPart } from "./year-story";
 import { Delta } from "@/app/delta";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
@@ -23,13 +24,31 @@ const pct = (n: number) => new Intl.NumberFormat("it-IT", { style: "percent", ma
 const dayLong = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", timeZone: "UTC" });
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** La frase d'apertura dell'anno, a pezzi: gli importi in grassetto. */
+function lead(year: string, partial: boolean, t: { income: number; spending: number; saved: number; rate: number | null }): LeadPart[] {
+  const parts: LeadPart[] = [
+    { text: `Nel ${year}${partial ? ", finora," : ""} sono entrati ` },
+    { text: eur0(t.income), strong: true },
+    { text: " e ne sono usciti " },
+    { text: eur0(t.spending), strong: true },
+  ];
+  if (t.saved > 0) {
+    parts.push({ text: ": hai messo da parte " }, { text: eur0(t.saved), strong: true });
+    parts.push({ text: t.rate !== null ? `, il ${pct(t.rate)} di quello che hai guadagnato.` : "." });
+  } else {
+    parts.push({ text: ": hai speso " }, { text: eur0(Math.abs(t.saved)), strong: true }, { text: " più di quanto è entrato." });
+  }
+  return parts;
+}
+
 /** Una scheda del riepilogo: un numero e una frase. */
-function Fact({ icon, label, value, sub, href }: { icon: IconName; label: string; value: string; sub?: React.ReactNode; href?: string }) {
+/** `money`: il valore è un importo (si sfoca con "nascondi importi"). */
+function Fact({ icon, label, value, sub, href, money }: { icon: IconName; label: string; value: string; sub?: React.ReactNode; href?: string; money?: boolean }) {
   const body = (
     <>
       <span className="yr-icon" aria-hidden><Icon name={icon} size={18} /></span>
       <span className="yr-label">{label}</span>
-      <span className="yr-value">{value}</span>
+      <span className={`yr-value${money ? " yr-money" : ""}`}>{value}</span>
       {sub && <span className="yr-sub">{sub}</span>}
     </>
   );
@@ -67,6 +86,26 @@ export default async function YearPage({ searchParams }: PageProps<"/anno">) {
   const r = year ? yearReview(moves, year, today, cat, history) : null;
   const t = r?.totals;
   const topCat = r?.categories.find((c) => c.key !== "altro") ?? null;
+
+  // Le schede, nell'ordine in cui si raccontano (solo quelle che hanno qualcosa da dire)
+  const facts: React.ReactNode[] = [];
+  if (r) {
+    if (r.bestMonth && r.bestMonth.saved > 0)
+      facts.push(<Fact key="best" icon="trophy" label="Il mese migliore" value={cap(monthLong(r.bestMonth.month))} sub={<>{eur0(r.bestMonth.saved)} messi da parte</>} href={`/report?mese=${r.bestMonth.month}`} />);
+    if (r.priciestMonth)
+      facts.push(<Fact key="pricy" icon="card" label="Il mese più caro" value={cap(monthLong(r.priciestMonth.month))} sub={<>{eur0(r.priciestMonth.spending)} di uscite</>} href={`/report?mese=${r.priciestMonth.month}`} />);
+    if (topCat)
+      facts.push(<Fact key="cat" icon="tag" label="La categoria più cara" value={topCat.label} sub={<>{eur0(topCat.total)}, il {pct(topCat.share)} delle spese</>} href={`/movimenti?cat=${topCat.key}`} />);
+    if (r.frequent)
+      facts.push(<Fact key="freq" icon="pin" label="Dove sei andato più spesso" value={r.frequent.party} sub={<>{r.frequent.count} volte, {eur0(r.frequent.total)} in tutto</>} href={`/movimenti?q=${encodeURIComponent(r.frequent.party)}`} />);
+    if (r.biggest)
+      facts.push(<Fact key="big" money icon="receipt" label="La spesa più grande" value={eur0(r.biggest.amount)} sub={<>{r.biggest.party}, il {dayLong(r.biggest.date)} · {CATEGORIES[r.biggest.category].label}</>} />);
+    if (r.subscriptions > 0)
+      facts.push(<Fact key="subs" money icon="repeat" label="Abbonamenti" value={eur0(r.subscriptions)} sub="pagati nell’anno" href="/abbonamenti" />);
+    facts.push(<Fact key="count" icon="cart" label="Spese" value={String(r.purchases)} sub={<>{eur0(r.perDay)} al giorno in media</>} />);
+    if (r.weekday && r.weekday.share > 0.17)
+      facts.push(<Fact key="day" icon="calendar" label="Il giorno in cui spendi di più" value={cap(r.weekday.name)} sub={<>il {pct(r.weekday.share)} delle spese</>} />);
+  }
 
   return (
     <main className="container">
@@ -148,24 +187,11 @@ export default async function YearPage({ searchParams }: PageProps<"/anno">) {
           </div>
           {r.prev && <p className="chart-note">Le frecce sono rispetto allo stesso tratto del {Number(r.year) - 1}.</p>}
 
-          <div className="yr-facts">
-            {r.bestMonth && r.bestMonth.saved > 0 && (
-              <Fact icon="trophy" label="Il mese migliore" value={cap(monthLong(r.bestMonth.month))} sub={<>{eur0(r.bestMonth.saved)} messi da parte</>} href={`/report?mese=${r.bestMonth.month}`} />
-            )}
-            {r.priciestMonth && (
-              <Fact icon="card" label="Il mese più caro" value={cap(monthLong(r.priciestMonth.month))} sub={<>{eur0(r.priciestMonth.spending)} di uscite</>} href={`/report?mese=${r.priciestMonth.month}`} />
-            )}
-            {topCat && <Fact icon="tag" label="La categoria più cara" value={topCat.label} sub={<>{eur0(topCat.total)}, il {pct(topCat.share)} delle spese</>} href={`/movimenti?cat=${topCat.key}`} />}
-            {r.frequent && (
-              <Fact icon="pin" label="Dove sei andato più spesso" value={r.frequent.party} sub={<>{r.frequent.count} volte, {eur0(r.frequent.total)} in tutto</>} href={`/movimenti?q=${encodeURIComponent(r.frequent.party)}`} />
-            )}
-            {r.biggest && (
-              <Fact icon="receipt" label="La spesa più grande" value={eur0(r.biggest.amount)} sub={<>{r.biggest.party}, il {dayLong(r.biggest.date)} · {CATEGORIES[r.biggest.category].label}</>} />
-            )}
-            {r.subscriptions > 0 && <Fact icon="repeat" label="Abbonamenti" value={eur0(r.subscriptions)} sub="pagati nell’anno" href="/abbonamenti" />}
-            <Fact icon="cart" label="Spese" value={String(r.purchases)} sub={<>{eur0(r.perDay)} al giorno in media</>} />
-            {r.weekday && r.weekday.share > 0.17 && <Fact icon="calendar" label="Il giorno in cui spendi di più" value={cap(r.weekday.name)} sub={<>il {pct(r.weekday.share)} delle spese</>} />}
-          </div>
+          <YearLead parts={lead(r.year, !!r.partial, t)} />
+
+          <FactsTrack count={facts.length}>
+            <div className="yr-facts">{facts}</div>
+          </FactsTrack>
 
           {r.months.length > 1 && (
             <section className="card chart-card">

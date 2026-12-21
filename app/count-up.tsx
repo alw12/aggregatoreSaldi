@@ -3,13 +3,16 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const FMT = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" });
+const EASE = "cubic-bezier(.22, 1, .36, 1)";
+const DIGITS = "0123456789";
 
-/** Importo diviso in parte intera e centesimi (questi in tono minore). */
-function split(value: number): [string, string] {
+/** I caratteri dell'importo, con il punto in cui cominciano i centesimi (in tono minore). */
+function chars(value: number): { text: string[]; cents: number } {
   const parts = FMT.formatToParts(value);
   const i = parts.findIndex((p) => p.type === "decimal");
-  if (i === -1) return [parts.map((p) => p.value).join(""), ""];
-  return [parts.slice(0, i).map((p) => p.value).join(""), parts.slice(i).map((p) => p.value).join("")];
+  const head = (i === -1 ? parts : parts.slice(0, i)).map((p) => p.value).join("");
+  const tail = i === -1 ? "" : parts.slice(i).map((p) => p.value).join("");
+  return { text: [...head, ...tail], cents: [...head].length };
 }
 
 const noop = () => () => {};
@@ -27,55 +30,64 @@ function firstTimeHere(): boolean {
 }
 
 /**
- * Il totale grande. Al primo disegno è già quello giusto (anche senza JavaScript); quando cambia,
- * per esempio con l'aggiornamento automatico della Panoramica, scorre dal vecchio al nuovo valore.
- * Arrivando su una pagina dal menu (la prima volta nella sessione) sale da zero: lì la pagina è disegnata
- * dal browser, quindi la cifra non lampeggia. Al caricamento completo no, perché è già sullo schermo.
+ * Il totale grande, come un contatore meccanico: ogni cifra è un rullo da 0 a 9 che scorre fino al suo valore.
+ * Al primo disegno è già quello giusto (anche senza JavaScript: il rullo è fermo sulla cifra giusta). I rulli
+ * girano quando il valore cambia (aggiornamento automatico della Panoramica: si vede *quali* cifre sono
+ * cambiate) e, la prima volta nella sessione che arrivi sulla pagina dal menu, partono da zero, da destra a
+ * sinistra a 40 ms l'uno dall'altro. Solo transform (il rullo scorre del 10% della sua altezza per cifra);
+ * con "riduci movimento" niente rulli. Gli screen reader leggono l'importo intero, non i rulli.
  */
 export function CountUp({ value }: { value: number }) {
-  const head = useRef<HTMLSpanElement>(null);
-  const tail = useRef<HTMLSpanElement>(null);
-  const shown = useRef<number | null>(null);
+  const root = useRef<HTMLSpanElement>(null);
+  const prev = useRef<string[] | null>(null);
   // false durante l'idratazione della pagina arrivata dal server, true se il componente nasce nel browser
-  // (lo stato tiene il valore del primo disegno: dopo l'idratazione diventerebbe true)
   const inBrowser = useSyncExternalStore(noop, () => true, () => false);
   const [clientMount] = useState(inBrowser);
+  const { text, cents } = chars(value);
 
   useLayoutEffect(() => {
-    const paint = (n: number) => {
-      const [h, t] = split(n);
-      if (head.current) head.current.textContent = h;
-      if (tail.current) tail.current.textContent = t;
-      shown.current = n;
-    };
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const first = shown.current === null;
-    const from = first ? (clientMount && !reduce && value !== 0 && firstTimeHere() ? 0 : null) : shown.current;
-    if (from === null || from === value || reduce) {
-      paint(value);
-      return;
-    }
-    const t0 = performance.now();
-    const D = first ? 1100 : 900;
-    let raf = 0;
-    const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / D);
-      paint(from + (value - from) * (1 - (1 - k) ** 3));
-      if (k < 1) raf = requestAnimationFrame(step);
-    };
-    paint(from);
-    raf = requestAnimationFrame(step);
-    return () => {
-      cancelAnimationFrame(raf);
-      paint(value);
-    };
-  }, [value, clientMount]);
+    const el = root.current;
+    const before = prev.current;
+    prev.current = text;
+    if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches || !el.animate) return;
+    // Da dove parte ogni rullo: la cifra di prima nella stessa posizione da destra, o zero
+    const first = before === null;
+    if (first && !(clientMount && value !== 0 && firstTimeHere())) return;
+    const strips = [...el.querySelectorAll<HTMLElement>(".odo-strip")];
+    const old = before ? before.filter((c) => DIGITS.includes(c)) : [];
+    // Niente pulizia all'uscita dell'effetto: in sviluppo React lo esegue due volte e fermerebbe i rulli.
+    // Un rullo ancora in corsa viene sostituito quando ne parte uno nuovo.
+    strips.forEach((s, k) => {
+      const to = Number(s.dataset.d);
+      const fromRight = strips.length - 1 - k;
+      const was = first ? 0 : Number(old[old.length - 1 - fromRight] ?? 0);
+      if (was === to && !first) return;
+      s.getAnimations().forEach((a) => a.cancel());
+      s.animate([{ transform: `translateY(${-was * 10}%)` }, { transform: `translateY(${-to * 10}%)` }], {
+        duration: first ? 800 : 700,
+        delay: fromRight * 40,
+        easing: EASE,
+        fill: "backwards",
+      });
+    });
+    // Solo quando cambia la cifra mostrata
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text.join(""), clientMount]);
 
-  const [h, t] = split(value);
   return (
-    <>
-      <span ref={head}>{h}</span>
-      <span ref={tail} className="cents">{t}</span>
-    </>
+    <span ref={root} className="odo">
+      <span className="sr-only">{FMT.format(value)}</span>
+      {text.map((c, i) => {
+        const cls = i >= cents ? "cents" : undefined;
+        if (!DIGITS.includes(c)) return <span key={i} className={cls} aria-hidden>{c}</span>;
+        return (
+          <span key={i} className={`odo-d${cls ? ` ${cls}` : ""}`} aria-hidden>
+            <span className="odo-strip" data-d={c} style={{ transform: `translateY(${-Number(c) * 10}%)` }}>
+              {DIGITS.split("").map((d) => <span key={d}>{d}</span>)}
+            </span>
+          </span>
+        );
+      })}
+    </span>
   );
 }

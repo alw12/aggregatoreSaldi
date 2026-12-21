@@ -3,10 +3,11 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { RevealOnView } from "./reveal-on-view";
 
-// Font nel repo (Geist e Geist Mono, OFL): la build non dipende da Google Fonts
+// Due font nel repo (OFL), la build non dipende da Google Fonts (DESIGN.md, "Design system"):
+// Geist per il testo e l'interfaccia, Newsreader (serif con cifre tabellari) per titoli e cifre grandi,
+// come un estratto conto stampato
 const sans = localFont({ src: "./fonts/Geist-Variable.woff2", weight: "100 900", variable: "--font-sans", display: "swap" });
-// Mono per date, meta e i segni del libretto (+ − =)
-const mono = localFont({ src: "./fonts/GeistMono-Variable.woff2", weight: "100 900", variable: "--font-mono", display: "swap" });
+const display = localFont({ src: "./fonts/Newsreader-Variable.woff2", weight: "200 800", variable: "--font-display", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Saldi",
@@ -23,14 +24,14 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover", // la barra in basso usa env(safe-area-inset-bottom)
-  themeColor: "#0a0b11", // il fondo blu notte dell'app (--bg in globals.css)
+  themeColor: "#0f0e0d", // il fondo inchiostro dell'app (--bg in globals.css)
   colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // data-private è impostato dallo script prima di React
-    <html lang="it" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
+    <html lang="it" className={`${sans.variable} ${display.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: PRIVACY_BOOT }} />
       </head>
