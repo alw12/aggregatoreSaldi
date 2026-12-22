@@ -3,7 +3,7 @@ import { AddFold } from "@/app/add-fold";
 import { Nav } from "@/app/nav";
 import { loadCards, type CreditCardView } from "@/lib/cards";
 import { Meter } from "@/app/charts";
-import { TiltCard } from "@/app/tilt-card";
+import { PayCard } from "@/app/pay-card";
 import { HeroCard } from "@/app/screen-ui";
 import { todayRome } from "@/lib/history";
 import { dueLabel } from "@/lib/screen-view";
@@ -60,25 +60,17 @@ export default async function CardsPage({ searchParams }: PageProps<"/carte">) {
         <div className="cards-grid">
           {cards.map((c, i) => (
             <section key={c.id} className="card card-item" aria-label={c.name}>
-              <TiltCard className={`pay-card v${(i % 3) + 1}`}>
-                <div className="pay-card-top">
-                  <span className="pay-card-name">{c.name}</span>
-                  <span className="pay-card-chip" aria-hidden />
-                </div>
-                <span className="pay-card-num">{c.last4 ? `•••• ${c.last4}` : "•••• ••••"}</span>
-                <div className="pay-card-figs">
-                  <span>
-                    <small>Speso</small>
-                    <strong>{eur(c.balance)}</strong>
-                  </span>
-                  {c.available !== null && (
-                    <span className="avail">
-                      <small>Disponibile</small>
-                      <strong>{eur(c.available)}</strong>
-                    </span>
-                  )}
-                </div>
-              </TiltCard>
+              <PayCard
+                id={c.id}
+                href="/spese-carte"
+                hint="quanto ci spendi"
+                i={i}
+                name={c.name}
+                last4={c.last4}
+                label="Speso"
+                amount={eur(c.balance)}
+                available={c.available !== null ? eur(c.available) : null}
+              />
 
               <div className="card-facts">
                 {c.limit !== null && <Meter used={c.balance} limit={c.limit} label={`Plafond usato di ${c.name}`} />}

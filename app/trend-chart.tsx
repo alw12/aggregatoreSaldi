@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { motion, useReducedMotion, useSpring, useTransform } from "motion/react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { animate, motion, useReducedMotion, useSpring, useTransform } from "motion/react";
+import { lerpYs, resample } from "@/lib/motion";
 
 type Point = { date: string; value: number };
 type Unit = "eur" | "pct";
@@ -30,11 +31,16 @@ const PAD = { top: 12, right: 12, bottom: 24, left: 64 };
 /** Il cursore scivola da un punto all'altro con una molla: rapido, senza rimbalzo visibile. */
 const SPRING = { stiffness: 520, damping: 44, mass: 0.6 };
 const TIP_W = 150;
+const BASE = H - PAD.bottom;
+
+const lineOf = (xs: number[], ys: number[]) => xs.map((x, i) => `${i ? "L" : "M"}${x.toFixed(1)},${ys[i].toFixed(1)}`).join("");
+const areaOf = (xs: number[], line: string) => `${line}L${xs[xs.length - 1].toFixed(1)},${BASE}L${xs[0].toFixed(1)},${BASE}Z`;
 
 /**
  * Andamento nel tempo: linea + crosshair e tooltip al passaggio (mouse, tocco o tastiera). Il valore mostrato è
  * sempre quello di un punto vero; crosshair, punto e tooltip ci arrivano con una molla (Motion), e la parte di
- * linea dopo il cursore si attenua, così si legge "fin qui". Con "riduci movimento" saltano senza molla.
+ * linea dopo il cursore si attenua, così si legge "fin qui". Quando cambiano i dati (un altro periodo, un punto nuovo)
+ * la linea si trasforma da quella di prima invece di ridisegnarsi. Con "riduci movimento" tutto salta senza molla.
  */
 /** `threshold`: una linea tratteggiata orizzontale (es. la soglia sotto cui avvisare). */
 export function TrendChart({ points, unit = "eur", label, slot = 1, threshold = null }: { points: Point[]; unit?: Unit; label: string; slot?: 1 | 2 | 3 | 4 | "debt"; threshold?: number | null }) {
@@ -81,10 +87,37 @@ export function TrendChart({ points, unit = "eur", label, slot = 1, threshold = 
     const x = (i: number) => PAD.left + (points.length === 1 ? iw / 2 : (i / (points.length - 1)) * iw);
     const y = (v: number) => PAD.top + (1 - (v - lo) / (hi - lo)) * ih;
     const ticks = [lo + (hi - lo) * 0.15, (lo + hi) / 2, hi - (hi - lo) * 0.15];
-    const path = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join("");
-    const area = `${path}L${x(points.length - 1).toFixed(1)},${PAD.top + ih}L${x(0).toFixed(1)},${PAD.top + ih}Z`;
-    return { x, y, ticks, path, area, iw, ih };
+    const xs = points.map((_, i) => x(i));
+    const ys = points.map((p) => y(p.value));
+    const path = lineOf(xs, ys);
+    return { x, y, ticks, xs, ys, path, area: areaOf(xs, path), iw, ih };
   }, [points, width, unit, threshold]);
+
+  // La linea a schermo in questo momento: da lì riparte la prossima trasformazione, anche se una è a metà
+  const line = useRef<SVGPathElement>(null);
+  const area = useRef<SVGPathElement>(null);
+  const end = useRef<SVGCircleElement>(null);
+  const shown = useRef<{ data: string; ys: number[] } | null>(null);
+  const data = points.map((p) => `${p.date}:${p.value}`).join();
+  useLayoutEffect(() => {
+    const before = shown.current;
+    const draw = (ys: number[]) => {
+      shown.current = { data, ys };
+      const d = lineOf(geo.xs, ys);
+      line.current?.setAttribute("d", d);
+      area.current?.setAttribute("d", areaOf(geo.xs, d));
+      end.current?.setAttribute("cy", ys[ys.length - 1].toFixed(1));
+    };
+    // Stessi dati (primo disegno, larghezza cambiata): la linea è già al suo posto
+    if (!before || before.data === data || reduce) {
+      draw(geo.ys);
+      return;
+    }
+    const from = resample(before.ys, geo.ys.length);
+    draw(from);
+    const run = animate(0, 1, { duration: 0.32, ease: [0.22, 1, 0.36, 1], onUpdate: (t) => draw(lerpYs(from, geo.ys, t)) });
+    return () => run.stop();
+  }, [data, geo, reduce]);
 
   // Il primo punto toccato compare lì dov'è; dopo, la molla porta da un punto all'altro
   useEffect(() => {
@@ -158,9 +191,9 @@ export function TrendChart({ points, unit = "eur", label, slot = 1, threshold = 
         {points.length > 1 && <text className="tick" x={width - PAD.right} y={H - 6} textAnchor="end">{when(last.date)}</text>}
         {threshold !== null && <line className="trend-threshold" x1={PAD.left} x2={width - PAD.right} y1={geo.y(threshold)} y2={geo.y(threshold)} />}
         <g mask={`url(#${maskId})`}>
-          <path className="trend-area" d={geo.area} fill={`url(#${fillId})`} />
+          <path ref={area} className="trend-area" d={geo.area} fill={`url(#${fillId})`} />
           {/* pathLength 1: la linea si disegna da sinistra (globals.css), qualunque sia la sua lunghezza */}
-          <path className="trend-line" d={geo.path} pathLength={1} />
+          <path ref={line} className="trend-line" d={geo.path} pathLength={1} />
         </g>
         {h && (
           <>
@@ -168,7 +201,7 @@ export function TrendChart({ points, unit = "eur", label, slot = 1, threshold = 
             <motion.circle className="trend-dot" cx={0} cy={0} r={4.5} style={{ x: sx, y: sy }} />
           </>
         )}
-        {!h && <circle className="trend-dot trend-last" cx={geo.x(points.length - 1)} cy={geo.y(last.value)} r={4} />}
+        {!h && <circle ref={end} className="trend-dot trend-last" cx={geo.x(points.length - 1)} cy={geo.y(last.value)} r={4} />}
       </svg>
       {h && (
         <motion.div className="tooltip" style={{ x: tipX, y: tipY }}>

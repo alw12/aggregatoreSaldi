@@ -4,6 +4,7 @@ import { ProfileAvatar } from "./profile-avatar";
 import { BottomNav } from "./bottom-nav";
 import { Icon } from "./icons";
 import { PrivacyToggle } from "./privacy";
+import { RefreshButton } from "./refresh-button";
 import { SubnavScroll } from "./subnav-scroll";
 import { NAV, hubOf, locate, navDirection } from "./nav-items";
 
@@ -51,12 +52,7 @@ export function Nav({ current }: { current: string }) {
           <Suspense fallback={<ProfileAvatar.Fallback />}>
             <ProfileAvatar />
           </Suspense>
-          <form method="post" action="/api/refresh">
-            <button className="btn btn-quiet icon-btn" type="submit" title="Rileggi saldi e prezzi">
-              <Icon name="refresh" size={20} />
-              <span className="sr-only">Rileggi saldi e prezzi</span>
-            </button>
-          </form>
+          <RefreshButton />
           <form method="post" action="/api/logout">
             <button className="btn btn-quiet icon-btn" type="submit" title="Esci">
               <Icon name="logout" size={20} />

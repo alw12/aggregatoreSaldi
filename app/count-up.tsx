@@ -1,6 +1,8 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
+import { useLayoutEffect, useRef } from "react";
+import { changeTone, digitRolls } from "@/lib/motion";
 
 const FMT = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" });
 const EASE = "cubic-bezier(.22, 1, .36, 1)";
@@ -15,64 +17,52 @@ function chars(value: number): { text: string[]; cents: number } {
   return { text: [...head, ...tail], cents: [...head].length };
 }
 
-const noop = () => () => {};
-
-/** Una volta per sessione per pagina: tornando su una pagina già vista la cifra non riparte da zero. */
-function firstTimeHere(): boolean {
-  try {
-    const key = `saldi:counted:${location.pathname}`;
-    if (sessionStorage.getItem(key)) return false;
-    sessionStorage.setItem(key, "1");
-    return true;
-  } catch {
-    return false;
-  }
-}
+/** L'ultimo totale visto su ogni pagina: solo in memoria, tornando si vede cosa è cambiato nel frattempo. */
+const lastSeen = new Map<string, number>();
 
 /**
- * Il totale grande, come un contatore meccanico: ogni cifra è un rullo da 0 a 9 che scorre fino al suo valore.
- * Al primo disegno è già quello giusto (anche senza JavaScript: il rullo è fermo sulla cifra giusta). I rulli
- * girano quando il valore cambia (aggiornamento automatico della Panoramica: si vede *quali* cifre sono
- * cambiate) e, la prima volta nella sessione che arrivi sulla pagina dal menu, partono da zero, da destra a
- * sinistra a 40 ms l'uno dall'altro. Solo transform (il rullo scorre del 10% della sua altezza per cifra);
- * con "riduci movimento" niente rulli. Gli screen reader leggono l'importo intero, non i rulli.
+ * Il totale grande, come un contatore meccanico: ogni cifra è un rullo da 0 a 9. Girano solo le cifre che cambiano,
+ * da destra a sinistra, e l'importo si accende per un attimo di verde o di rosso (`good`: da che parte è una buona
+ * notizia; "none" per cifre che cambiano perché guardi un altro periodo). Aprendo la pagina il totale è già lì,
+ * fermo: gira se i soldi si sono mossi da quando l'hai visto l'ultima volta. Con "riduci movimento" niente rulli;
+ * con gli importi nascosti niente colore. Gli screen reader leggono l'importo intero, non i rulli.
  */
-export function CountUp({ value }: { value: number }) {
+export function CountUp({ value, good = "up" }: { value: number; good?: "up" | "down" | "none" }) {
   const root = useRef<HTMLSpanElement>(null);
-  const prev = useRef<string[] | null>(null);
-  // false durante l'idratazione della pagina arrivata dal server, true se il componente nasce nel browser
-  const inBrowser = useSyncExternalStore(noop, () => true, () => false);
-  const [clientMount] = useState(inBrowser);
+  const page = usePathname();
+  const prev = useRef<number | null>(null);
   const { text, cents } = chars(value);
 
   useLayoutEffect(() => {
     const el = root.current;
-    const before = prev.current;
-    prev.current = text;
-    if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches || !el.animate) return;
-    // Da dove parte ogni rullo: la cifra di prima nella stessa posizione da destra, o zero
-    const first = before === null;
-    if (first && !(clientMount && value !== 0 && firstTimeHere())) return;
-    const strips = [...el.querySelectorAll<HTMLElement>(".odo-strip")];
-    const old = before ? before.filter((c) => DIGITS.includes(c)) : [];
+    const before = prev.current ?? (good === "none" ? null : lastSeen.get(page)) ?? null;
+    prev.current = value;
+    lastSeen.set(page, value);
+    if (!el || before === null || before === value || !el.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     // Niente pulizia all'uscita dell'effetto: in sviluppo React lo esegue due volte e fermerebbe i rulli.
     // Un rullo ancora in corsa viene sostituito quando ne parte uno nuovo.
-    strips.forEach((s, k) => {
-      const to = Number(s.dataset.d);
-      const fromRight = strips.length - 1 - k;
-      const was = first ? 0 : Number(old[old.length - 1 - fromRight] ?? 0);
-      if (was === to && !first) return;
-      s.getAnimations().forEach((a) => a.cancel());
-      s.animate([{ transform: `translateY(${-was * 10}%)` }, { transform: `translateY(${-to * 10}%)` }], {
-        duration: first ? 800 : 700,
-        delay: fromRight * 40,
+    const strips = [...el.querySelectorAll<HTMLElement>(".odo-strip")];
+    const changed = digitRolls(FMT.format(before), FMT.format(value));
+    let order = changed.filter((from) => from !== null).length;
+    changed.forEach((from, k) => {
+      const strip = strips[k];
+      if (from === null || !strip) return;
+      order--;
+      strip.getAnimations().forEach((a) => a.cancel());
+      strip.animate([{ transform: `translateY(${-from * 10}%)` }, { transform: `translateY(${-Number(strip.dataset.d) * 10}%)` }], {
+        duration: 480,
+        delay: order * 30,
         easing: EASE,
         fill: "backwards",
       });
     });
-    // Solo quando cambia la cifra mostrata
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text.join(""), clientMount]);
+    const tone = good === "none" ? null : changeTone(before, value, good);
+    if (tone && !document.documentElement.dataset.private) {
+      const color = getComputedStyle(el).getPropertyValue(`--${tone}`);
+      const rest = getComputedStyle(el).color;
+      el.animate([{ color }, { color, offset: 0.4 }, { color: rest }], { duration: 1200, easing: "ease" });
+    }
+  }, [value, page, good]);
 
   return (
     <span ref={root} className="odo">

@@ -13,6 +13,9 @@ function refreshAfterFonts() {
   document.fonts?.ready.then(() => ScrollTrigger.refresh());
 }
 
+/** Dove si ferma ogni scheda del mazzo, dal bordo alto (.is-stacked in globals.css). */
+const STACK_TOP = 72;
+
 export type LeadPart = { text: string; strong?: boolean };
 
 /**
@@ -59,8 +62,8 @@ export function YearLead({ parts }: { parts: LeadPart[] }) {
 
 /**
  * Le schede dell'anno. Su schermi larghi la sezione si ferma e le schede scorrono di lato mentre scorri la
- * pagina (una barra sottile dice a che punto sei); su telefono e tablet restano a griglia ed entrano in
- * cascata, 60 ms l'una dall'altra, una volta sola. Con "riduci movimento" niente di tutto questo: la griglia.
+ * pagina (una barra sottile dice a che punto sei); su telefono e tablet si impilano una sull'altra come un
+ * mazzo. Con "riduci movimento" niente di tutto questo: la griglia.
  */
 export function FactsTrack({ count, children }: { count: number; children: ReactNode }) {
   const root = useRef<HTMLElement>(null);
@@ -104,14 +107,21 @@ export function FactsTrack({ count, children }: { count: number; children: React
         return () => el.classList.remove("is-pinned");
       });
 
+      // Telefono e tablet: un mazzo. Ogni scheda si ferma in alto (position: sticky) e quella dopo le sale sopra,
+      // mentre lei arretra: stringe appena e si attenua, seguendo il dito
       mm.add("(max-width: 1023px) and (prefers-reduced-motion: no-preference)", () => {
+        el.classList.add("is-stacked");
         const cards = gsap.utils.toArray<HTMLElement>(".yr-fact", track);
-        gsap.set(cards, { opacity: 0, y: 16 });
-        ScrollTrigger.batch(cards, {
-          start: "top 92%",
-          once: true,
-          onEnter: (batch) => gsap.to(batch, { opacity: 1, y: 0, duration: 0.56, ease: "expo.out", stagger: 0.06, overwrite: true }),
+        cards.slice(0, -1).forEach((card, i) => {
+          gsap.to(card, {
+            scale: 0.94,
+            "--dim": 0.55,
+            ease: "none",
+            scrollTrigger: { trigger: cards[i + 1], start: "top 92%", end: () => `top ${STACK_TOP}px`, scrub: true, invalidateOnRefresh: true },
+          });
         });
+        refreshAfterFonts();
+        return () => el.classList.remove("is-stacked");
       });
     },
     { scope: root },

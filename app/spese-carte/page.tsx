@@ -2,7 +2,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { HeroCard } from "@/app/screen-ui";
-import { TiltCard } from "@/app/tilt-card";
+import { PayCard } from "@/app/pay-card";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
@@ -76,6 +76,8 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
   const billOf = (id: string) => bills.find((b) => b.id === id)!;
   // Le carte che hai aggiunto tu e che non hanno ancora pagamenti
   const added = addedCards(names, numbered.map((s) => s.last4!), manual);
+  // Una carta di credito ha lo stesso colore che ha in Carte di credito, da dove si apre
+  const colorOf = (c: CreditCard | undefined, i: number) => (c ? manual.indexOf(c) : i);
   const cards = numbered.length + added.length + credit.length;
 
   const nameOf = (s: CardSpend) =>
@@ -137,7 +139,7 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
           {numbered.length + added.length > 0 && (
             <div className="cs-list">
               {numbered.map((s, i) => (
-                <CardBlock key={s.key} s={s} i={i} name={nameOf(s)} named={!!(s.last4 && names[s.last4])} credit={manual.find((c) => c.last4 === s.last4) ?? null} linkedTo={(s.last4 && cardAccounts[s.last4]) || null} accounts={accounts} />
+                <CardBlock key={s.key} s={s} i={colorOf(manual.find((c) => c.last4 === s.last4), i)} name={nameOf(s)} named={!!(s.last4 && names[s.last4])} credit={manual.find((c) => c.last4 === s.last4) ?? null} linkedTo={(s.last4 && cardAccounts[s.last4]) || null} accounts={accounts} />
               ))}
               {added.map((a, i) => (
                 <AddedBlock key={a.last4} last4={a.last4} name={a.name} i={numbered.length + i} now={now} spans={spend[0]?.months.length ?? 6} unnumbered={unnumbered.length > 0} linkedTo={cardAccounts[a.last4] ?? null} accounts={accounts} />
@@ -154,7 +156,7 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
               </p>
               <div className="cs-list">
                 {credit.map((c, i) => (
-                  <CreditBlock key={c.id} c={c} b={billOf(c.id)} i={numbered.length + i} />
+                  <CreditBlock key={c.id} c={c} b={billOf(c.id)} i={colorOf(c, i)} />
                 ))}
               </div>
             </>
@@ -201,19 +203,16 @@ function CardBlock({ s, i, name, named, credit, linkedTo, accounts }: { s: CardS
   return (
     <section className="card cs-card" id={`carta-${s.last4}`} aria-label={named || credit ? name : `${name}, carta •••• ${s.last4}`}>
       <div className="cs-visual">
-        <TiltCard className={`pay-card v${(i % 3) + 1}`}>
-          <div className="pay-card-top">
-            <span className="pay-card-name">{name}</span>
-            <span className="pay-card-chip" aria-hidden />
-          </div>
-          <span className="pay-card-num">•••• {s.last4}</span>
-          <div className="pay-card-figs">
-            <span>
-              <small>Speso a {month(now)}</small>
-              <strong>{eur(s.current)}</strong>
-            </span>
-          </div>
-        </TiltCard>
+        <PayCard
+          id={credit?.id}
+          href={credit ? "/carte" : undefined}
+          hint="aggiorna lo speso"
+          i={i}
+          name={name}
+          last4={s.last4}
+          label={`Speso a ${month(now)}`}
+          amount={eur(s.current)}
+        />
         <p className="cs-where">
           {credit ? "Carta di credito" : linkedTo ? "Collegata a" : "Addebita su"} {bankOf(s.account)} · ultimo uso il {day(s.last)}
         </p>
@@ -307,21 +306,9 @@ function CreditBlock({ c, b, i }: { c: CreditCard; b: CardBills; i: number }) {
   const now = b.months.at(-1)!.key;
   const prev = b.months.at(-2)!.key;
   return (
-    <section className={`card cs-card${b.last ? "" : " cs-wait"}`} aria-label={c.name}>
+    <section className={`card cs-card${b.last ? "" : " cs-wait"}`} id={`carta-${c.last4 ?? c.id}`} aria-label={c.name}>
       <div className="cs-visual">
-        <TiltCard className={`pay-card v${(i % 3) + 1}`}>
-          <div className="pay-card-top">
-            <span className="pay-card-name">{c.name}</span>
-            <span className="pay-card-chip" aria-hidden />
-          </div>
-          <span className="pay-card-num">{c.last4 ? `•••• ${c.last4}` : "•••• ••••"}</span>
-          <div className="pay-card-figs">
-            <span>
-              <small>Speso da addebitare</small>
-              <strong>{eur(c.balance)}</strong>
-            </span>
-          </div>
-        </TiltCard>
+        <PayCard id={c.id} href="/carte" hint="aggiorna lo speso" i={i} name={c.name} last4={c.last4} label="Speso da addebitare" amount={eur(c.balance)} />
         <p className="cs-where">Aggiornato il {day(c.updatedAt.slice(0, 10))}</p>
       </div>
       {b.last ? (
@@ -370,19 +357,7 @@ function AddedBlock({ last4, name, i, now, spans, unnumbered, linkedTo, accounts
   return (
     <section className="card cs-card cs-new" id={`carta-${last4}`} aria-label={`${name}, carta •••• ${last4}`}>
       <div className="cs-visual">
-        <TiltCard className={`pay-card v${(i % 3) + 1}`}>
-          <div className="pay-card-top">
-            <span className="pay-card-name">{name}</span>
-            <span className="pay-card-chip" aria-hidden />
-          </div>
-          <span className="pay-card-num">•••• {last4}</span>
-          <div className="pay-card-figs">
-            <span>
-              <small>Speso a {month(now)}</small>
-              <strong>{eur(0)}</strong>
-            </span>
-          </div>
-        </TiltCard>
+        <PayCard i={i} name={name} last4={last4} label={`Speso a ${month(now)}`} amount={eur(0)} />
         <p className="cs-where">{linkedTo ? `Collegata a ${bankOf(linkedTo)}` : "Aggiunta da te"} · ancora nessun pagamento</p>
       </div>
       <div className="cs-body">

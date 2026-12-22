@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Nav } from "./nav";
 
 /**
@@ -184,10 +185,11 @@ function Block({ kind }: { kind: SkBlock }) {
 }
 
 /** La pagina che sta arrivando: testata vera, titolo e blocchi a forma di contenuto. */
-export function PageSkeleton({ current, blocks, title = true }: { current: string; blocks: SkBlock[]; title?: boolean }) {
+export function PageSkeleton({ current, blocks, title = true, lead }: { current: string; blocks: SkBlock[]; title?: boolean; lead?: ReactNode }) {
   return (
     <main className="container" aria-busy="true">
       <Nav current={current} />
+      {lead}
       <div className="skeleton" role="status" aria-label="Caricamento">
         {title && (
           <div className="sk-head">

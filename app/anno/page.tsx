@@ -145,7 +145,7 @@ export default async function YearPage({ searchParams }: PageProps<"/anno">) {
               {r.partial && " finora"}
             </span>
             <div className="hero-value">
-              <CountUp value={t.saved} />
+              <CountUp value={t.saved} good="none" />
             </div>
             <div className="hero-chips">
               {t.rate !== null && t.saved > 0 && <span className="chip">il {pct(t.rate)} delle entrate</span>}
