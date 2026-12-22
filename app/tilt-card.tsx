@@ -5,8 +5,8 @@ import { motion, useMotionTemplate, useReducedMotion, useSpring } from "motion/r
 
 /** Molle morbide: la carta segue il mouse con un po' di peso e torna piatta quando lo lasci. */
 const SPRING = { stiffness: 180, damping: 18, mass: 0.6 };
-const MAX_X = 8; // gradi verso l'alto/basso
-const MAX_Y = 11; // gradi verso destra/sinistra
+const MAX_X = 5; // gradi verso l'alto/basso
+const MAX_Y = 7; // gradi verso destra/sinistra
 
 /**
  * Una carta che s'inclina verso il mouse, con il riflesso (.pay-card::after, --gx/--gy) che segue il puntatore

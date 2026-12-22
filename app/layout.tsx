@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { FIRST_VISIT_BOOT } from "@/lib/motion";
+import { FirstVisit } from "./first-visit";
+import { FoldMotion } from "./fold-motion";
 import { RevealOnView } from "./reveal-on-view";
 
 // Un solo font nel repo (OFL), la build non dipende da Google Fonts (DESIGN.md, "Design system"):
@@ -32,14 +35,16 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // data-private è impostato dallo script prima di React
+    // data-private, data-page e data-fresh sono impostati dallo script prima di React
     <html lang="it" className={sans.variable} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: PRIVACY_BOOT }} />
+        <script dangerouslySetInnerHTML={{ __html: PRIVACY_BOOT + ";" + FIRST_VISIT_BOOT }} />
       </head>
       <body>
         {children}
+        <FirstVisit />
         <RevealOnView />
+        <FoldMotion />
       </body>
     </html>
   );

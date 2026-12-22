@@ -142,7 +142,7 @@ export default async function SubscriptionsPage() {
         <>
           <section className="hero" aria-labelledby="sub-label">
             <span id="sub-label" className="hero-label">Spese fisse, al mese</span>
-            <div className="hero-value"><CountUp value={s.monthly} /></div>
+            <div className="hero-value"><CountUp value={s.monthly} good="down" /></div>
             <div className="hero-chips">
               <span className="chip">{eur(s.yearly)} l’anno</span>
               <span className="chip">{s.items.length === 1 ? "1 spesa fissa" : `${s.items.length} spese fisse`}</span>

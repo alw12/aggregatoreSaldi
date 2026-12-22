@@ -117,10 +117,13 @@
   /* ── Movimento ── */
   --ease: cubic-bezier(.22, 1, .36, 1);
   --ease-in: cubic-bezier(.4, 0, 1, 1);
-  --t-fast: 150ms;
-  --t-ui: 220ms;
-  --t-enter: 560ms;
-  --stagger: 60ms;
+  --ease-move: cubic-bezier(.65, 0, .35, 1); /* ciò che è già a schermo e si sposta */
+  --t-fast: 130ms;   /* pressione, passaggio, colori */
+  --t-ui: 200ms;     /* pagine, menu, righe che si aprono */
+  --t-move: 280ms;   /* la voce accesa e la carta che cambiano posto */
+  --t-enter: 300ms;  /* sezioni che entrano scorrendo */
+  --t-draw: 480ms;   /* grafici, barre e anelli, alla prima visita */
+  --stagger: 40ms;
 }
 
 /* ── Tema chiaro: fondo grigio perla, carte bianche con un'ombra appena accennata ── */
@@ -667,9 +670,9 @@ a.tile-link:hover { text-decoration: none; background: var(--raised); }
 .group > summary::after {
   content: ""; flex: none; width: 8px; height: 8px; margin-left: var(--sp-1);
   border-right: 1.5px solid var(--faint); border-bottom: 1.5px solid var(--faint);
-  transform: rotate(45deg) translateY(-3px); transition: transform .15s;
+  transform: rotate(45deg) translateY(-3px); transition: transform var(--t-ui) var(--ease);
 }
-.group[open] > summary::after { transform: rotate(225deg) translate(-2px, -1px); }
+.group[open]:not([data-closing]) > summary::after { transform: rotate(225deg) translate(-2px, -1px); }
 .group > summary > :first-child { flex: 1; min-width: 0; }
 .group:hover { border-color: var(--faint); }
 .group > .account, .group > .err, .group > .group-note { margin: 0 var(--sp-6); }
@@ -776,6 +779,15 @@ a.tile-link:hover { text-decoration: none; background: var(--raised); }
 .yr-story.is-pinned .yr-icon { margin-bottom: auto; }
 .yr-story.is-pinned .yr-value { font-size: var(--fs-32); line-height: 1.15; }
 .yr-story.is-pinned .yr-progress { display: block; height: 2px; margin-top: var(--sp-6); background: var(--border); border-radius: var(--round); overflow: hidden; }
+.yr-story.is-stacked .yr-facts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+.yr-story.is-stacked .yr-fact {
+  --dim: 0; position: sticky; top: 72px; min-height: 260px; padding: var(--sp-6); justify-content: flex-end;
+  transform-origin: center top; box-shadow: var(--shadow);
+}
+/* Arretrando si spegne verso il fondo, senza diventare trasparente: sotto c'è un'altra scheda */
+.yr-story.is-stacked .yr-fact::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--bg); opacity: var(--dim); pointer-events: none; }
+.yr-story.is-stacked .yr-icon { width: 40px; height: 40px; margin-bottom: auto; }
+.yr-story.is-stacked .yr-value { font-size: var(--fs-32); line-height: 1.15; }
 .yr-progress > span { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); }
 .tx-tag { font-size: var(--fs-12); font-weight: 500; padding: 0 var(--sp-2); border-radius: var(--round); background: var(--raised); color: var(--muted); margin-left: var(--sp-2); }
 /* Etichette: pastiglie sul movimento e modulo per aggiungerne */
@@ -1264,7 +1276,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 .tools .icon-btn[aria-pressed="true"] { background: var(--sunken); color: var(--accent-fg); }
 .tools .icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.subnav-link, .navgroup-link, .tab { transition: background .2s, color .2s; }
+.navgroup-link { transition: color var(--t-fast) var(--ease); }
 
 /* ── Panoramica: azioni rapide, una riga di scorciatoie sotto il totale (secondarie: il totale resta l'idea forte) ── */
 .quick-actions {
@@ -1384,10 +1396,10 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 }
 .add-plus::before, .add-plus::after {
   content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 2px; margin: 0 0 0 calc(-1 * var(--sp-2));
-  border-radius: var(--radius-sm); background: currentColor; transition: transform .25s var(--ease);
+  border-radius: var(--radius-sm); background: currentColor; transition: transform var(--t-ui) var(--ease);
 }
 .add-plus::after { transform: rotate(90deg); }
-.add-fold[open] .add-plus::after { transform: rotate(0deg); }
+.add-fold[open]:not([data-closing]) .add-plus::after { transform: rotate(0deg); }
 .add-fold[open] > summary { padding-bottom: var(--sp-2); }
 .add-body { padding: 0 var(--sp-6) var(--sp-6); }
 .add-body > .form-grid > .form-hint:first-child { margin-top: 0; }
@@ -1448,18 +1460,16 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 
 
 /* ── Tra le pagine (app/template.tsx) ─────────────────────
-   La pagina che esce sfuma via, quella che entra arriva dalla parte giusta: le voci del menu più a destra
+   La pagina che esce sparisce subito, quella che entra arriva di 12 px dalla parte giusta: le voci del menu più a destra
    vanno avanti, quelle più a sinistra tornano indietro. Testata e barra in basso restano ferme; la voce
    accesa scivola sulla nuova voce. Con "riduci movimento" non si anima niente. */
 ::view-transition { pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
   ::view-transition-group(root) { animation-duration: 0s; }
-  ::view-transition-old(.page-fade) { animation: 120ms ease-in both vt-fade-out; }
-  ::view-transition-new(.page-fade) { animation: 260ms 60ms var(--ease) both vt-fade-in; }
-  ::view-transition-old(.nav-forward) { --vt-x: -32px; animation: 140ms ease-in both vt-fade-out, 340ms var(--ease) both vt-slide-out; }
-  ::view-transition-new(.nav-forward) { --vt-x: 40px; animation: 260ms 90ms ease-out both vt-fade-in, 420ms var(--ease) both vt-slide-in; }
-  ::view-transition-old(.nav-back) { --vt-x: 32px; animation: 140ms ease-in both vt-fade-out, 340ms var(--ease) both vt-slide-out; }
-  ::view-transition-new(.nav-back) { --vt-x: -40px; animation: 260ms 90ms ease-out both vt-fade-in, 420ms var(--ease) both vt-slide-in; }
+  ::view-transition-old(.page-fade), ::view-transition-old(.nav-forward), ::view-transition-old(.nav-back) { animation: 90ms var(--ease) both vt-fade-out; }
+  ::view-transition-new(.page-fade) { animation: var(--t-ui) var(--ease) both vt-fade-in; }
+  ::view-transition-new(.nav-forward) { --vt-x: 12px; animation: var(--t-ui) var(--ease) both vt-fade-in, var(--t-ui) var(--ease) both vt-slide-in; }
+  ::view-transition-new(.nav-back) { --vt-x: -12px; animation: var(--t-ui) var(--ease) both vt-fade-in, var(--t-ui) var(--ease) both vt-slide-in; }
 
   /* Testata e barra: ferme, sopra la pagina che scorre */
   ::view-transition-group(masthead), ::view-transition-group(tabbar) { animation: none; z-index: 100; }
@@ -1468,18 +1478,18 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 
   /* La voce accesa: si sposta e si allarga sulla nuova, il testo sfuma dall'una all'altra */
   ::view-transition-group(nav-group), ::view-transition-group(nav-sub), ::view-transition-group(nav-hub), ::view-transition-group(nav-tab) {
-    z-index: 101; animation-duration: 380ms; animation-timing-function: var(--ease);
+    z-index: 101; animation-duration: var(--t-move); animation-timing-function: var(--ease);
   }
-  /* La lente della barra in basso scivola come una molla: supera appena la voce e torna */
-  ::view-transition-group(nav-tab) { animation-duration: 520ms; animation-timing-function: linear(0, .009, .035 2.1%, .141 4.4%, .723 12.9%, .938 16.7%, 1.017 19.4%, 1.067, 1.099 24.3%, 1.108 26%, 1.104, 1.089 30.4%, 1.019 39.5%, .997 43.7%, .986 47.6%, .992 58.5%, 1.001 71.8%, 1); }
+  /* La carta toccata cambia posto e misura (app/pay-card.tsx) */
+  ::view-transition-group(.card-morph) { z-index: 10; animation-duration: var(--t-move); animation-timing-function: var(--ease-move); }
+  ::view-transition-old(.card-morph), ::view-transition-new(.card-morph) { height: 100%; animation-duration: var(--t-ui); }
   ::view-transition-old(nav-group), ::view-transition-new(nav-group), ::view-transition-old(nav-sub), ::view-transition-new(nav-sub),
   ::view-transition-old(nav-hub), ::view-transition-new(nav-hub), ::view-transition-old(nav-tab), ::view-transition-new(nav-tab) {
-    height: 100%; animation-duration: 240ms;
+    height: 100%; animation-duration: var(--t-ui);
   }
 }
 @keyframes vt-fade-out { to { opacity: 0; } }
 @keyframes vt-fade-in { from { opacity: 0; } }
-@keyframes vt-slide-out { to { translate: var(--vt-x) 0; } }
 @keyframes vt-slide-in { from { translate: var(--vt-x) 0; } }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
@@ -1501,15 +1511,15 @@ html:has(.pv[open]) { overflow: hidden; }
   position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none;
   margin: 0; padding: 0; border: 0; background: color-mix(in srgb, var(--bg) 92%, transparent); color: var(--text);
   display: flex; flex-direction: column; overscroll-behavior: contain;
-  opacity: 0; transform: translateY(18px) scale(.985);
-  transition: opacity .22s ease, transform .34s var(--ease), overlay .34s allow-discrete, display .34s allow-discrete;
+  opacity: 0; transform: translateY(12px) scale(.985);
+  transition: opacity var(--t-ui) var(--ease), transform var(--t-ui) var(--ease), overlay var(--t-ui) allow-discrete, display var(--t-ui) allow-discrete;
 }
 .pv:not([open]) { display: none; }
 .pv[open] { opacity: 1; transform: none; }
-@starting-style { .pv[open] { opacity: 0; transform: translateY(18px) scale(.985); } }
+@starting-style { .pv[open] { opacity: 0; transform: translateY(12px) scale(.985); } }
 .pv::backdrop {
   background: rgb(0 0 0 / 0); backdrop-filter: blur(0);
-  transition: background .3s, backdrop-filter .3s, overlay .34s allow-discrete, display .34s allow-discrete;
+  transition: background var(--t-ui) var(--ease), backdrop-filter var(--t-ui) var(--ease), overlay var(--t-ui) allow-discrete, display var(--t-ui) allow-discrete;
 }
 .pv[open]::backdrop { background: rgb(0 0 0 / .6); backdrop-filter: blur(8px); }
 @starting-style { .pv[open]::backdrop { background: rgb(0 0 0 / 0); backdrop-filter: blur(0); } }
@@ -1523,7 +1533,7 @@ html:has(.pv[open]) { overflow: hidden; }
 }
 @media (min-width: 760px) { .pv-head { padding-top: var(--sp-3); } }
 .pv-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
-.pv-month { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: rise-sm .3s var(--ease); }
+.pv-month { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: rise-sm var(--t-ui) var(--ease); }
 .pv-month:first-letter { text-transform: uppercase; }
 .pv-sub { font-size: var(--fs-12); color: var(--muted); font-variant-numeric: tabular-nums; }
 .pv-arrows { display: flex; gap: var(--sp-1); }
@@ -1540,11 +1550,11 @@ html:has(.pv[open]) { overflow: hidden; }
   background: var(--sunken); -webkit-overflow-scrolling: touch; cursor: zoom-in;
 }
 .pv-scroll.is-zoomed { cursor: zoom-out; }
-.pv-pages { display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); width: max-content; min-width: 100%; animation: pv-swap .36s var(--ease); }
+.pv-pages { display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); width: max-content; min-width: 100%; animation: pv-swap var(--t-ui) var(--ease); }
 .pv-page {
   position: relative; flex: none; background: #fff; border-radius: var(--radius-sm); overflow: hidden;
   box-shadow: var(--shadow);
-  animation: rise .45s calc(var(--i, 0) * 70ms) var(--ease) backwards;
+  animation: rise-sm var(--t-enter) calc(var(--i, 0) * var(--stagger)) var(--ease) backwards;
 }
 .pv-page canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .28s ease; }
 .pv-page canvas.is-drawn { opacity: 1; }
@@ -1554,14 +1564,14 @@ html:has(.pv[open]) { overflow: hidden; }
   animation: shimmer 1.2s var(--ease) infinite alternate;
 }
 .pv-error { max-width: 420px; margin: var(--sp-12) auto; text-align: center; color: var(--muted); display: grid; gap: var(--sp-4); justify-items: center; }
-@keyframes pv-swap { from { opacity: 0; transform: translateX(calc(var(--pv-dir, 0) * 36px)); } }
+@keyframes pv-swap { from { opacity: 0; transform: translateX(calc(var(--pv-dir, 0) * 16px)); } }
 
 .pv-tools {
   position: absolute; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1); border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--raised) 86%, transparent); border: 1px solid var(--border);
   backdrop-filter: blur(16px); box-shadow: var(--shadow-lg);
-  animation: pv-tools-in .4s .08s var(--ease) backwards;
+  animation: pv-tools-in var(--t-ui) var(--ease) backwards;
 }
 .pv-tools .pv-btn { border-radius: var(--radius-sm); }
 .pv-zoom {
@@ -1666,14 +1676,19 @@ html:has(.pv[open]) { overflow: hidden; }
   flex: none; width: 8px; height: 8px; margin: 0 var(--sp-1) 0 calc(-1 * var(--sp-1)); border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint);
   transform: rotate(-45deg);
 }
-.row-fold[open] > summary .row-chev { transform: rotate(45deg); }
+.row-fold[open]:not([data-closing]) > summary .row-chev { transform: rotate(45deg); }
 .row-fold-body { margin: 0 0 var(--sp-3); padding: var(--sp-4) var(--sp-4); background: var(--sunken); border-radius: var(--radius); font-size: var(--fs-14); color: var(--muted); display: grid; gap: var(--sp-2); }
 .row-fold-body strong { color: var(--text); font-weight: 500; }
 .row-fold-body .row-actions { justify-content: flex-start; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
 .tx-avatar.sq { border-radius: var(--radius); font-size: var(--fs-12); }
 .row-fold > summary > .tx-avatar, .row-fold > summary > .icon-bubble { grid-row: auto; flex: none; }
 
-/* Carta di pagamento disegnata */
+/* Carta di pagamento disegnata (app/pay-card.tsx): se porta al dettaglio, si preme come un tasto */
+.pay-card-link { display: block; color: inherit; border-radius: var(--radius); transition: transform var(--t-fast) var(--ease); }
+.pay-card-link:hover { text-decoration: none; }
+.pay-card-link:active { transform: scale(.98); }
+.pay-card-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pay-card-ghost { max-width: 400px; margin-bottom: var(--sp-6); }
 .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--sp-4); margin-bottom: var(--sp-4); }
 .card-item { display: grid; gap: var(--sp-3); align-content: start; }
 /* Tre carte fisiche: blu, bosco e grafite. Il riflesso segue il dito o il mouse (app/tilt-card.tsx, --gx/--gy) */
@@ -1757,7 +1772,7 @@ html:has(.pv[open]) { overflow: hidden; }
 .fold-card > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .fold-card > summary::-webkit-details-marker { display: none; }
 .fold-card[open] > summary { margin-bottom: var(--sp-3); }
-.fold-card[open] > summary .row-chev { transform: rotate(45deg); }
+.fold-card[open]:not([data-closing]) > summary .row-chev { transform: rotate(45deg); }
 
 /* Scadenze: la prossima in evidenza e la linea del tempo */
 .due-next { display: flex; align-items: center; gap: var(--sp-4); }
@@ -1796,19 +1811,19 @@ html:has(.pv[open]) { overflow: hidden; }
 .profile-photo-pick .form-hint { margin: 0; }
 
 /* ══ Movimento ══════════════════════════════════════════════════════════════════════════════════════════
-   Regole (DESIGN.md, "Animazioni"): ogni animazione ha uno scopo, si animano solo transform e opacity
-   (più il tratto dei grafici, stroke-dashoffset), easing --ease, UI 150–220 ms, entrate 400–700 ms, liste a
-   60 ms l'una dall'altra, ogni entrata una volta sola. Il primo schermo arriva con la pagina (template.tsx);
-   le sezioni più in basso entrano quando ci arrivi (app/reveal-on-view.tsx), e con loro grafici e barre.
-   Con "riduci movimento" si vede subito lo stato finale; restano solo i cambi di colore. */
+   Il movimento dice due cose: dove sei e quale cifra è cambiata (DESIGN.md, "Animazioni"). Niente si ripete a
+   ogni visita: grafici, barre e anelli si disegnano solo la prima volta che apri la pagina nella sessione
+   (`<html data-fresh>`, app/first-visit.tsx), poi sono già pronti. Si animano transform e opacity, più il tratto
+   dei grafici e l'altezza delle righe apribili (app/fold-motion.tsx). Le sezioni in basso entrano quando ci arrivi
+   (app/reveal-on-view.tsx). Con "riduci movimento" si vede subito lo stato finale. */
 
 /* ── Microinterazioni: risposta immediata, sobria ── */
 :is(.tx-link, .tx-item > summary, .rep-item > summary, .groups .group > summary, .row-fold > summary, .add-fold > summary, .alert a, a.tile-link, .car-line > summary) {
   transition: background-color var(--t-fast) var(--ease);
 }
 a.tile-link:hover { background: var(--sunken); }
-.subnav-link, .tab, .tab-bar label, .hubtab, .period { transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease); }
-:is(.quick-action, a.tile-link, .tab, .subnav-link, .bank-item, .period):active { transform: scale(.97); }
+.subnav-link, .tab, .tab-bar label, .hubtab, .period { transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease); }
+:is(.quick-action, a.tile-link, .tab, .subnav-link, .hubtab, .bank-item, .period):active { transform: scale(.97); }
 .group > summary::after, .row-chev { transition: transform var(--t-ui) var(--ease); }
 .alert a::after { transition: transform var(--t-ui) var(--ease), color var(--t-ui) var(--ease); }
 .navgroup-link::after { transition: transform var(--t-ui) var(--ease); }
@@ -1835,45 +1850,36 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
   /* Lo scheletro compare dopo un attimo: se la pagina arriva subito non lampeggia */
   .skeleton { animation: fade var(--t-ui) 160ms var(--ease) backwards; }
 
-  .live-dot::after { animation: ping 1.6s var(--ease) 1 .4s; }
+  :root[data-fresh] .live-dot::after { animation: ping 1.2s var(--ease) 1 .3s; }
 
-  /* Righe apribili: il contenuto scende di poco e si accende (l'altezza cambia di colpo, il movimento no) */
-  details[open] > :not(summary) { animation: drop var(--t-ui) var(--ease); }
-
-  /* Grafici: la linea si disegna, poi l'area e il punto finale */
-  .trend-line, .spark path, .pc-line { stroke-dasharray: 1; animation: draw 900ms 120ms var(--ease) backwards; }
-  .pc-line { animation-delay: calc(160ms + var(--k, 0) * 120ms); }
-  .trend-area, .pc-band, .pc-paid { animation: fade var(--t-enter) 420ms var(--ease) backwards; }
-  .trend-last, .pc-end { animation: pop var(--t-ui) 900ms var(--ease) backwards; }
-  .tab-panel { animation: fade var(--t-ui) var(--ease); }
+  /* Righe apribili: l'altezza la muove app/fold-motion.tsx, qui il contenuto si accende */
+  details[open] > :not(summary) { animation: fade var(--t-ui) var(--ease); }
+  .tab-panel { animation: fade var(--t-fast) var(--ease); }
   /* Tooltip, crosshair e punto si muovono con una molla (trend-chart.tsx): qui solo la comparsa */
   .tooltip > * { animation: tip-in var(--t-fast) var(--ease); }
   .crosshair, .trend-veil { animation: fade var(--t-fast) var(--ease); }
 
-  /* Barre: crescono dal loro inizio (scala, non larghezza) */
-  :is(.alloc-bar, .split-bar, .hbar-fill, .meter-fill, .bline-fill, .runway-fill, .goal-fill, .rep-now, .flow-fill, .car-bar > span,
-    .progress > span, .stack-bar, .pmix-bar, .pcmp-seg) {
-    transform-origin: left; animation: grow-x 700ms 160ms var(--ease) backwards;
+  /* Solo alla prima visita della sessione, tutto entro mezzo secondo */
+  :root[data-fresh] {
+    /* La linea si disegna e l'area si accende insieme a lei; il punto finale chiude */
+    .trend-line, .spark path, .pc-line { stroke-dasharray: 1; animation: draw var(--t-draw) var(--ease-move) backwards; }
+    .trend-area, .pc-band, .pc-paid { animation: fade var(--t-draw) var(--ease-move) backwards; }
+    .trend-last, .pc-end { animation: fade var(--t-fast) 350ms var(--ease) backwards; }
+    /* Barre: crescono dal loro inizio (scala, non larghezza) */
+    :is(.alloc-bar, .split-bar, .hbar-fill, .meter-fill, .bline-fill, .runway-fill, .goal-fill, .rep-now, .flow-fill, .car-bar > span,
+      .progress > span, .stack-bar, .pmix-bar, .pcmp-seg, .slip-bar, .perf-bar) {
+      transform-origin: left; animation: grow-x var(--t-draw) var(--ease) backwards;
+    }
+    :is(.infl-bar, .mv-bar, .vbar-fill) { transform-origin: bottom; animation: grow-y var(--t-enter) calc(min(var(--k, var(--i, 0)), 9) * 20ms) var(--ease) backwards; }
+    .ring-arc { animation: arc-draw var(--t-draw) var(--ease-move) backwards; }
   }
-  .perf-bar { animation: grow-x 700ms calc(160ms + var(--r, 0) * 40ms) var(--ease) backwards; }
-  :is(.infl-bar, .mv-bar, .vbar-fill) { transform-origin: bottom; animation: grow-y 600ms calc(120ms + var(--k, var(--i, 0)) * 40ms) var(--ease) backwards; }
-  .ring-arc { animation: arc-draw 900ms 120ms var(--ease) backwards; }
-
-  /* Avvisi e voci del riepilogo: uno dopo l'altro, 60 ms */
-  .alert, .stat-tiles > .tile { animation: rise var(--t-enter) calc(80ms + var(--r, 0) * var(--stagger)) var(--ease) backwards; }
-  :is(.alerts, .stat-tiles) > :nth-child(2) { --r: 1; }
-  :is(.alerts, .stat-tiles) > :nth-child(3) { --r: 2; }
-  :is(.alerts, .stat-tiles) > :nth-child(n + 4) { --r: 3; }
 }
 
 @property --r { syntax: "<integer>"; inherits: false; initial-value: 0; }
 @property --i { syntax: "<integer>"; inherits: false; initial-value: 0; }
 
-@keyframes rise { from { opacity: 0; transform: translateY(16px); } }
 @keyframes rise-sm { from { opacity: 0; transform: translateY(8px); } }
-@keyframes drop { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes fade { from { opacity: 0; } }
-@keyframes pop { from { opacity: 0; transform: scale(.6); } }
 @keyframes draw { from { stroke-dashoffset: 1; } }
 @keyframes grow-x { from { transform: scaleX(0); } }
 @keyframes grow-y { from { transform: scaleY(0); } }
@@ -1884,67 +1890,26 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 @keyframes tip-in { from { opacity: 0; transform: translateY(4px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.btn, .quick-action, a.tile-link, .tab, .subnav-link, .bank-item, .period):active { transform: none; }
+  :is(.pay-card-link, .btn, .quick-action, a.tile-link, .tab, .subnav-link, .hubtab, .bank-item, .period):active { transform: none; }
   a.tile-link .tile-label::after { transform: none; }
 }
 
 /* ══ Icone vive ══════════════════════════════════════════════════════════════════════════════════════════
-   Ogni tratto ha lunghezza 1 (app/icons.tsx), quindi si può disegnare. Tre momenti, tutti brevi:
-   - la voce della barra in basso che si accende: l'icona si disegna tratto dopo tratto e fa un piccolo scatto;
-   - sotto il dito o il cursore: ogni icona fa il suo gesto (le frecce si scambiano, la casa alza il tetto,
-     l'orologio di Futuro gira le lancette, aggiorna fa mezzo giro…), e alla pressione si stringe;
-   - le icone nelle bolle e nelle azioni rapide si disegnano una volta all'apertura della pagina.
-   Con "riduci movimento" restano disegnate e ferme. */
+   Si muovono solo le icone che dicono qualcosa: la voce della barra in basso che si accende (il tratto si disegna,
+   ha lunghezza 1: app/icons.tsx), l'occhio che si barra quando nascondi gli importi, aggiorna che gira finché i
+   saldi si rileggono. Le altre stanno ferme. */
 .ico * { transform-box: fill-box; transform-origin: center; }
-.ico, .ico * { transition: transform var(--t-ui) var(--ease); }
 @keyframes ico-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes ico-pop { 0% { transform: scale(.72); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes ico-spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* La voce accesa: si disegna (60 ms tra un tratto e l'altro) */
-  /* Sulla barra: solo quando cambi gruppo (app/tab-draw.tsx), non a ogni pagina né due volte con lo scheletro */
-  .tabbar.draw .tab[aria-current="true"] .ico { animation: ico-pop 420ms var(--ease) both; }
-  :is(.icon-bubble, .quick-icon) .ico [pathLength] { stroke-dasharray: 1; animation: ico-draw 640ms var(--ease) both; }
-  .tabbar.draw .tab[aria-current="true"] .ico [pathLength] { stroke-dasharray: 1; animation: ico-draw 640ms var(--ease) both; }
-  :is(.icon-bubble, .quick-icon) .ico > :nth-child(2) { animation-delay: 60ms; }
-  .tabbar.draw .tab[aria-current="true"] .ico > :nth-child(2) { animation-delay: 60ms; }
-  :is(.icon-bubble, .quick-icon) .ico > :nth-child(3) { animation-delay: 120ms; }
-  .tabbar.draw .tab[aria-current="true"] .ico > :nth-child(3) { animation-delay: 120ms; }
-  :is(.icon-bubble, .quick-icon) .ico > :nth-child(n + 4) { animation-delay: 180ms; }
-  .tabbar.draw .tab[aria-current="true"] .ico > :nth-child(n + 4) { animation-delay: 180ms; }
-  .icon-bubble .ico [pathLength] { animation-duration: 800ms; }
-  .quick-action:nth-child(2) .ico [pathLength] { animation-delay: calc(var(--stagger) + 60ms); }
-  .quick-action:nth-child(3) .ico [pathLength] { animation-delay: calc(2 * var(--stagger) + 60ms); }
-  .quick-action:nth-child(n + 4) .ico [pathLength] { animation-delay: calc(3 * var(--stagger) + 60ms); }
-  /* Occhio: il tratto che lo barra si disegna quando nascondi gli importi */
-  .ico-eye .ico-slash { stroke-dasharray: 1; animation: ico-draw 360ms var(--ease) both; }
-
-  /* Il gesto di ogni icona, sotto il cursore (solo dove c'è un cursore) */
-  @media (hover: hover) {
-    :is(.tab, .icon-btn, .quick-action, .btn, a):hover {
-      .ico-home > :first-child { transform: translateY(-1.5px); }
-      .ico-arrows > :first-child { transform: translateY(2px); }
-      .ico-arrows > :last-child { transform: translateY(-2px); }
-      .ico-chart > :last-child { transform: translate(1.5px, -1.5px); }
-      .ico-target > :last-child { transform-box: view-box; transform-origin: 12px 12px; transform: rotate(90deg); }
-      .ico-grid > :nth-child(1), .ico-grid > :nth-child(4) { transform: scale(.78); }
-      .ico-search { transform: rotate(-12deg) scale(1.06); }
-      .ico-refresh { transform: rotate(180deg); transition-duration: 520ms; }
-      .ico-logout > :last-child { transform: translateX(-2px); }
-      .ico-plus { transform: rotate(90deg); }
-      .ico-send { transform: translate(2px, -2px); }
-      .ico-eye > :nth-child(2) { transform: translateX(1.5px); }
-      .ico-calendar > :last-child { transform: translateY(-1px); }
-      .ico-report > :last-child { transform: scaleY(1.15); transform-origin: bottom; }
-      .ico-wallet > :nth-child(2) { transform: translateX(1px); }
-      .ico-card > :last-child { transform: translateX(1px); }
-      .ico-tag { transform: rotate(-8deg); }
-      .ico-repeat { transform: rotate(180deg); transition-duration: 520ms; }
-    }
-  }
-  /* Alla pressione l'icona si stringe, come un tasto */
-  :is(.tab, .icon-btn, .quick-action):active .ico { transform: scale(.86); transition-duration: var(--t-fast); }
+  /* Solo quando cambi gruppo (app/tab-draw.tsx), non a ogni pagina né due volte con lo scheletro */
+  .tabbar.draw .tab[aria-current="true"] .ico [pathLength] { stroke-dasharray: 1; animation: ico-draw var(--t-move) var(--ease-move) both; }
+  .ico-eye .ico-slash { stroke-dasharray: 1; animation: ico-draw var(--t-ui) var(--ease) both; }
+  /* Costante: dice "sto lavorando", non arriva da nessuna parte */
+  [aria-busy="true"] > .ico-refresh { animation: ico-spin 900ms linear infinite; }
 }
+@media (prefers-reduced-motion: reduce) { [aria-busy="true"] > .ico-refresh { opacity: .5; } }
 
 /* ── Previsione: il conto da oggi a tra 30 giorni, e come lo calcolo ── */
 .fc-ledger .chart-title { margin-bottom: 0; }
@@ -1955,7 +1920,7 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 .fc-how { margin-bottom: var(--sp-4); }
 .fc-how > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); cursor: pointer; list-style: none; }
 .fc-how > summary::-webkit-details-marker { display: none; }
-.fc-how[open] > summary .row-chev { transform: rotate(45deg); }
+.fc-how[open]:not([data-closing]) > summary .row-chev { transform: rotate(45deg); }
 .fc-how-list { margin: var(--sp-4) 0 0; padding: 0 0 0 var(--sp-4); display: grid; gap: var(--sp-3); color: var(--muted); font-size: var(--fs-14); }
 .fc-how-list strong { color: var(--text); font-weight: 500; }
 
@@ -2033,7 +1998,7 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 }
 .tx-filter-fold > summary::-webkit-details-marker { display: none; }
 .tx-filter-fold > summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--t-ui) var(--ease); }
-.tx-filter-fold[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
+.tx-filter-fold[open]:not([data-closing]) > summary::after { transform: translateY(1px) rotate(-135deg); }
 .tx-filter-fold > summary:hover { color: var(--text); }
 .tx-filter-fold[open] > .tx-selects { margin-top: var(--sp-2); }
 .tx-filter-fold .tx-actions { margin-top: var(--sp-2); }
@@ -2119,12 +2084,10 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 .meal-start { margin-bottom: var(--sp-4); }
 .meal-start .how-steps { margin-top: var(--sp-4); }
 
-/* ── Barra in basso: la lente si gonfia al tocco, l'icona piena arriva dopo il disegno ── */
+/* ── Barra in basso: l'icona piena arriva col disegno ── */
 @media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
-  .tabbar .tab { transition: transform 420ms linear(0, .2 6%, .58 14%, .86 22%, 1.03 31%, 1.07 38%, 1.05 47%, 1 62%, .99 78%, 1), background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
-  .tabbar .tab:active { transform: scale(1.1); background: var(--lg-lens); transition-duration: 160ms; }
   .tabbar.draw .tab[aria-current="true"] :is(.ico-home, .ico-grid) :is(path, rect),
-  .tabbar.draw .tab[aria-current="true"] .ico-target circle { animation: ico-fill 280ms 420ms var(--ease) backwards; }
+  .tabbar.draw .tab[aria-current="true"] .ico-target circle { animation: ico-draw var(--t-move) var(--ease-move) both, ico-fill var(--t-fast) 150ms var(--ease) backwards; }
 }
 @keyframes ico-fill { from { fill-opacity: 0; } }
 
@@ -2166,9 +2129,6 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 .slip-duo { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); margin-bottom: var(--sp-4); }
 .slip-duo > .slip-card { margin-bottom: 0; }
 @media (min-width: 768px) { .slip-duo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (prefers-reduced-motion: no-preference) {
-  .slip-bar { transform-origin: left; animation: grow-x 700ms 120ms var(--ease) backwards; }
-}
 
 /* ── Spese per carta ── */
 .cs-list { display: grid; gap: var(--sp-4); margin-bottom: var(--sp-4); }

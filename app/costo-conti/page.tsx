@@ -52,7 +52,7 @@ export default async function BankCostsPage() {
           {costs.yearly > 0 ? (
             <section className="hero" aria-labelledby="cost-label">
               <span id="cost-label" className="hero-label">Ti costano, all’anno</span>
-              <div className="hero-value"><CountUp value={costs.yearly} /></div>
+              <div className="hero-value"><CountUp value={costs.yearly} good="down" /></div>
               <div className="hero-chips">
                 <span className="chip">{eur(costs.total)} dal {day(costs.from)}</span>
                 {saving > 0 && <span className="chip chip-pos">{eur(saving)} l’anno risparmiabili</span>}

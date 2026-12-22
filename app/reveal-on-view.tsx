@@ -5,12 +5,13 @@ import { useEffect } from "react";
 /** Le sezioni della pagina, sotto la testata. */
 // (non la sezione che GSAP ferma sullo schermo: dentro un antenato traslato il pin non terrebbe)
 const SECTIONS = ".container > :not(.masthead, .pin-spacer, .yr-story)";
-/** Entrata di sezione (DESIGN.md): 16 px e opacità, 560 ms, l'easing di casa. */
-const ENTER: Keyframe[] = [{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }];
-const TIMING: KeyframeAnimationOptions = { duration: 560, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "backwards" };
+/** Entrata di sezione (DESIGN.md): 12 px e opacità, 300 ms, l'easing di casa. */
+const ENTER: Keyframe[] = [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }];
+const TIMING: KeyframeAnimationOptions = { duration: 300, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "backwards" };
 
 /**
- * Le sezioni sotto il bordo dello schermo entrano quando ci arrivi scorrendo, una volta sola; insieme a loro
+ * Alla prima visita della sessione (`<html data-fresh>`, app/first-visit.tsx) le sezioni sotto il bordo dello
+ * schermo entrano quando ci arrivi scorrendo; insieme a loro
  * partono le animazioni di grafici e barre che contengono (in pausa al primo fotogramma fino a quel momento).
  * Il primo schermo invece arriva con la pagina, senza ritardi.
  *
@@ -38,6 +39,7 @@ export function RevealOnView() {
       for (const el of document.querySelectorAll<HTMLElement>(SECTIONS)) {
         if (seen.has(el)) continue;
         seen.add(el);
+        if (!("fresh" in document.documentElement.dataset)) continue;
         if (el.getBoundingClientRect().top < innerHeight * 0.92) continue;
         const enter = el.animate(ENTER, TIMING);
         enter.pause();
