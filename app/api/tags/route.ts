@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
   const action = String(form.get("action") ?? "");
   const id = String(form.get("id") ?? "").slice(0, 200);
   const tag = String(form.get("tag") ?? "").slice(0, 100);
-  let back = backTo(form.get("back"), "/etichette");
+  let back = backTo(form.get("back"), "/categorie/etichette");
   let error: string | null = null;
   try {
     if (action === "add") {
@@ -40,14 +40,14 @@ export async function POST(request: NextRequest) {
     } else if (action === "rename") {
       const to = String(form.get("to") ?? "").slice(0, 100);
       await renameTag(tag, to);
-      back = `/etichette?t=${encodeURIComponent(to.replace(/\s+/g, " ").trim())}`;
+      back = `/categorie/etichette?t=${encodeURIComponent(to.replace(/\s+/g, " ").trim())}`;
     } else if (action === "oneoff") {
       // Le spese con questa etichetta contano nei totali ma non in medie, spesa abituale e avvisi del budget
       await setOneOffTag(tag, form.get("on") === "1");
-      back = `/etichette?t=${encodeURIComponent(tag)}`;
+      back = `/categorie/etichette?t=${encodeURIComponent(tag)}`;
     } else if (action === "delete") {
       await renameTag(tag, null);
-      back = "/etichette?ok=deleted";
+      back = "/categorie/etichette?ok=deleted";
     } else {
       throw new Error("Azione non valida");
     }

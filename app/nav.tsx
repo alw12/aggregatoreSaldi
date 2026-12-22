@@ -6,7 +6,7 @@ import { Icon } from "./icons";
 import { PrivacyToggle } from "./privacy";
 import { RefreshButton } from "./refresh-button";
 import { SubnavScroll } from "./subnav-scroll";
-import { NAV, hubOf, locate, navDirection } from "./nav-items";
+import { NAV, hubOf, hubTabOf, locate, navDirection } from "./nav-items";
 
 /** La voce accesa ha un nome per la transizione: tra una pagina e l'altra scivola sulla nuova voce. */
 const active = (name: string, on: boolean) => (on ? { viewTransitionName: name } : undefined);
@@ -19,10 +19,9 @@ const active = (name: string, on: boolean) => (on ? { viewTransitionName: name }
 export function Nav({ current }: { current: string }) {
   const { group, item } = locate(current);
   const hub = hubOf(current);
-  const here = `/${current.split("/")[1] ?? ""}`;
   const groupAt = NAV.indexOf(group);
   const itemAt = item ? group.items.indexOf(item) : -1;
-  const hubAt = hub ? hub.findIndex((i) => i.href === here) : -1;
+  const hubAt = hub ? hubTabOf(hub, current) : -1;
   return (
     <>
     {/* La testata resta ferma mentre la pagina sotto cambia (globals.css, "Tra le pagine") */}
@@ -82,9 +81,9 @@ export function Nav({ current }: { current: string }) {
               key={i.href}
               href={i.href}
               className="hubtab"
-              aria-current={i.href === here ? "page" : undefined}
+              aria-current={k === hubAt ? "page" : undefined}
               transitionTypes={navDirection(hubAt, k)}
-              style={active("nav-hub", i.href === here)}
+              style={active("nav-hub", k === hubAt)}
             >
               {i.label}
             </Link>

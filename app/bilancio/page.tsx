@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
-import { FlowChart, HoldingBars } from "@/app/charts";
+import { FlowChart, HoldingBars, SavingsChart } from "@/app/charts";
 import { Delta } from "@/app/delta";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
@@ -13,7 +13,10 @@ import { getBudget } from "@/lib/budget-store";
 import { todayRome } from "@/lib/history";
 import { CATEGORIES, spendingByCategory, type CatOpts } from "@/lib/categories";
 import { monthReport, reportMonths, type MonthTotals } from "@/lib/report";
-import { forecastMonth } from "@/lib/budget";
+import { displayParty, forecastMonth, goalHistory, recurringDue, recurringSpending } from "@/lib/budget";
+import { listDeadlines } from "@/lib/deadline-store";
+import type { Deadline } from "@/lib/deadlines";
+import { plannedInPeriod } from "@/lib/planned";
 import { averageMonth, monthlyFlows, topSpending } from "@/lib/flows";
 import { CALENDAR, periodCfg, periodEnd, periodOf, periodRange, periodStart, type PeriodCfg } from "@/lib/period";
 
@@ -23,6 +26,7 @@ const MAX_MONTHS = 12;
 
 const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(n);
 const eur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
+const signed0 = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${eur0(Math.abs(n))}`;
 const pct = (n: number) => new Intl.NumberFormat("it-IT", { style: "percent", maximumFractionDigits: 0 }).format(n);
 const monthName = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" });
 const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -41,14 +45,16 @@ function Tile({ label, k, t, prev, good, suffix }: { label: string; k: keyof Mon
 }
 
 /**
- * Il mese dei conti, anche quello in corso: entrate, uscite e risparmio a confronto con il mese prima,
- * le categorie con le loro spese, le spese più grandi e dove vanno i soldi. In fondo, mese per mese.
+ * Bilancio, scheda Mese. Il mese dei conti, anche quello in corso: entrate, uscite e risparmio a confronto con il mese prima,
+ * le categorie con le loro spese, le spese più grandi e dove vanno i soldi. Per il mese in corso, come finisce e quanto si può ancora spendere.
+ * In fondo, mese per mese.
  */
-export default async function ReportPage({ searchParams }: PageProps<"/report">) {
+export default async function MonthPage({ searchParams }: PageProps<"/bilancio">) {
   const sp = await searchParams;
   let data: MovementsResult | null = null;
   let cat: CatOpts = {};
   let goal: number | null = null;
+  let deadlines: Deadline[] = [];
   let p: PeriodCfg = CALENDAR;
   let hasBanks = false;
   let error: string | null = null;
@@ -56,11 +62,12 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
     try {
       const psu = psuHeadersFrom(await headers());
       let budget;
-      [hasBanks, budget, data, cat] = await Promise.all([
+      [hasBanks, budget, data, cat, deadlines] = await Promise.all([
         listSessions().then((s) => s.length > 0),
         getBudget(),
         listSessions().then((s) => (s.length ? loadMovements(psu).then(async (r) => ({ ...r, moves: await analysisMoves(r.moves) })) : null)),
         listDebts().then(loadCatOpts),
+        listDeadlines().catch(() => []),
       ]);
       goal = budget.goal;
       p = periodCfg(budget);
@@ -82,17 +89,25 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
   const to = month ? (r?.partial ? today : periodEnd(month, p)) : today;
   const catMoves = new Map(month ? spendingByCategory(moves, from, to, cat).map((c) => [c.key, c.moves]) : []);
   const top = month ? topSpending(moves.filter((m) => m.date <= to), from, 8) : [];
-  const forecast = r?.partial && moves.length ? forecastMonth(moves, today, p) : null;
+  // Il mese in corso: come finisce e quanto si può ancora spendere, tolte le fisse in arrivo e le spese programmate
+  const planned = plannedInPeriod(deadlines, today, p);
+  const plannedTotal = planned.reduce((t, x) => t + x.amount, 0);
+  const goalF = moves.length ? forecastMonth(moves, today, p, planned) : null;
+  const f = r?.partial ? goalF : null;
+  const due = f ? recurringDue(recurringSpending(moves, today, cat), today, p) : [];
+  const dueTotal = due.reduce((t, x) => t + x.amount, 0);
+  const available = f && goal !== null ? f.income.expected - goal - f.spending.sofar - dueTotal - plannedTotal : null;
+  const history = goalHistory(moves, goal, today, p);
   const flows = monthlyFlows(moves, p);
   const avg = averageMonth(flows, current);
   const oldest = moves.at(-1)?.date ?? null;
 
   return (
     <main className="container">
-      <Nav current="/report" />
-      <h1 className="page-title">Report</h1>
+      <Nav current="/bilancio" />
+      <h1 className="page-title">Bilancio</h1>
       <p className="page-lead">
-        Un mese alla volta, anche quello in corso: entrate, uscite, risparmio e categorie a confronto con il mese prima. Il 1° di ogni mese arriva anche come notifica.
+        Un mese alla volta, anche quello in corso: entrate, uscite, risparmio e categorie a confronto con il mese prima, e quanto puoi ancora spendere. Il 1° di ogni mese arriva anche come notifica.
       </p>
 
       {error && <div className="notice error">{error}</div>}
@@ -109,9 +124,9 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
       )}
 
       {months.length > 1 && (
-        <nav className="periods" aria-label="Mese">
+        <nav className="periods periods-scroll" aria-label="Mese">
           {months.map((m) => (
-            <Link key={m} className="period" href={`/report?mese=${m}`} aria-current={m === month ? "page" : undefined} title={periodRange(m, p) ?? undefined}>
+            <Link key={m} className="period" href={`/bilancio?mese=${m}`} aria-current={m === month ? "page" : undefined} title={periodRange(m, p) ?? undefined}>
               {monthName(m)}
               {m === current && " · in corso"}
             </Link>
@@ -139,13 +154,6 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
             <Tile label="Entrate" k="income" t={r.totals} prev={r.prev} good="up" />
             <Tile label="Uscite" k="spending" t={r.totals} prev={r.prev} good="down" />
             <Tile label={r.partial ? "Risparmiati finora" : "Risparmiati"} k="saved" t={r.totals} prev={r.prev} good="up" />
-            {forecast && forecast.basis > 0 && (
-              <Link href="/budget" className="tile tile-link">
-                <span className="tile-label">Conto a fine mese</span>
-                <span className={`tile-value${forecast.balance < 0 ? " neg" : ""}`}>{forecast.balance > 0 ? "+" : forecast.balance < 0 ? "−" : ""}{eur0(Math.abs(forecast.balance))}</span>
-                <span className="tile-sub">previsto, con {eur0(forecast.saved)} di risparmio</span>
-              </Link>
-            )}
           </div>
           <p className="chart-note report-line">
             {r.prevLabel && r.prev && <>Le frecce sono {r.prevLabel}. </>}
@@ -154,6 +162,82 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
             {r.goal && !r.partial && (r.goal.reached ? <>Obiettivo di {eur0(r.goal.amount)} raggiunto. </> : <>Obiettivo di {eur0(r.goal.amount)} mancato di {eur0(r.goal.amount - r.totals.saved)}. </>)}
             {!r.prev && <>Il mese prima non è stato letto tutto: niente confronto.</>}
           </p>
+
+          {f && (
+            <section className="card chart-card">
+              <div className="chart-title">Come finisce il mese</div>
+              <p className="chart-note">
+                {f.basis
+                  ? `Previsione dai ${f.basis === 1 ? "movimenti dell’ultimo mese intero" : `ultimi ${f.basis} mesi interi`}: le spese che di solito arrivano dopo oggi contano al loro posto.`
+                  : "Serve almeno un mese intero di movimenti per la previsione: per ora vedi solo i numeri fino a oggi."}
+              </p>
+              {f.basis > 0 && (
+                <dl className="slip-stats">
+                  <div>
+                    <dt>Uscite a fine mese</dt>
+                    <dd>{eur0(f.spending.expected)}</dd>
+                    <span>con entrate di {eur0(f.income.expected)}</span>
+                  </div>
+                  <div>
+                    <dt>Risparmio previsto</dt>
+                    <dd>{eur0(f.saved)}</dd>
+                    <span>
+                      {goal === null ? <Link href="/bilancio/budget#imposta">imposta un obiettivo</Link> : f.saved >= goal ? `obiettivo di ${eur0(goal)} raggiunto` : `${eur0(goal - f.saved)} sotto l’obiettivo`}
+                    </span>
+                  </div>
+                  <div>
+                    <dt>Conto a fine mese</dt>
+                    <dd className={f.balance < 0 ? "neg-text" : undefined}>{signed0(f.balance)}</dd>
+                    <span>entrate − uscite − risparmio</span>
+                  </div>
+                </dl>
+              )}
+              {available !== null && f.basis > 0 && (
+                <p className="chart-note budget-left">
+                  {available > 0 ? (
+                    <>
+                      Per mettere da parte {eur0(goal!)} senza intaccare il conto puoi spendere ancora <strong>{eur0(available)}</strong> fino a fine mese, circa{" "}
+                      <strong>{eur0(available / f.daysLeft)} al giorno</strong> per {f.daysLeft} {f.daysLeft === 1 ? "giorno" : "giorni"}.
+                    </>
+                  ) : (
+                    <>
+                      Questo mese mettere da parte {eur0(goal!)} senza intaccare il conto non si riesce: anche senza altre spese ti mancano <strong>{eur0(-available)}</strong>, che verrebbero dai soldi che hai già.
+                    </>
+                  )}
+                  {due.length > 0 && <> Ho già tolto le spese fisse che devono ancora passare ({eur0(dueTotal)}).</>}
+                  {planned.length > 0 && <> Ho già tolto anche le spese programmate ({eur0(plannedTotal)}).</>}
+                </p>
+              )}
+              {due.length > 0 && (
+                <div className="due-list">
+                  <div className="due-head">Devono ancora passare questo mese</div>
+                  {due.map((r) => (
+                    <div key={r.key} className="due">
+                      <span className="due-date">{shortDate(r.next)}</span>
+                      <span className="tx-party">{displayParty(r.party)}</span>
+                      <span className="due-amt">{eur(r.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {planned.length > 0 && (
+                <div className="due-list">
+                  <div className="due-head">
+                    Spese programmate entro fine mese · <Link href="/scadenze">Scadenze</Link>
+                  </div>
+                  {planned.map((x) => (
+                    <div key={`${x.id}-${x.date}`} className="due">
+                      <span className="due-date">{shortDate(x.date)}</span>
+                      <span className="tx-party">
+                        {x.name} <span className="tx-dim">· {CATEGORIES[x.category]?.label ?? x.category}</span>
+                      </span>
+                      <span className="due-amt">{eur(x.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
 
           <section className="card chart-card">
             <div className="chart-title">Per categoria</div>
@@ -251,7 +335,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
           )}
           <section className="card chart-card">
             <p className="chart-note">
-              {p.start > 1 && <>Ogni mese va dal {p.start} al {p.start - 1} del mese dopo e porta il nome del mese in cui finisce (lo cambi in <Link href="/budget#imposta">Budget</Link>). </>}
+              {p.start > 1 && <>Ogni mese va dal {p.start} al {p.start - 1} del mese dopo e porta il nome del mese in cui finisce (lo cambi in <Link href="/bilancio/budget#imposta">Budget</Link>). </>}
               Il mese in corso è parziale{flows.length > 1 ? " e il primo può esserlo" : ""}. I giroconti tra i tuoi conti non contano; i bonifici verso broker, buoni e salvadanai, e quelli a te stesso con causale “accantonamento” o “risparmio”, sono soldi messi da parte, non spese. Il risparmio è quello che metti da parte (il bonifico a un tuo conto conta nel giorno in cui arriva), il tasso è risparmio / entrate e “conto” è quanto è salito o sceso il conto corrente: entrate − uscite − risparmio.
             </p>
             <FlowChart
@@ -266,6 +350,38 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
               </p>
             )}
           </section>
+      {moves.length > 0 && goalF && (
+        <section className="card chart-card">
+          <div className="chart-title">Risparmio mese per mese</div>
+          <p className="chart-note">
+            Quanto hai messo da parte in ogni mese e come è finito il conto.{" "}
+            {goal === null ? (
+              <>Scegli quanto vuoi mettere da parte ogni mese in <Link href="/bilancio/budget#imposta">Budget</Link>: vedi se sei in linea e quanto puoi ancora spendere.</>
+            ) : (
+              <>
+                Obiettivo: {eur0(goal)} al mese
+                {history.length > 0 && <>, raggiunto {history.filter((h) => h.reached).length} {history.filter((h) => h.reached).length === 1 ? "volta" : "volte"} su {history.length}</>}.
+              </>
+            )}
+          </p>
+          <SavingsChart
+            goal={goal}
+            rows={[
+              {
+                key: current,
+                label: monthName(current),
+                saved: goalF.invested,
+                expected: goalF.basis > 0 ? goalF.saved : null,
+                balance: goalF.basis > 0 ? goalF.balance : null,
+              },
+              ...history
+                .slice()
+                .reverse()
+                .map((h) => ({ key: h.month, label: monthName(h.month), saved: h.saved, expected: null, balance: h.balance })),
+            ]}
+          />
+        </section>
+      )}
           {oldest && (
             <p className="chart-note">
               Movimenti dal {new Date(`${oldest}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}: l’elenco completo è in{" "}

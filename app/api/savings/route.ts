@@ -8,7 +8,8 @@ import { todayRome } from "@/lib/history";
 export async function POST(request: NextRequest) {
   const form = await request.formData();
   const action = String(form.get("action") ?? "add");
-  const url = new URL("/risparmi", request.url);
+  const url = new URL("/bilancio/anno", request.url);
+  url.hash = "risparmi";
   try {
     if (action === "remove") {
       await removeSaving(String(form.get("id") ?? ""));

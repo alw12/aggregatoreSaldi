@@ -186,7 +186,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
                 festivo lo aspetto il giorno lavorativo prima. L’importo è {f.salary?.from === "cedolino" ? <>il netto dell’ultimo cedolino in <Link href="/stipendio">Stipendio</Link></> : <>quello abituale degli ultimi mesi (la mediana: un mese con tredicesima o premio non lo sposta); con i cedolini in <Link href="/stipendio">Stipendio</Link> uso il netto esatto</>}. Se l’anno scorso nello stesso mese è arrivata una mensilità in più, la aspetto di nuovo.
               </li>
               <li>
-                <strong>Spese fisse</strong>: quelle che si ripetono ogni mese, le stesse di <Link href="/abbonamenti">Abbonamenti</Link>. Quelle annuali (bollo, assicurazione)
+                <strong>Spese fisse</strong>: quelle che si ripetono ogni mese, le stesse di <Link href="/ricorrenti">Ricorrenti</Link>. Quelle annuali (bollo, assicurazione)
                 aggiungile in <Link href="/scadenze">Scadenze</Link> con l’importo.
               </li>
               <li>

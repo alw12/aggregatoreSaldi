@@ -114,7 +114,7 @@ export function buildCalendar(manual: Deadline[], auto: AutoInputs, today: strin
   }
   for (const r of auto.recurring) {
     if (r.next < today || !inRange(r.next)) continue;
-    out.push({ key: `r:${r.key}:${r.next}`, id: null, name: displayParty(r.party), date: r.next, amount: r.amount, source: "ricorrente", href: "/abbonamenti", remindDays: 0, repeat: "monthly" });
+    out.push({ key: `r:${r.key}:${r.next}`, id: null, name: displayParty(r.party), date: r.next, amount: r.amount, source: "ricorrente", href: "/ricorrenti", remindDays: 0, repeat: "monthly" });
   }
   for (const b of auto.bonds) {
     if (!b.maturityYears || b.matured) continue;

@@ -845,6 +845,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 
 .notice.ok { background: var(--positive-soft); color: var(--positive); }
 .budget-left { margin: var(--sp-1) 0 0; }
+.slip-stats + .budget-left { margin-top: var(--sp-4); }
 .due-list { display: grid; margin-top: var(--sp-4); font-size: var(--fs-14); }
 .due-head { font-size: var(--fs-14); font-weight: 500; color: var(--muted); margin-bottom: var(--sp-1); }
 .due { display: grid; grid-template-columns: 6ch minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; padding: var(--sp-2) 0; border-top: 1px solid var(--border); }
@@ -1792,7 +1793,7 @@ html:has(.pv[open]) { overflow: hidden; }
 .tl-actions { justify-content: flex-start; margin: var(--sp-1) 0 0 calc(-1 * var(--sp-3)); }
 
 
-[data-private] :is(.cs-bars .mv-val, .cs-extra strong, .slip-total, .slip-note, .slip-stats dd, .slip-rows dd, .yr-lead strong, .yr-money, .yr-sub, .yr-hero .chip, .row-fold-body strong, .inline-form input, .mv-fact strong, .pill, .stack-value, .pay-card-figs, .ring-value, .bond-figs, .due-next-amt, .vbar-score, .cat-amt, .fc-sub, .goal-figs strong, .goal-left, .goal-plan, .meal-worth) { filter: blur(7px); user-select: none; }
+[data-private] :is(.cs-bars .mv-val, .cs-extra strong, .slip-total, .slip-note, .slip-stats dd, .slip-stats dd + span, .slip-rows dd, .yr-lead strong, .yr-money, .yr-sub, .yr-hero .chip, .row-fold-body strong, .inline-form input, .mv-fact strong, .pill, .stack-value, .pay-card-figs, .ring-value, .bond-figs, .due-next-amt, .vbar-score, .cat-amt, .fc-sub, .goal-figs strong, .goal-left, .goal-plan, .meal-worth) { filter: blur(7px); user-select: none; }
 
 /* ── Profilo: foto tonda o iniziali, in testata e nella pagina ── */
 .avatar {
@@ -2012,6 +2013,8 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 .filter-chip:hover { text-decoration: none; background: color-mix(in srgb, var(--accent) 24%, transparent); }
 .filter-chip:active { transform: scale(.96); }
 .filter-clear { font-size: var(--fs-14); color: var(--muted); }
+/* Un testo subito dopo le pillole non ci sta attaccato */
+.periods + :is(.page-lead, .chart-note, .report-month, .notice, .hero, .card, section) { margin-top: var(--sp-4); }
 .periods-scroll { margin-bottom: var(--sp-3); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--sp-4)); padding-inline: var(--sp-4); }
 .periods-scroll::-webkit-scrollbar { display: none; }
 .period { flex: none; border-radius: var(--round); }
@@ -2027,7 +2030,7 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 .row-fold-body .row-actions form { margin: 0; }
 .row-fold .row-title .badge { margin-left: var(--sp-2); }
 
-/* ── Costo dei conti: quando non costano niente, lo si dice ── */
+/* ── Costo dei conti (in Ricorrenti): quando non costano niente, lo si dice ── */
 .free-state { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--sp-3); align-items: start; margin-bottom: var(--sp-4); }
 .free-state .icon-bubble.tone-s1 { color: var(--positive); background: var(--positive-soft); }
 .chip.chip-pos { color: var(--positive); }
@@ -2041,6 +2044,13 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 .pos-row:first-child { border-top: 0; padding-top: 0; }
 .pos-track { grid-column: 2 / -1; height: 4px; }
 .pos-list .perf-track::before { top: -2px; bottom: -2px; }
+/* In Portafoglio la barra sta nella riga della posizione, sotto a quote e prezzo */
+.pos-group .pos-track { display: block; margin-top: var(--sp-2); max-width: 320px; }
+.pos-group .perf-track::before { top: -2px; bottom: -2px; }
+.pos-group.one-side .perf-track::before { display: none; }
+.pos-group.one-side .perf-bar { width: calc(var(--w, 0) * 100%); border-radius: var(--radius-sm); }
+.pos-group.one-side .perf-bar.up { left: 0; }
+.pos-group.one-side .perf-bar.down { right: 0; }
 .where-grid { display: grid; gap: var(--sp-6); }
 @media (min-width: 768px) { .where-grid { grid-template-columns: 1fr 1fr; gap: var(--sp-12); } .where-grid:has(> :only-child) { grid-template-columns: 1fr; } }
 .where-head { font-size: var(--fs-12); font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: var(--sp-3); }
@@ -2130,8 +2140,8 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 .slip-duo > .slip-card { margin-bottom: 0; }
 @media (min-width: 768px) { .slip-duo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
-/* ── Spese per carta ── */
-.cs-list { display: grid; gap: var(--sp-4); margin-bottom: var(--sp-4); }
+/* ── Carte ── */
+.back-link { margin: 0 0 var(--sp-2); font-size: var(--fs-14); }
 .cs-card { display: grid; gap: var(--sp-6); }
 @media (min-width: 900px) { .cs-card { grid-template-columns: 300px minmax(0, 1fr); gap: var(--sp-8); align-items: start; } }
 .cs-visual { display: grid; gap: var(--sp-3); align-content: start; }
@@ -2152,7 +2162,7 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 .cs-other { display: grid; gap: var(--sp-3); margin-bottom: var(--sp-4); }
 .cs-other .slip-title { font-size: var(--fs-16); }
 .cs-other .slip-sub { margin: 0; }
-.cs-other .slip-rows dt small { padding-left: 0; }
+:is(.cs-other, .cs-body) .slip-rows dt small { padding-left: 0; }
 @media (min-width: 900px) { .cs-visual { position: sticky; top: var(--sp-6); } }
 /* Carta aggiunta da te, in attesa del primo pagamento: la carta disegnata più spenta */
 .cs-new .pay-card { opacity: .72; }
@@ -2161,8 +2171,13 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 .cs-remove { color: var(--muted); }
 .cs-remove:hover { color: var(--negative); }
 /* Modulo "Aggiungi una carta" */
-.cs-add-row { display: grid; gap: var(--sp-4); }
-@media (min-width: 560px) { .cs-add-row { grid-template-columns: minmax(0, 1fr) 160px; } }
+.cs-add-row { display: grid; gap: var(--sp-4); align-items: end; }
+@media (min-width: 560px) { .cs-add-row { grid-template-columns: minmax(0, 1fr) 200px; } }
+/* Nel modulo "Aggiungi una carta" si vedono solo i campi del tipo scelto */
+.card-form:has([name="kind"][value="credit"]:checked) .only-debit,
+.card-form:has([name="kind"][value="debit"]:checked) .only-credit { display: none; }
+.card-form:has([name="kind"][value="debit"]:checked) .only-credit-inline { display: none; }
+.card-form .only-credit { display: grid; gap: var(--sp-4); }
 .cs-kind .cat-opt > span { display: grid; gap: 2px; }
 .cs-kind .cat-opt small { color: var(--muted); font-size: var(--fs-12); }
 .form-grid label .form-note { color: var(--muted); font-size: var(--fs-12); line-height: 1.5; }

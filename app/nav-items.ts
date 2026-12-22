@@ -15,20 +15,18 @@ export const NAV: NavGroup[] = [
     label: "Riepilogo",
     items: [
       { href: "/", label: "Panoramica" },
-      { href: "/salute", label: "Salute" },
       { href: "/previsione", label: "In arrivo" },
       { href: "/andamento", label: "Andamento" },
     ],
   },
   {
-    // Dove vanno i soldi: i movimenti, il mese e l'anno, i tetti, le spese fisse, chi ti deve dei soldi
+    // Dove vanno i soldi: i movimenti, il mese con l'anno e i tetti, le spese che tornano, chi ti deve dei soldi
     key: "spese",
     label: "Spese",
     items: [
       { href: "/movimenti", label: "Movimenti" },
-      { href: "/report", label: "Report" },
-      { href: "/budget", label: "Budget" },
-      { href: "/abbonamenti", label: "Spese fisse" },
+      { href: "/bilancio", label: "Bilancio" },
+      { href: "/ricorrenti", label: "Ricorrenti" },
       { href: "/crediti", label: "Da ricevere" },
     ],
   },
@@ -38,7 +36,7 @@ export const NAV: NavGroup[] = [
     label: "Patrimonio",
     items: [
       { href: "/conti", label: "Conti" },
-      { href: "/investimenti", label: "Investimenti" },
+      { href: "/portfolio", label: "Portafoglio" },
       { href: "/debiti", label: "Debiti e carte" },
       { href: "/beni", label: "Beni" },
     ],
@@ -76,31 +74,24 @@ export const HUBS: NavItem[][] = [
   ],
   [
     { href: "/movimenti", label: "Movimenti" },
-    { href: "/categorie", label: "Categorie e regole" },
-    { href: "/etichette", label: "Etichette" },
+    { href: "/categorie", label: "Categorie" },
   ],
   [
-    { href: "/report", label: "Il mese" },
-    { href: "/anno", label: "Il tuo anno" },
-  ],
-  [
-    { href: "/abbonamenti", label: "Abbonamenti" },
-    { href: "/costo-conti", label: "Costo dei conti" },
-    { href: "/risparmi", label: "Risparmi ottenuti" },
+    { href: "/bilancio", label: "Mese" },
+    { href: "/bilancio/anno", label: "Anno" },
+    { href: "/bilancio/budget", label: "Budget" },
   ],
   [
     { href: "/conti", label: "Conti manuali" },
     { href: "/connect", label: "Collega banca" },
   ],
   [
-    { href: "/investimenti", label: "Riepilogo" },
     { href: "/portfolio", label: "Portafoglio" },
     { href: "/buoni", label: "Buoni postali" },
   ],
   [
     { href: "/debiti", label: "Debiti" },
-    { href: "/carte", label: "Carte di credito" },
-    { href: "/spese-carte", label: "Spese per carta" },
+    { href: "/carte", label: "Carte" },
   ],
   [
     { href: "/beni", label: "Beni" },
@@ -118,7 +109,7 @@ const top = (path: string) => `/${path.split("/")[1] ?? ""}`;
 // Pagine senza voce propria: si accendono quella e il gruppo da cui ci si arriva
 const ALIASES: Record<string, string> = {
   "/banca": "/",
-  ...Object.fromEntries(HUBS.flatMap((hub) => hub.slice(1).map((i) => [i.href, hub[0].href]))),
+  ...Object.fromEntries(HUBS.flatMap((hub) => hub.slice(1).filter((i) => top(i.href) === i.href).map((i) => [i.href, hub[0].href]))),
 };
 
 /** Le schede della pagina `current`, se fa parte di un gruppo di pagine affini. */
@@ -126,7 +117,13 @@ export function hubOf(current: string): NavItem[] | null {
   return HUBS.find((hub) => hub.some((i) => i.href === top(current))) ?? null;
 }
 
-/** Gruppo e voce della pagina `current` (es. "/portfolio"); se non è nel menu, il primo gruppo senza voce accesa. */
+/** La scheda accesa: quella della pagina stessa (`/bilancio/anno`) o, per una pagina più interna, quella da cui si apre. */
+export function hubTabOf(hub: NavItem[], current: string): number {
+  const exact = hub.findIndex((i) => i.href === current);
+  return exact >= 0 ? exact : hub.findIndex((i) => i.href === top(current));
+}
+
+/** Gruppo e voce della pagina `current` (es. "/buoni"); se non è nel menu, il primo gruppo senza voce accesa. */
 export function locate(current: string): { group: NavGroup; item: NavItem | null } {
   const path = ALIASES[top(current)] ?? current;
   for (const group of NAV) {

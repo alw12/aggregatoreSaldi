@@ -2,10 +2,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { cleanWeights, DEFAULT_WEIGHTS, type HealthKey } from "@/lib/health";
 import { saveWeights } from "@/lib/health-store";
 
-/** Pesi del voto della salute finanziaria (o `reset` per tornare ai predefiniti); poi si torna a /salute. */
+/** Pesi del voto della salute finanziaria (o `reset` per tornare ai predefiniti); poi si torna ad Andamento. */
 export async function POST(request: NextRequest) {
   const form = await request.formData();
-  const url = new URL("/salute", request.url);
+  const url = new URL("/andamento", request.url);
   try {
     if (form.get("reset") === "1") {
       await saveWeights({ ...DEFAULT_WEIGHTS });

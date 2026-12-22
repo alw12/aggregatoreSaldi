@@ -49,8 +49,8 @@ const Morph = ({ id, children }: { id: string; children: React.ReactNode }) => (
 );
 
 /**
- * Una carta di pagamento disegnata. Con `href` e `id` si tocca e si apre nella pagina collegata (Carte di credito ↔
- * Spese per carta): la carta non sparisce, si sposta al suo posto nel dettaglio.
+ * Una carta di pagamento disegnata. Con `href` e `id` si tocca e si apre nella pagina collegata (l’elenco delle carte ↔
+ * il dettaglio di una): la carta non sparisce, si sposta al suo posto nel dettaglio.
  */
 export function PayCard({ id, href, hint, ...face }: Face & { id?: string; href?: string; hint?: string }) {
   const el = useRef<HTMLAnchorElement>(null);

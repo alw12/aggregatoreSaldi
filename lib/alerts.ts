@@ -88,7 +88,7 @@ export function computeAlerts(o: Overview, today: string): Alert[] {
       text: over
         ? `${b.label}: hai speso ${eur(b.spent)}, oltre il budget di ${monthName} (${eur(b.limit)}).`
         : `${b.label}: hai già speso ${eur(b.spent)} dei ${eur(b.limit)} di budget di ${monthName}.`,
-      href: "/budget",
+      href: "/bilancio/budget",
     });
   }
 

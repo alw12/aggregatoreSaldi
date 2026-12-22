@@ -157,7 +157,7 @@ function MoveInfoList({ m, tags, back, credits, oneOff }: { m: Movement; tags: s
       <dd className="tag-edit">
         {tags.map((t) => (
           <form key={t} className="tag-chip" method="post" action="/api/tags">
-            <Link href={`/etichette?t=${encodeURIComponent(t)}`}><Icon name="tag" size={12} /> {t}</Link>
+            <Link href={`/categorie/etichette?t=${encodeURIComponent(t)}`}><Icon name="tag" size={12} /> {t}</Link>
             <input type="hidden" name="action" value="remove" />
             <input type="hidden" name="id" value={m.id} />
             <input type="hidden" name="tag" value={t} />
@@ -255,7 +255,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
     conto: str("conto"),
     tipo: isKind(str("tipo")) ? (str("tipo") as Kind) : "",
     etichetta: str("etichetta").slice(0, 60),
-    // Ultime 4 cifre della carta (da Spese per carta)
+    // Ultime 4 cifre della carta (da Carte)
     carta: /^\d{4}$/.test(str("carta")) ? str("carta") : "",
   };
   // Il movimento appena modificato (etichette): resta aperto al ritorno
@@ -437,8 +437,8 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                 {" · "}entrate <strong className="up">+{eur0(sumIn)}</strong> · uscite <strong>−{eur0(sumOut)}</strong>
               </>
             )}
-            {f.cat && <> · <Link href={`/report${f.mese ? `?mese=${f.mese}` : ""}`}>categorie nel Report</Link></>}
-            {f.etichetta && <> · <Link href={`/etichette?t=${encodeURIComponent(f.etichetta)}`}>riepilogo dell’etichetta</Link></>}
+            {f.cat && <> · <Link href={`/bilancio${f.mese ? `?mese=${f.mese}` : ""}`}>categorie nel Bilancio</Link></>}
+            {f.etichetta && <> · <Link href={`/categorie/etichette?t=${encodeURIComponent(f.etichetta)}`}>riepilogo dell’etichetta</Link></>}
           </p>
 
           {found.length === 0 ? (

@@ -27,14 +27,14 @@ export async function sendYearReview(o: Overview, now = new Date()): Promise<str
   try {
     if (telegramConfigured() && (await telegramChat())) {
       const site = await siteUrl();
-      const buttons: Button[][] = [site ? [{ text: "Apri il riepilogo", url: `${site}/anno?anno=${year}` }] : [], BACK].filter((row) => row.length);
+      const buttons: Button[][] = [site ? [{ text: "Apri il riepilogo", url: `${site}/bilancio/anno?anno=${year}` }] : [], BACK].filter((row) => row.length);
       sent = await sendTelegram(yearMessage({ ...review, partial: false }), buttons);
     }
     const t = review.totals;
     const pushed = await sendToAll({
       title: `Il tuo ${year}`,
       body: `Entrate ${Math.round(t.income)} €, uscite ${Math.round(t.spending)} €, risparmiati ${Math.round(t.saved)} €, conto ${t.balance >= 0 ? "+" : "−"}${Math.round(Math.abs(t.balance))} €.`,
-      url: `/anno?anno=${year}`,
+      url: `/bilancio/anno?anno=${year}`,
       tag: "saldi-anno",
     }).catch(() => 0);
     sent ||= pushed > 0;

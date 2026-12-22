@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
+import { CategoryTabs } from "./tabs";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
@@ -97,7 +98,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/categ
       icon: "suitcase",
       title: "Una tantum",
       what: "Conta nei totali del mese, ma resta fuori da medie, spesa abituale e avvisi del budget. Per un viaggio, un regalo grosso, un telefono nuovo.",
-      how: <>Apri il movimento e scegli <strong>Una tantum</strong>, oppure rendi una tantum un’intera etichetta in <Link href="/etichette">Etichette</Link>.</>,
+      how: <>Apri il movimento e scegli <strong>Una tantum</strong>, oppure rendi una tantum un’intera etichetta in <Link href="/categorie/etichette">Etichette</Link>.</>,
       count: oneOffs > 0 ? <Link href="/movimenti?etichetta=Una%20tantum">{oneOffs} {oneOffs === 1 ? "movimento" : "movimenti"}</Link> : "nessuno per ora",
     },
     {
@@ -119,7 +120,8 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/categ
   return (
     <main className="container">
       <Nav current="/categorie" />
-      <h1 className="page-title">Categorie e regole</h1>
+      <h1 className="page-title">Categorie</h1>
+      <CategoryTabs current="/categorie" />
       <p className="page-lead">
         Ogni spesa finisce in una categoria: da lì nascono torta, budget, report e avvisi. Qui vedi come Saldi sceglie la categoria, come cambiarla e come togliere
         una spesa dai conti.
