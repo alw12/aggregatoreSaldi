@@ -76,7 +76,7 @@ export function coachMessage({ moves, limits, goal, today, cat = {}, p = CALENDA
     out.push("", `Negli ultimi 7 giorni hai speso <b>${eur0(week.total)}</b>${prev.total > 0 ? ` (i 7 prima ${eur0(prev.total)})` : ""}${top}.`);
   }
 
-  // Quanto si può ancora spendere: come nella pagina Budget (entrate previste − obiettivo − spese fatte − fisse in arrivo)
+  // Quanto si può ancora spendere: come in Bilancio (entrate previste − obiettivo − spese fatte − fisse in arrivo)
   let short = 0;
   if (f.basis > 0) {
     if (goal !== null && goal > 0) {

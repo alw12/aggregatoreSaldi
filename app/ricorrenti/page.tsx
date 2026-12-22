@@ -16,6 +16,10 @@ import { displayParty } from "@/lib/party";
 import { todayRome } from "@/lib/history";
 import type { Movement } from "@/lib/flows";
 import { subscriptions, type Subscription } from "@/lib/subscriptions";
+import { recurringSpending } from "@/lib/budget";
+import { analysisMoves } from "@/lib/analysis-store";
+import { bankCosts, type BankCosts } from "@/lib/bank-costs";
+import { BankCostsSection } from "./bank-costs";
 import { listDeadlines } from "@/lib/deadline-store";
 import type { Deadline } from "@/lib/deadlines";
 import { listSubMarks } from "@/lib/extras-store";
@@ -52,6 +56,7 @@ function MarkForm({ s, mark }: { s: Subscription; mark?: SubMark }) {
 
 function Row({ s, reminder, mark }: { s: Subscription; reminder?: Deadline; mark?: SubMark }) {
   const name = displayParty(s.party);
+  const shared = s.mine < s.amount - 0.005;
   const raised = s.previous !== null && s.previous < s.amount;
   return (
     <RowFold
@@ -65,17 +70,17 @@ function Row({ s, reminder, mark }: { s: Subscription; reminder?: Deadline; mark
               {raised && <span className="badge">aumentato</span>}
               {mark && <span className="badge">{SUB_STATUS_LABELS[mark.status]}</span>}
             </span>
-            <span className="row-sub">prossimo addebito {shortDate(s.next)}</span>
+            <span className="row-sub">prossimo il {shortDate(s.next)}</span>
           </span>
           <span className="row-end">
-            <span className="amount">{eur(s.amount)}</span>
-            <span className="muted-sum">al mese</span>
+            <span className="amount">{eur(s.mine)}</span>
+            <span className="muted-sum">{shared ? <>la tua quota di <span className="amount">{eur(s.amount)}</span></> : "al mese"}</span>
           </span>
         </>
       }
     >
       <span>
-        <strong>{eur(s.yearly)}</strong> l’anno. Addebitato ogni mese dal {monthYear(s.first)}, l’ultimo il {shortDate(s.last)}.
+        <strong>{eur(s.yearly)}</strong> l’anno{shared && <> (la tua quota: <strong>{eur(s.mine * 12)}</strong>)</>}. Addebitato ogni mese dal {monthYear(s.first)}, l’ultimo il {shortDate(s.last)}.
         {s.previous !== null && s.changedAt && (
           <> Dal {shortDate(s.changedAt)} costa <strong>{eur(s.amount)}</strong>, prima {eur(s.previous)} ({pct(s.amount / s.previous - 1)}).</>
         )}
@@ -100,9 +105,14 @@ function Row({ s, reminder, mark }: { s: Subscription; reminder?: Deadline; mark
   );
 }
 
-/** Abbonamenti e spese fisse: tutto quello che parte ogni mese, con il costo dell'anno. */
-export default async function SubscriptionsPage() {
+/** Ricorrenti: tutto quello che parte ogni mese alla tua quota, le rate a parte e, in fondo, quanto costano i conti. */
+export default async function RecurringPage(props: PageProps<"/ricorrenti">) {
+  const sp = await props.searchParams;
+  const formError = typeof sp.error === "string" ? sp.error : null;
   let moves: Movement[] = [];
+  let adjusted: Movement[] = [];
+  let costs: BankCosts | null = null;
+  const today = todayRome();
   let cat: CatOpts = {};
   let hasBanks = false;
   let error: string | null = null;
@@ -118,33 +128,64 @@ export default async function SubscriptionsPage() {
         listDeadlines().catch(() => []),
         listSubMarks(),
       ]);
+      adjusted = await analysisMoves(moves);
+      const sessions = await listSessions();
+      if (sessions.length) costs = bankCosts(moves, today, sessions.map((x) => x.aspsp.name));
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
   }
-  const today = todayRome();
-  const s = subscriptions(moves, today, cat);
+  const s = subscriptions(moves, today, cat, adjusted);
+  // Le rate hanno il loro piano in Debiti: qui si vedono a parte, fuori dal totale
+  const loans = recurringSpending(adjusted, today, cat).filter((r) => r.category === "rate");
+  const loansTotal = loans.reduce((t, r) => t + r.amount, 0);
+  const sharedAny = s.mineMonthly < s.monthly - 0.005;
   const marked = s.items.filter((i) => marks[subMarkKey(i)]).length;
-  const groups = s.byCategory.map((c) => ({ ...c, label: CATEGORIES[c.key].label, items: s.items.filter((i) => i.category === c.key) }));
+  const groups = s.byCategory.map((c) => {
+    const items = s.items.filter((i) => i.category === c.key);
+    return { ...c, monthly: items.reduce((t, i) => t + i.mine, 0), label: CATEGORIES[c.key].label, items };
+  });
+
+  const rateCard = loans.length > 0 && (
+    <section className="card bank">
+      <div className="bank-head">
+        <div className="bank-name">Rate</div>
+        <div className="bank-sum">{eur(loansTotal)}<span className="muted-sum"> al mese</span></div>
+      </div>
+      {loans.map((r) => (
+        <div key={r.key} className="account">
+          <div>
+            <div className="account-label">{displayParty(r.party)}</div>
+            <div className="account-iban">prossimo il {shortDate(r.next)}</div>
+          </div>
+          <div className="amount">{eur(r.amount)}</div>
+        </div>
+      ))}
+      <p className="chart-note" style={{ margin: "12px 0 0" }}>Quando finiscono e quanto risparmi restituendo prima: <Link href="/debiti">Debiti</Link>.</p>
+    </section>
+  );
 
   return (
     <main className="container">
-      <Nav current="/abbonamenti" />
-      <h1 className="page-title">Abbonamenti</h1>
+      <Nav current="/ricorrenti" />
+      <h1 className="page-title">Ricorrenti</h1>
       <p className="page-lead">
-        Quello che parte da solo ogni mese: abbonamenti, bollette, palestra. Tocca una voce per segnarla da disdire o da rivedere.
+        Quello che parte da solo ogni mese: abbonamenti, bollette, palestra, e quanto ti <a href="#costi">costano i conti</a>. Tocca una voce per segnarla da disdire o da rivedere.
       </p>
 
       {error && <div className="notice error">{error}</div>}
+      {formError && <div className="notice error">{formError}</div>}
       {!hasBanks && !error && <div className="notice">Collega una banca per riconoscere le spese che tornano ogni mese.</div>}
 
       {s.items.length > 0 ? (
         <>
           <section className="hero" aria-labelledby="sub-label">
             <span id="sub-label" className="hero-label">Spese fisse, al mese</span>
-            <div className="hero-value"><CountUp value={s.monthly} good="down" /></div>
+            <div className="hero-value"><CountUp value={s.mineMonthly} good="down" /></div>
             <div className="hero-chips">
-              <span className="chip">{eur(s.yearly)} l’anno</span>
+              <span className="chip"><span className="hero-alt-value">{eur(s.mineMonthly * 12)}</span> l’anno</span>
+              {sharedAny && <span className="chip">per intero <span className="hero-alt-value">{eur(s.monthly)}</span> al mese</span>}
+              {loans.length > 0 && <span className="chip">con le rate <span className="hero-alt-value">{eur(s.mineMonthly + loansTotal)}</span> al mese</span>}
               <span className="chip">{s.items.length === 1 ? "1 spesa fissa" : `${s.items.length} spese fisse`}</span>
               {s.raised.length > 0 && (
                 <span className="chip chip-warn">+{eur(s.raised.reduce((t, r) => t + (r.amount - (r.previous ?? r.amount)) * 12, 0))} l’anno di aumenti recenti</span>
@@ -176,9 +217,14 @@ export default async function SubscriptionsPage() {
             </section>
           ))}
 
+          {rateCard}
+
+          {sharedAny && (
+            <p className="fineprint">Per le spese divise con altri conta la tua quota, come in Bilancio; accanto trovi l’importo intero addebitato.</p>
+          )}
           <p className="fineprint">
             Una voce segnata “da disdire” o “da rivedere” ti manda un promemoria su Telegram prima del rinnovo. Quando la tagli, scrivilo in{" "}
-            <Link href="/risparmi">Risparmi ottenuti</Link>. Le rate dei prestiti sono in <Link href="/debiti">Debiti</Link>.
+            <Link href="/bilancio/anno#risparmi">Risparmi ottenuti</Link>. Le rate dei prestiti sono fuori dal totale.
           </p>
           <p className="fineprint">
             Una spesa entra qui quando la stessa controparte addebita un importo simile una volta al mese, per almeno due mesi; esce se si ferma per più
@@ -189,6 +235,10 @@ export default async function SubscriptionsPage() {
       ) : (
         hasBanks && !error && <div className="card empty"><p>Nessuna spesa che torna ogni mese, nei movimenti letti finora.</p></div>
       )}
+
+      {s.items.length === 0 && rateCard}
+
+      {costs && <BankCostsSection costs={costs} />}
     </main>
   );
 }

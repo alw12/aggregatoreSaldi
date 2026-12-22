@@ -5,6 +5,7 @@ import { Nav } from "@/app/nav";
 import { FlowChart, HoldingBars } from "@/app/charts";
 import { CountUp } from "@/app/count-up";
 import { FactsTrack, YearLead, type LeadPart } from "./year-story";
+import { SavingsLog } from "./savings";
 import { Delta } from "@/app/delta";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
@@ -32,11 +33,14 @@ function lead(year: string, partial: boolean, t: { income: number; spending: num
     { text: " e ne sono usciti " },
     { text: eur0(t.spending), strong: true },
   ];
+  const over = t.spending - t.income;
   if (t.saved > 0) {
     parts.push({ text: ": hai messo da parte " }, { text: eur0(t.saved), strong: true });
     parts.push({ text: t.rate !== null ? `, il ${pct(t.rate)} di quello che hai guadagnato.` : "." });
+  } else if (over <= 0) {
+    parts.push({ text: ": non hai messo da parte niente, ma il conto non è sceso." });
   } else {
-    parts.push({ text: ": hai speso " }, { text: eur0(Math.abs(t.saved)), strong: true }, { text: " più di quanto è entrato." });
+    parts.push({ text: ": hai speso " }, { text: eur0(over), strong: true }, { text: " più di quanto è entrato." });
   }
   return parts;
 }
@@ -59,7 +63,7 @@ function Fact({ icon, label, value, sub, href, money }: { icon: IconName; label:
  * Il tuo anno: entrate, uscite e risparmio, patrimonio, mesi, categorie, posti, la spesa più grande e gli
  * abbonamenti, a schede. Il 31 dicembre arriva anche su Telegram.
  */
-export default async function YearPage({ searchParams }: PageProps<"/anno">) {
+export default async function YearPage({ searchParams }: PageProps<"/bilancio/anno">) {
   const sp = await searchParams;
   let data: MovementsResult | null = null;
   let cat: CatOpts = {};
@@ -91,9 +95,9 @@ export default async function YearPage({ searchParams }: PageProps<"/anno">) {
   const facts: React.ReactNode[] = [];
   if (r) {
     if (r.bestMonth && r.bestMonth.saved > 0)
-      facts.push(<Fact key="best" icon="trophy" label="Il mese migliore" value={cap(monthLong(r.bestMonth.month))} sub={<>{eur0(r.bestMonth.saved)} messi da parte</>} href={`/report?mese=${r.bestMonth.month}`} />);
+      facts.push(<Fact key="best" icon="trophy" label="Il mese migliore" value={cap(monthLong(r.bestMonth.month))} sub={<>{eur0(r.bestMonth.saved)} messi da parte</>} href={`/bilancio?mese=${r.bestMonth.month}`} />);
     if (r.priciestMonth)
-      facts.push(<Fact key="pricy" icon="card" label="Il mese più caro" value={cap(monthLong(r.priciestMonth.month))} sub={<>{eur0(r.priciestMonth.spending)} di uscite</>} href={`/report?mese=${r.priciestMonth.month}`} />);
+      facts.push(<Fact key="pricy" icon="card" label="Il mese più caro" value={cap(monthLong(r.priciestMonth.month))} sub={<>{eur0(r.priciestMonth.spending)} di uscite</>} href={`/bilancio?mese=${r.priciestMonth.month}`} />);
     if (topCat)
       facts.push(<Fact key="cat" icon="tag" label="La categoria più cara" value={topCat.label} sub={<>{eur0(topCat.total)}, il {pct(topCat.share)} delle spese</>} href={`/movimenti?cat=${topCat.key}`} />);
     if (r.frequent)
@@ -101,7 +105,7 @@ export default async function YearPage({ searchParams }: PageProps<"/anno">) {
     if (r.biggest)
       facts.push(<Fact key="big" money icon="receipt" label="La spesa più grande" value={eur0(r.biggest.amount)} sub={<>{r.biggest.party}, il {dayLong(r.biggest.date)} · {CATEGORIES[r.biggest.category].label}</>} />);
     if (r.subscriptions > 0)
-      facts.push(<Fact key="subs" money icon="repeat" label="Abbonamenti" value={eur0(r.subscriptions)} sub="pagati nell’anno" href="/abbonamenti" />);
+      facts.push(<Fact key="subs" money icon="repeat" label="Abbonamenti" value={eur0(r.subscriptions)} sub="pagati nell’anno" href="/ricorrenti" />);
     facts.push(<Fact key="count" icon="cart" label="Spese" value={String(r.purchases)} sub={<>{eur0(r.perDay)} al giorno in media</>} />);
     if (r.weekday && r.weekday.share > 0.17)
       facts.push(<Fact key="day" icon="calendar" label="Il giorno in cui spendi di più" value={cap(r.weekday.name)} sub={<>il {pct(r.weekday.share)} delle spese</>} />);
@@ -109,7 +113,7 @@ export default async function YearPage({ searchParams }: PageProps<"/anno">) {
 
   return (
     <main className="container">
-      <Nav current="/anno" />
+      <Nav current="/bilancio/anno" />
       <h1 className="page-title">Il tuo anno</h1>
       <p className="page-lead">L’anno in numeri: quanto è entrato e uscito, quanto hai messo da parte, i mesi, le categorie e i posti. Il 31 dicembre arriva anche su Telegram.</p>
 
@@ -129,7 +133,7 @@ export default async function YearPage({ searchParams }: PageProps<"/anno">) {
       {years.length > 1 && (
         <nav className="periods" aria-label="Anno">
           {years.map((y) => (
-            <Link key={y} className="period" href={`/anno?anno=${y}`} aria-current={y === year ? "page" : undefined}>
+            <Link key={y} className="period" href={`/bilancio/anno?anno=${y}`} aria-current={y === year ? "page" : undefined}>
               {y}
               {y === today.slice(0, 4) && " · in corso"}
             </Link>
@@ -214,10 +218,12 @@ export default async function YearPage({ searchParams }: PageProps<"/anno">) {
           </div>
           <p className="chart-note">
             I giroconti tra i tuoi conti non contano; i soldi verso broker, buoni e salvadanai, e i bonifici a te stesso con causale “accantonamento” o “risparmio”, sono messi da parte, non spese. Per un viaggio o un progetto usa le{" "}
-            <Link href="/etichette">Etichette</Link>.
+            <Link href="/categorie/etichette">Etichette</Link>.
           </p>
         </>
       )}
+
+      <SavingsLog formError={typeof sp.error === "string" ? sp.error : null} />
     </main>
   );
 }

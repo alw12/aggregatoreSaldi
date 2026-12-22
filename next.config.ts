@@ -7,6 +7,17 @@ const nextConfig: NextConfig = {
       { source: "/essenziale", destination: "/", permanent: false },
       { source: "/live", destination: "/", permanent: false },
       { source: "/grafici", destination: "/andamento", permanent: false },
+      // Pagine unite a dicembre 2026: mese, anno, carta ed etichetta scelti (?mese=, ?anno=, ?t=) restano nell'indirizzo
+      { source: "/salute", destination: "/andamento", permanent: false },
+      { source: "/report", destination: "/bilancio", permanent: false },
+      { source: "/anno", destination: "/bilancio/anno", permanent: false },
+      { source: "/budget", destination: "/bilancio/budget", permanent: false },
+      { source: "/risparmi", destination: "/bilancio/anno#risparmi", permanent: false },
+      { source: "/abbonamenti", destination: "/ricorrenti", permanent: false },
+      { source: "/costo-conti", destination: "/ricorrenti#costi", permanent: false },
+      { source: "/investimenti", destination: "/portfolio", permanent: false },
+      { source: "/spese-carte", destination: "/carte", permanent: false },
+      { source: "/etichette", destination: "/categorie/etichette", permanent: false },
       // I bonifici da Saldi sono stati tolti
       { source: "/bonifici", destination: "/", permanent: false },
     ];

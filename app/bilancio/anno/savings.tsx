@@ -1,19 +1,14 @@
 import Link from "next/link";
-import { Nav } from "@/app/nav";
 import { hasStore } from "@/lib/store";
 import { todayRome } from "@/lib/history";
 import { listSavings } from "@/lib/extras-store";
 import { savingsSummary, type SavingsSummary } from "@/lib/savings-log";
 
-export const dynamic = "force-dynamic";
-
 const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(n);
 const monthYear = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" });
 
-/** Registro dei risparmi ottenuti: le azioni fatte per spendere meno, con il totale che cresce. */
-export default async function SavingsLogPage(props: PageProps<"/risparmi">) {
-  const sp = await props.searchParams;
-  const formError = typeof sp.error === "string" ? sp.error : null;
+/** In fondo a Bilancio ▸ Anno. Registro dei risparmi ottenuti: le azioni fatte per spendere meno, con il totale che cresce. */
+export async function SavingsLog({ formError }: { formError: string | null }) {
   const today = todayRome();
   let s: SavingsSummary | null = null;
   let error: string | null = null;
@@ -26,13 +21,12 @@ export default async function SavingsLogPage(props: PageProps<"/risparmi">) {
   }
 
   return (
-    <main className="container">
-      <Nav current="/risparmi" />
-      <h1 className="page-title">Risparmi ottenuti</h1>
+    <section aria-labelledby="risparmi">
+      <h2 className="section-head" id="risparmi">Risparmi ottenuti</h2>
       <p className="page-lead">
         Ogni volta che tagli una spesa (un abbonamento più piccolo, un conto senza canone, una disdetta) segnala qui: vedi quanto vale all’anno e quanto
-        ti ha già fatto risparmiare. Gli abbonamenti da tagliare li trovi in <Link href="/abbonamenti">Abbonamenti</Link>, i costi dei conti in{" "}
-        <Link href="/costo-conti">Costo dei conti</Link>.
+        ti ha già fatto risparmiare. Cosa tagliare lo trovi in <Link href="/ricorrenti">Ricorrenti</Link>: abbonamenti e{" "}
+        <Link href="/ricorrenti#costi">costo dei conti</Link>.
       </p>
       {error && <div className="notice error">{error}</div>}
       {formError && <div className="notice error">{formError}</div>}
@@ -109,6 +103,6 @@ export default async function SavingsLogPage(props: PageProps<"/risparmi">) {
           <button className="btn btn-primary" type="submit">Aggiungi</button>
         </form>
       )}
-    </main>
+    </section>
   );
 }

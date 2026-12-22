@@ -6,7 +6,7 @@ import { loadMovements } from "@/lib/transactions";
 export async function POST(request: NextRequest) {
   const form = await request.formData();
   const action = String(form.get("action") ?? "");
-  const url = new URL("/etichette", request.url);
+  const url = new URL("/categorie/etichette", request.url);
   try {
     if (action === "start") {
       const t = await startTrip(String(form.get("name") ?? "").slice(0, 100));

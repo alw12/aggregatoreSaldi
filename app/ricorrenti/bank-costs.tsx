@@ -1,63 +1,34 @@
 import Link from "next/link";
-import { headers } from "next/headers";
-import { Nav } from "@/app/nav";
 import { CountUp } from "@/app/count-up";
 import { Icon } from "@/app/icons";
-import { psuHeadersFrom } from "@/lib/data";
-import { hasStore, listSessions } from "@/lib/store";
-import { loadMovements } from "@/lib/transactions";
-import { bankCosts, type BankCosts } from "@/lib/bank-costs";
-import { todayRome } from "@/lib/history";
-
-export const dynamic = "force-dynamic";
+import type { BankCosts } from "@/lib/bank-costs";
 
 const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(n);
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
-/** Quanto ti costano i conti: canoni, commissioni, bolli e prelievi, per banca e voce, con cosa spostare dove. */
-export default async function BankCostsPage() {
-  const today = todayRome();
-  let costs: BankCosts | null = null;
-  let error: string | null = null;
-  if (hasStore()) {
-    try {
-      const sessions = await listSessions();
-      if (sessions.length) {
-        const { moves } = await loadMovements(psuHeadersFrom(await headers()));
-        costs = bankCosts(moves, today, sessions.map((s) => s.aspsp.name));
-      }
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    }
-  }
-
-  const saving = costs ? costs.suggestions.filter((x) => x.item !== "canone").reduce((t, x) => t + x.yearly, 0) : 0;
+/** In fondo a Ricorrenti. Quanto ti costano i conti: canoni, commissioni, bolli e prelievi, per banca e voce, con cosa spostare dove. */
+export function BankCostsSection({ costs }: { costs: BankCosts }) {
+  const saving = costs.suggestions.filter((x) => x.item !== "canone").reduce((t, x) => t + x.yearly, 0);
 
   return (
-    <main className="container">
-      <Nav current="/costo-conti" />
-      <h1 className="page-title">Costo dei conti</h1>
-      <p className="page-lead">
-        Quanto ti costano le banche in un anno: canone, commissioni, bollo, prelievi. Con cosa spostare per pagare meno.
-      </p>
-      {error && <div className="notice error">{error}</div>}
-      {!costs && !error && (
-        <div className="card empty">
-          <p>Collega una banca per vedere quanto ti costa.</p>
-          <Link className="btn btn-primary" href="/connect">Collega una banca</Link>
-        </div>
-      )}
-      {costs && (
-        <>
+    <section aria-labelledby="costi">
+      <h2 className="section-head" id="costi">Quanto costano i conti</h2>
+      <p className="page-lead">In un anno: canone, commissioni, bollo, prelievi. Con cosa spostare per pagare meno.</p>
           {costs.yearly > 0 ? (
-            <section className="hero" aria-labelledby="cost-label">
-              <span id="cost-label" className="hero-label">Ti costano, all’anno</span>
-              <div className="hero-value"><CountUp value={costs.yearly} good="down" /></div>
-              <div className="hero-chips">
-                <span className="chip">{eur(costs.total)} dal {day(costs.from)}</span>
-                {saving > 0 && <span className="chip chip-pos">{eur(saving)} l’anno risparmiabili</span>}
+            <div className="tiles">
+              <div className="tile">
+                <span className="tile-label">Ti costano, all’anno</span>
+                <span className="tile-value"><CountUp value={costs.yearly} good="down" /></span>
+                <span className="tile-sub">{eur(costs.total)} dal {day(costs.from)}</span>
               </div>
-            </section>
+              {saving > 0 && (
+                <div className="tile">
+                  <span className="tile-label">Risparmiabili, all’anno</span>
+                  <span className="tile-value">{eur(saving)}</span>
+                  <span className="tile-sub">spostando quello che altrove è gratis</span>
+                </div>
+              )}
+            </div>
           ) : (
             <section className="card free-state">
               <span className="icon-bubble tone-s1" aria-hidden><Icon name="shield" size={20} /></span>
@@ -119,10 +90,8 @@ export default async function BankCostsPage() {
           <p className="chart-note">
             I costi si riconoscono dalle descrizioni della banca (categoria <Link href="/movimenti?cat=banca">Costi bancari</Link>), con cashback e rimborsi del canone già
             tolti; la stima annua parte da {String(costs.months).replace(".", ",")} mesi di movimenti. Se una commissione finisce in un’altra categoria, correggila da{" "}
-            <Link href="/categorie">Categorie e regole</Link>.
+            <Link href="/categorie">Categorie</Link>.
           </p>
-        </>
-      )}
-    </main>
+    </section>
   );
 }

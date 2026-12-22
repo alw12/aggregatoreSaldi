@@ -2,7 +2,6 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
 import { RunwayCard } from "@/app/runway";
-import { SavingsChart } from "@/app/charts";
 import { liquidAccounts, runwayFunds, runwayOn, type FundAccount } from "@/lib/runway-funds";
 import { noSpend } from "@/lib/no-spend";
 import { loadCards } from "@/lib/cards";
@@ -28,16 +27,11 @@ import {
   EMPTY_BUDGET,
   addMonths,
   budgetLines,
-  forecastMonth,
-  goalHistory,
-  recurringDue,
-  recurringSpending,
   usualByCategory,
   BUDGET_WARN,
-  displayParty,
   type BudgetSettings,
 } from "@/lib/budget";
-import { periodCfg, periodDay, periodDays, periodOf, periodRange, MAX_START } from "@/lib/period";
+import { periodCfg, periodDay, periodDays, periodOf, MAX_START } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
 
@@ -45,16 +39,14 @@ const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", c
 const eur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
 const monthName = (ym: string, year = true) =>
   new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
-const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
 const it = (n: number) => String(n).replace(".", ",");
-const signed0 = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${eur0(Math.abs(n))}`;
 
 // Le rate hanno già il loro piano in Debiti: niente tetto
 // Calcolate a ogni richiesta: comprendono le categorie personalizzate, registrate leggendo le regole
 const limitable = () => (Object.keys(CATEGORIES) as CategoryKey[]).filter((k) => k !== "rate");
 
-/** Questo mese, budget per categoria, obiettivo di risparmio, spese ricorrenti e fine dei debiti. */
-export default async function BudgetPage({ searchParams }: PageProps<"/budget">) {
+/** Bilancio, scheda Budget: tetti per categoria, autonomia, giorni senza spese, fine dei debiti e impostazioni. */
+export default async function BudgetPage({ searchParams }: PageProps<"/bilancio/budget">) {
   const sp = await searchParams;
   const formError = typeof sp.error === "string" ? sp.error : null;
   const saved = sp.ok === "1";
@@ -102,22 +94,13 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
   // Il mese dei conti: dal 1° o dal giorno scelto (es. dal 27, quando arriva lo stipendio)
   const p = periodCfg(budget);
   const month = periodOf(today, p);
-  const range = periodRange(month, p);
   // Spese programmate (Scadenze con importo e categoria) da oggi a fine mese
   const planned = plannedInPeriod(deadlines, today, p);
-  const plannedTotal = planned.reduce((t, x) => t + x.amount, 0);
-  const f = forecastMonth(moves, today, p, planned);
-  const rec = recurringSpending(moves, today, cat);
-  const due = recurringDue(rec, today, p);
-  const dueTotal = due.reduce((s, r) => s + r.amount, 0);
-  const recTotal = rec.reduce((s, r) => s + r.amount, 0);
   const lines = budgetLines(moves, budget.limits, today, cat, p, planned);
   const micro = microCfg(budget.micro);
   const usual = usualByCategory(moves, today, cat, p);
   const goal = budget.goal;
-  const history = goalHistory(moves, goal, today, p);
   const pace = (periodDay(today, p) / periodDays(month, p)) * 100;
-  const available = goal !== null ? f.income.expected - goal - f.spending.sofar - dueTotal - plannedTotal : null;
   const loans = debts
     .filter((d) => d.installment && d.amount > 0)
     .map((d) => ({ d, plan: payoff(d.amount, d.installment!, d.rate ?? 0) }));
@@ -128,9 +111,10 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
 
   return (
     <main className="container">
-      <Nav current="/budget" />
+      <Nav current="/bilancio/budget" />
       <h1 className="page-title">Budget</h1>
-      <p className="page-lead">Come finisce il mese, quanto puoi ancora spendere e quali spese tornano ogni mese.</p>
+      <p className="page-lead">I tetti per categoria, l’obiettivo e quanto dura quello che hai. Quanto puoi ancora spendere è nella scheda <Link href="/bilancio">Mese</Link>, le spese che tornano in{" "}
+        <Link href="/ricorrenti">Ricorrenti</Link>.</p>
 
       {error && <div className="notice error">{error}</div>}
       {formError && <div className="notice error">{formError}</div>}
@@ -143,83 +127,49 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
       )}
 
       {hasMoves && (
-        <section className="card chart-card">
-          <div className="chart-title">
-            <span style={{ textTransform: "capitalize" }}>{monthName(month)}</span>
-            {range && <span className="tx-dim" style={{ fontWeight: 400 }}> · dal {range.replace(" – ", " al ")}</span>}
-          </div>
-          <p className="chart-note">
-            {f.basis
-              ? `Previsione dai ${f.basis === 1 ? "movimenti dell’ultimo mese intero" : `ultimi ${f.basis} mesi interi`}: le spese che di solito arrivano dopo oggi contano al loro posto.`
-              : "Serve almeno un mese intero di movimenti per la previsione: per ora vedi solo quanto hai speso."}
-          </p>
-          <div className="tiles">
-            <div className="tile">
-              <span className="tile-label">Speso finora</span>
-              <span className="tile-value">{eur0(f.spending.sofar)}</span>
-              <span className="tile-sub">entrate finora {eur0(f.income.sofar)}</span>
-            </div>
-            {f.basis > 0 && (
-              <div className="tile">
-                <span className="tile-label">Uscite a fine mese</span>
-                <span className="tile-value">{eur0(f.spending.expected)}</span>
-                <span className="tile-sub">previste, con entrate di {eur0(f.income.expected)}</span>
-              </div>
-            )}
-            {f.basis > 0 && (
-              <div className="tile">
-                <span className="tile-label">Risparmio previsto</span>
-                <span className="tile-value">{eur0(f.saved)}</span>
-                <span className="tile-sub">
-                  {goal === null ? "nessun obiettivo impostato" : f.saved >= goal ? `obiettivo di ${eur0(goal)} raggiunto` : `${eur0(goal - f.saved)} sotto l’obiettivo`} · conto{" "}
-                  <span className={f.balance < 0 ? "neg-text" : undefined}>{signed0(f.balance)}</span>
-                </span>
-              </div>
-            )}
-          </div>
-          {available !== null && f.basis > 0 && (
-            <p className="chart-note budget-left">
-              {available > 0 ? (
-                <>
-                  Per mettere da parte {eur0(goal!)} senza intaccare il conto puoi spendere ancora <strong>{eur0(available)}</strong> fino a fine mese, circa{" "}
-                  <strong>{eur0(available / f.daysLeft)} al giorno</strong> per {f.daysLeft} {f.daysLeft === 1 ? "giorno" : "giorni"}.
-                </>
-              ) : (
-                <>
-                  Questo mese mettere da parte {eur0(goal!)} senza intaccare il conto non si riesce: anche senza altre spese ti mancano <strong>{eur0(-available)}</strong>, che verrebbero dai soldi che hai già.
-                </>
-              )}
-              {due.length > 0 && <> Ho già tolto le spese fisse che devono ancora passare ({eur0(dueTotal)}).</>}
-              {planned.length > 0 && <> Ho già tolto anche le spese programmate ({eur0(plannedTotal)}).</>}
+        <section className="card chart-card" id="categorie">
+          <div className="chart-title">Budget per categoria</div>
+          {lines.length === 0 ? (
+            <p className="chart-note" style={{ marginBottom: 0 }}>
+              Nessun budget impostato. Scegli un tetto al mese per le categorie che vuoi tenere d’occhio{" "}
+              <a href="#imposta">qui sotto</a>: ti avviso all’80% e quando lo superi.
             </p>
-          )}
-          {due.length > 0 && (
-            <div className="due-list">
-              <div className="due-head">Devono ancora passare questo mese</div>
-              {due.map((r) => (
-                <div key={r.key} className="due">
-                  <span className="due-date">{shortDate(r.next)}</span>
-                  <span className="tx-party">{displayParty(r.party)}</span>
-                  <span className="due-amt">{eur(r.amount)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {planned.length > 0 && (
-            <div className="due-list">
-              <div className="due-head">
-                Spese programmate entro fine mese · <Link href="/scadenze">Scadenze</Link>
+          ) : (
+            <>
+              <p className="chart-note">La tacca è dove saresti spendendo in modo uniforme fino a oggi. Avviso all’80% e quando superi il tetto.</p>
+              <div className="blines">
+                {lines.map((b) => {
+                  const ratio = b.spent / b.limit;
+                  const state = ratio >= 1 ? "over" : ratio >= BUDGET_WARN ? "warn" : "ok";
+                  return (
+                    <div key={b.key} className={`bline ${state}`}>
+                      <div className="bline-head">
+                        <span className={`swatch c${b.color}`} aria-hidden />
+                        <span className="bline-label">{b.label}</span>
+                        <span className="bline-figs">
+                          <strong>{eur0(b.spent)}</strong> di {eur0(b.limit)}
+                        </span>
+                      </div>
+                      <div className="bline-track" title={`${b.label}: ${eur(b.spent)} di ${eur(b.limit)}`}>
+                        <span className={`bline-fill c${b.color}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
+                        <span className="bline-pace" style={{ left: `${pace}%` }} aria-hidden />
+                      </div>
+                      <div className="bline-sub">
+                        {state === "over" ? (
+                          <span className="bline-state">Superato di {eur0(b.spent - b.limit)}</span>
+                        ) : (
+                          <span className={state === "warn" ? "bline-state" : undefined}>
+                            Restano {eur0(b.limit - b.spent)}
+                          </span>
+                        )}
+                        {b.usual !== null && <span>di solito {eur0(b.usual)} al mese</span>}
+                        {b.planned > 0 && <span>{eur0(b.planned)} programmate entro fine mese</span>}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              {planned.map((x) => (
-                <div key={`${x.id}-${x.date}`} className="due">
-                  <span className="due-date">{shortDate(x.date)}</span>
-                  <span className="tx-party">
-                    {x.name} <span className="tx-dim">· {CATEGORIES[x.category]?.label ?? x.category}</span>
-                  </span>
-                  <span className="due-amt">{eur(x.amount)}</span>
-                </div>
-              ))}
-            </div>
+            </>
           )}
         </section>
       )}
@@ -274,118 +224,6 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
             In verde i giorni senza spese. Le spese fisse (abbonamenti, affitto, rate) non contano; le spese con la carta valgono nel giorno dell’acquisto. La sera,
             se non hai speso, arriva un messaggio su Telegram.
           </p>
-        </section>
-      )}
-
-      {hasMoves && (
-        <section className="card chart-card" id="categorie">
-          <div className="chart-title">Budget per categoria</div>
-          {lines.length === 0 ? (
-            <p className="chart-note" style={{ marginBottom: 0 }}>
-              Nessun budget impostato. Scegli un tetto al mese per le categorie che vuoi tenere d’occhio{" "}
-              <a href="#imposta">qui sotto</a>: ti avviso all’80% e quando lo superi.
-            </p>
-          ) : (
-            <>
-              <p className="chart-note">La tacca è dove saresti spendendo in modo uniforme fino a oggi. Avviso all’80% e quando superi il tetto.</p>
-              <div className="blines">
-                {lines.map((b) => {
-                  const ratio = b.spent / b.limit;
-                  const state = ratio >= 1 ? "over" : ratio >= BUDGET_WARN ? "warn" : "ok";
-                  return (
-                    <div key={b.key} className={`bline ${state}`}>
-                      <div className="bline-head">
-                        <span className={`swatch c${b.color}`} aria-hidden />
-                        <span className="bline-label">{b.label}</span>
-                        <span className="bline-figs">
-                          <strong>{eur0(b.spent)}</strong> di {eur0(b.limit)}
-                        </span>
-                      </div>
-                      <div className="bline-track" title={`${b.label}: ${eur(b.spent)} di ${eur(b.limit)}`}>
-                        <span className={`bline-fill c${b.color}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
-                        <span className="bline-pace" style={{ left: `${pace}%` }} aria-hidden />
-                      </div>
-                      <div className="bline-sub">
-                        {state === "over" ? (
-                          <span className="bline-state">Superato di {eur0(b.spent - b.limit)}</span>
-                        ) : (
-                          <span className={state === "warn" ? "bline-state" : undefined}>
-                            Restano {eur0(b.limit - b.spent)}
-                          </span>
-                        )}
-                        {b.usual !== null && <span>di solito {eur0(b.usual)} al mese</span>}
-                        {b.planned > 0 && <span>{eur0(b.planned)} programmate entro fine mese</span>}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </section>
-      )}
-
-      {hasMoves && (
-        <section className="card chart-card">
-          <div className="chart-title">Risparmio mese per mese</div>
-          <p className="chart-note">
-            Quello che metti da parte (broker, buoni, salvadanai, bonifici di accantonamento), come nel <Link href="/report">Report</Link>; “conto” è quanto è
-            salito o sceso il conto corrente: entrate − uscite − risparmio.{" "}
-            {goal === null ? (
-              <>Scegli quanto vuoi mettere da parte ogni mese <a href="#imposta">qui sotto</a>: vedi se sei in linea e quanto puoi ancora spendere.</>
-            ) : (
-              <>
-                Obiettivo: {eur0(goal)} al mese
-                {history.length > 0 && <>, raggiunto {history.filter((h) => h.reached).length} {history.filter((h) => h.reached).length === 1 ? "volta" : "volte"} su {history.length}</>}.
-              </>
-            )}
-          </p>
-          <SavingsChart
-            goal={goal}
-            rows={[
-              {
-                key: month,
-                label: monthName(month),
-                saved: f.invested,
-                expected: f.basis > 0 ? f.saved : null,
-                balance: f.basis > 0 ? f.balance : null,
-              },
-              ...history
-                .slice()
-                .reverse()
-                .map((h) => ({ key: h.month, label: monthName(h.month), saved: h.saved, expected: null, balance: h.balance })),
-            ]}
-          />
-        </section>
-      )}
-
-      {hasMoves && (
-        <section className="card chart-card">
-          <div className="chart-title">Spese ricorrenti</div>
-          {rec.length === 0 ? (
-            <p className="chart-note" style={{ marginBottom: 0 }}>Nessuna spesa che torna ogni mese con lo stesso importo, per ora.</p>
-          ) : (
-            <>
-              <p className="chart-note">
-                Stessa controparte e importo simile ogni mese: <strong>{eur0(recTotal)} al mese</strong>, {eur0(recTotal * 12)} l’anno. Riconosciute dopo almeno due
-                mesi; quelle annuali non le vedo.
-              </p>
-              <div className="tx-list rec-list">
-                {rec.map((r) => (
-                  <div key={r.key} className="rec">
-                    <span className={`swatch c${CATEGORIES[r.category].color}`} aria-hidden />
-                    <span className="rec-main">
-                      <span className="tx-party" title={r.party}>{displayParty(r.party)}</span>
-                      <span className="rec-meta">
-                        {CATEGORIES[r.category].label} · {r.months} mesi · {periodOf(r.next, p) === month && periodOf(r.last, p) !== month ? "prossimo" : "poi"} il {shortDate(r.next)}
-                      </span>
-                    </span>
-                    <span className="due-amt">{eur(r.amount)}</span>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
         </section>
       )}
 

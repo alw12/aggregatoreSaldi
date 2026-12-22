@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/app/icons";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
+import { CategoryTabs } from "../tabs";
 import { HoldingBars } from "@/app/charts";
 import { AddFold } from "@/app/add-fold";
 import { psuHeadersFrom } from "@/lib/data";
@@ -32,7 +33,7 @@ const moveLink = (t: string, m: Movement) => `/movimenti?etichetta=${encodeURICo
  * Gruppi di movimenti con un'etichetta ("Lisbona 2026", "Lavori casa"): quanto è costato un viaggio o un
  * progetto, anche con le spese sparse in mesi e categorie diverse. Le etichette si danno da Movimenti.
  */
-export default async function TagsPage({ searchParams }: PageProps<"/etichette">) {
+export default async function TagsPage({ searchParams }: PageProps<"/categorie/etichette">) {
   const sp = await searchParams;
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).trim() : "");
   let list: TagSummary[] = [];
@@ -64,8 +65,9 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
 
   return (
     <main className="container">
-      <Nav current="/etichette" />
+      <Nav current="/categorie/etichette" />
       <h1 className="page-title">Etichette</h1>
+      <CategoryTabs current="/categorie/etichette" />
       <p className="page-lead">
         Un viaggio, dei lavori in casa, un regalo di gruppo: dai la stessa etichetta ai movimenti e qui vedi quanto è costato in tutto, anche con le spese sparse in mesi e
         categorie diverse. Le etichette si danno da <Link href="/movimenti">Movimenti</Link>, toccando un movimento. Le etichette <strong>una tantum</strong> (regali,
@@ -232,7 +234,7 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
               {list
                 .filter((t) => t !== sel)
                 .map((t) => (
-                  <Link key={t.name} className="tx tx-link" href={`/etichette?t=${encodeURIComponent(t.name)}`}>
+                  <Link key={t.name} className="tx tx-link" href={`/categorie/etichette?t=${encodeURIComponent(t.name)}`}>
                     <span className="tx-party"><span className="inline-icon"><Icon name="tag" size={14} /></span>{t.name}</span>
                     <span className="tx-meta">
                       {t.count} {t.count === 1 ? "movimento" : "movimenti"}, {span(t)}

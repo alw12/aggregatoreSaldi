@@ -6,7 +6,7 @@ import { partyKey } from "@/lib/party";
 /** Segna un abbonamento "da disdire" o "da rivedere" (con i giorni di preavviso), o togli il segno. */
 export async function POST(request: NextRequest) {
   const form = await request.formData();
-  const url = new URL("/abbonamenti", request.url);
+  const url = new URL("/ricorrenti", request.url);
   try {
     const key = partyKey(String(form.get("party") ?? ""));
     if (!key) throw new Error("Abbonamento non valido");

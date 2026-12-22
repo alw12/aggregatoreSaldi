@@ -234,7 +234,7 @@ export const BUDGET_WARN = 0.8;
 export type GoalMonth = { month: string; saved: number; balance: number; reached: boolean };
 
 /**
- * Risparmio dei mesi interi (quello messo da parte, come nel Report) e come è finito il conto
+ * Risparmio dei mesi interi (quello messo da parte, come in Bilancio) e come è finito il conto
  * (entrate − uscite − risparmio). Senza obiettivo `reached` è sempre falso.
  */
 export function goalHistory(moves: Movement[], goal: number | null, today: string, p: PeriodCfg = CALENDAR): GoalMonth[] {

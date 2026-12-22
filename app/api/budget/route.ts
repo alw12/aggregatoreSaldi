@@ -8,7 +8,7 @@ import { MAX_START } from "@/lib/period";
 import { microCfg } from "@/lib/anomalies";
 
 function back(request: NextRequest, params: Record<string, string> = {}) {
-  const url = new URL("/budget", request.url);
+  const url = new URL("/bilancio/budget", request.url);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   return NextResponse.redirect(url, 303);
 }

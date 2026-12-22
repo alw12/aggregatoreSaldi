@@ -31,4 +31,13 @@ describe("abbonamenti", () => {
     expect(by("palestra").isNew).toBe(true);
     expect(by("spotify").isNew).toBe(false);
   });
+  it("tua quota: dall'ultimo addebito, senza cambiare ciò che si riconosce", () => {
+    const mine = moves.map((m) => (m.date === "2026-11-05" ? { ...m, amount: -8 } : m)).filter((m) => m.date !== "2026-11-12");
+    const q = subscriptions(moves, "2026-11-20", {}, mine);
+    const of = (name: string) => q.items.find((i) => i.party.toLowerCase().startsWith(name))!;
+    expect(of("netflix")).toMatchObject({ amount: 15.99, mine: 8, previous: 12.99 });
+    expect(of("spotify")).toMatchObject({ amount: 9.99, mine: 0 }); // stornata o segnata "Non contare"
+    expect(q).toMatchObject({ monthly: 55.98, mineMonthly: 38 });
+    expect(s.mineMonthly).toBe(s.monthly);
+  });
 });

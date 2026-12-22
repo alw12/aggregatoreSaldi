@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
     if (periodDay(today, per) <= 5 && reportMonths(o.moves, today, per).includes(month)) {
       const cat = catOptsOf(o);
       const report = monthReport(o.moves, month, today, cat, o.budget.goal, per);
-      if (await sendMonthlyReport(month, { ...reportMessage(report), url: `/report?mese=${month}`, tag: "saldi-report" })) run.report = month;
+      if (await sendMonthlyReport(month, { ...reportMessage(report), url: `/bilancio?mese=${month}`, tag: "saldi-report" })) run.report = month;
     }
   } catch (e) {
     run.error = e instanceof Error ? e.message.slice(0, 300) : String(e);

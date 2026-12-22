@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { Nav } from "@/app/nav";
 import { AllocationBar, HoldingBars, SplitChart } from "@/app/charts";
 import { TrendChart } from "@/app/trend-chart";
+import { Health } from "./health";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore } from "@/lib/store";
 import { loadOverview, type Overview } from "@/lib/overview";
@@ -46,7 +47,7 @@ function Trend({ title, note, points, slot }: { title: string; note: string; poi
   );
 }
 
-/** Tutto nel tempo: patrimonio, liquidità, investito, debiti, le ultime ore e com'è fatto oggi quello che hai e che devi. */
+/** Come stai e come cambia: il voto della salute finanziaria, poi tutto nel tempo: patrimonio, liquidità, investito, debiti, le ultime ore e com'è fatto oggi quello che hai e che devi. */
 export default async function TrendPage({ searchParams }: PageProps<"/andamento">) {
   const sp = await searchParams;
   const period: Period = typeof sp.periodo === "string" && sp.periodo in PERIODS ? (sp.periodo as Period) : "24h";
@@ -90,8 +91,17 @@ export default async function TrendPage({ searchParams }: PageProps<"/andamento"
     <main className="container">
       <Nav current="/andamento" />
       <h1 className="page-title">Andamento</h1>
-      <p className="page-lead">Come cambiano nel tempo quello che hai e quello che devi: una fotografia al giorno, e un punto ogni 5 minuti mentre Saldi è aperto.</p>
+      <p className="page-lead">Come stai oggi, da 1 a 10, e come cambiano nel tempo quello che hai e quello che devi.</p>
+      <nav className="periods" aria-label="In questa pagina">
+        <a className="period" href="#salute">Salute</a>
+        <a className="period" href="#patrimonio">Patrimonio</a>
+        <a className="period" href="#oggi">Ore</a>
+        <a className="period" href="#voci">Voci</a>
+      </nav>
 
+      <Health o={o} ok={sp.ok === "1"} formError={typeof sp.error === "string" ? sp.error : null} />
+
+      <h2 className="section-head" id="patrimonio">Patrimonio</h2>
       {o.failed > 0 && <div className="notice">{o.failed} conti non letti: esclusi dai grafici.</div>}
 
       <div className="tiles">
@@ -158,7 +168,7 @@ export default async function TrendPage({ searchParams }: PageProps<"/andamento"
         </section>
       )}
 
-      <h2 className="section-head">Oggi, voce per voce</h2>
+      <h2 className="section-head" id="voci">Oggi, voce per voce</h2>
       <section className="card chart-card">
         <div className="chart-title">Cosa possiedi</div>
         <p className="chart-note">Ogni voce ha lo stesso colore in tutta l’app. Il dettaglio di ognuna è nella sua pagina, in Patrimonio e Futuro.</p>

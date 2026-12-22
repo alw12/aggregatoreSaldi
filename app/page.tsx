@@ -71,7 +71,7 @@ const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateStri
 const QUICK: { href: string; label: string; icon: IconName }[] = [
   { href: "/movimenti", label: "Movimenti", icon: "list" },
   { href: "/previsione", label: "Previsione", icon: "chart" },
-  { href: "/report", label: "Report", icon: "report" },
+  { href: "/bilancio", label: "Bilancio", icon: "report" },
   { href: "/scadenze", label: "Scadenze", icon: "calendar" },
 ];
 
@@ -153,7 +153,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     { key: "stipendio", label: "Stipendio", pay: nextSalary(bankMoves, today) },
     { key: "rata", label: "Rata auto", pay: carLoan?.installment && carLoan.amount > 0 ? nextInstallment(bankMoves, carLoan.installment, today, carLoan.name) : null },
   ].filter((x): x is { key: string; label: string; pay: NextPay } => x.pay !== null);
-  // Il voto della salute finanziaria (il dettaglio e lo storico sono in /salute)
+  // Il voto della salute finanziaria (il dettaglio e lo storico sono in Andamento)
   const health = o.moves.length ? healthScore(healthInput(o, today), weights) : null;
   const todayPoints = intraday.map((p) => ({ date: p.at, value: p.total }));
   // Ultimo mese di ogni conto dalle fotografie giornaliere, per la linea accanto al saldo
@@ -300,7 +300,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           {((forecast && forecast.basis > 0) || autonomy || health || nextPays.length > 0) && (
             <div className="tiles stat-tiles">
               {forecast && forecast.basis > 0 && (
-                <Link href="/budget" className="tile tile-link">
+                <Link href="/bilancio" className="tile tile-link">
                   <span className="tile-label">{forecast.balance < 0 && <span className="status-dot neg" aria-hidden />}Fine {monthLong(forecast.month)}</span>
                   <span className="tile-value">{eur0(forecast.saved)}</span>
                   <span className="tile-sub">
@@ -310,7 +310,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                 </Link>
               )}
               {autonomy && (
-                <Link href="/budget" className="tile tile-link">
+                <Link href="/bilancio/budget" className="tile tile-link">
                   <span className="tile-label">{autonomy.months < 3 && <span className={`status-dot ${autonomy.months >= 1 ? "warn" : "neg"}`} aria-hidden />}Autonomia</span>
                   <span className="tile-value">
                     {months1(autonomy.months)} {autonomy.months >= 0.95 && autonomy.months < 1.05 ? "mese" : "mesi"}
@@ -335,7 +335,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                 </Link>
               )}
               {health && (
-                <Link href="/salute" className="tile tile-link">
+                <Link href="/andamento" className="tile tile-link">
                   <span className="tile-label">{health.score < 7 && <span className={`status-dot ${health.score >= 5 ? "warn" : "neg"}`} aria-hidden />}Salute finanziaria</span>
                   <span className="tile-value">{months1(health.score)}<span className="tile-of"> / 10</span></span>
                   <span className="tile-sub">
@@ -351,7 +351,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             <ul className="alerts" aria-label="Da sistemare">
               {reportReady && (
                 <li className="alert report">
-                  <Link href={`/report?mese=${lastMonth}`}>
+                  <Link href={`/bilancio?mese=${lastMonth}`}>
                     Il report di{" "}
                     <strong>{new Date(`${lastMonth}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", timeZone: "UTC" })}</strong> è pronto
                   </Link>
@@ -397,7 +397,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               {trend.length >= 2 ? (
                 <>
                   <p className="chart-note">
-                    Patrimonio netto dal {shortDate(trend[0].date)}. Tutto nel tempo in <Link href="/andamento">Andamento</Link>.
+                    Patrimonio netto dal {shortDate(trend[0].date)}. Tutto nel tempo in <Link href="/andamento#patrimonio">Andamento</Link>.
                   </p>
                   <TrendChart points={trend} label="Patrimonio netto" />
                 </>
