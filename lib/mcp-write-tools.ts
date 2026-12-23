@@ -12,6 +12,7 @@ import { getManualAccount, listManualAccounts, saveManualAccount, type ManualAcc
 import { getManualMove, isManualId, listManualMoves, MANUAL_PREFIX, removeManualMove, saveManualMove, type ManualMove } from "./manual-moves";
 import { classify, type Kind, type Movement } from "./flows";
 import { LOAD_DAYS } from "./move-archive";
+import { keepGlide } from "./limit-plan";
 import { getDeadline, removeDeadline, saveDeadline } from "./deadline-store";
 import { afterDone, MAX_REMIND_DAYS, type Deadline, type Repeat } from "./deadlines";
 import { goalAccounts, getGoal, removeGoal, saveGoal } from "./goal-store";
@@ -579,7 +580,7 @@ export function buildWriteTools(): Tool[] {
         const before = limits[key] ?? null;
         if (value) limits[key] = value;
         else delete limits[key];
-        await saveBudget({ ...b, limits });
+        await saveBudget({ ...b, limits, glide: keepGlide(b, limits) });
         return { fatto: value ? "tetto impostato" : "tetto tolto", categoria: CATEGORIES[key].label, prima: before, adesso: value || null };
       },
     },
