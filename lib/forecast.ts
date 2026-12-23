@@ -72,6 +72,30 @@ const quantile = (xs: number[], q: number) => {
   return s[Math.floor(i)] + (s[Math.ceil(i)] - s[Math.floor(i)]) * (i - Math.floor(i));
 };
 
+/** Il conto principale: dove arriva lo stipendio o, senza, quello da cui escono più spese negli ultimi 90 giorni. */
+export function mainAccount(moves: Movement[], today: string): string | null {
+  const pay = moves.filter((m) => m.date <= today && isSalary(m, moves)).reduce<Movement | null>((a, m) => (!a || m.date > a.date ? m : a), null);
+  if (pay) return pay.account;
+  const from = shiftDay(today, -DAILY_WINDOW);
+  const count = new Map<string, number>();
+  for (const m of moves) if (m.kind === "out" && m.date > from && !m.manual) count.set(m.account, (count.get(m.account) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
+/**
+ * Carte e scadenze che pesano su un conto solo: ognuna sul conto da cui è partita l'ultima volta, altrimenti sul
+ * conto principale. Senza, ogni conto pagherebbe tutte le carte. Se non si capisce niente restano su ogni conto.
+ */
+export function chargesOn<C extends { name: string }, D extends { name: string }>(account: string, moves: Movement[], cards: C[], manual: D[], today: string): { cards: C[]; manual: D[] } {
+  const main = mainAccount(moves, today);
+  const last = (test: (m: Movement) => boolean) => moves.filter((m) => m.amount < 0 && test(m)).reduce<Movement | null>((a, m) => (!a || m.date > a.date ? m : a), null)?.account;
+  const here = (paidFrom: string | undefined) => (paidFrom ?? main ?? account) === account;
+  return {
+    cards: cards.filter((c) => here((c.name.length >= 4 ? last((m) => m.party.toLowerCase().includes(c.name.toLowerCase())) : undefined) ?? last((m) => CARD_BILL.test(m.party)))),
+    manual: manual.filter((d) => here(last((m) => partyKey(m.party) === partyKey(d.name)))),
+  };
+}
+
 export type ForecastInput = {
   start: number;
   today: string;
@@ -209,7 +233,7 @@ const dayLong = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString
 const esc = (s: string) => s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
 
 /** Avviso Telegram (HTML): il conto scende sotto la soglia tra pochi giorni. */
-export function lowBalanceMessage(f: BalanceForecast, threshold: number, account: string, today: string): string {
+export function lowBalanceMessage(f: BalanceForecast, threshold: number, account: string, today: string, hint?: string): string {
   const b = f.below!;
   const left = daysBetween(today, b.date);
   const lines = [
@@ -219,6 +243,6 @@ export function lowBalanceMessage(f: BalanceForecast, threshold: number, account
   const before = f.events.filter((e) => e.date <= b.date && e.amount < 0).sort((a, c) => a.amount - c.amount).slice(0, 4);
   if (before.length) lines.push("", "Prima di allora escono:", ...before.map((e) => `• ${esc(e.label)}: ${eur0(-e.amount)}, ${dayLong(e.date)}`));
   if (f.daily > 0) lines.push(`• spese di tutti i giorni: circa ${eur0(f.daily)} al giorno`);
-  lines.push("", "Sposta qualcosa da un altro conto o rimanda una spesa non urgente.");
+  lines.push("", hint ? esc(hint) : "Sposta qualcosa da un altro conto o rimanda una spesa non urgente.");
   return lines.join("\n");
 }

@@ -235,7 +235,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
                   <option value="">Tutta la liquidità</option>
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.name} · {eur0(a.amount)}
+                      {a.label} · {eur0(a.amount)}
                     </option>
                   ))}
                 </select>

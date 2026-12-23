@@ -101,11 +101,11 @@ export function balancesReply(o: Overview, today: string): Reply {
   lines.push(parts.filter(Boolean).join(" · "));
   const changes = [w && `7 giorni ${signed(w.delta)}`, m && `30 giorni ${signed(m.delta)}`].filter(Boolean);
   if (changes.length) lines.push(changes.join(" · "));
-  if (rw) lines.push(`Autonomia: ${rw.months.toLocaleString("it-IT", { maximumFractionDigits: 1 })} mesi di spese${rw.account ? ` con ${h(rw.account.name)}` : ""}`);
+  if (rw) lines.push(`Autonomia: ${rw.months.toLocaleString("it-IT", { maximumFractionDigits: 1 })} mesi di spese${rw.account ? ` con ${h(rw.account.label)}` : ""}`);
   if (t.beni) lines.push(`Con i beni: ${eur(t.netWithBeni)}`);
   for (const b of o.banks) {
     lines.push("", `<b>${h(b.bank)}</b>${b.fetchedAt ? ` · letto ${readAt(b.fetchedAt)}` : ""}${b.expired ? " · consenso scaduto" : ""}`);
-    for (const a of b.accounts) lines.push(`• ${h(a.label)}: ${a.amount === null ? "non letto" : h(money(a.amount, a.currency))}`);
+    for (const a of b.accounts) lines.push(`• ${h(a.nick ?? a.label)}: ${a.amount === null ? "non letto" : h(money(a.amount, a.currency))}`);
   }
   if (o.manual.length) {
     lines.push("", "<b>Conti a mano</b>");

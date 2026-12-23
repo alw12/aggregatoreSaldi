@@ -23,12 +23,12 @@ const it = (n: number | null) => (n !== null ? String(n).replace(".", ",") : und
 const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" });
 const linkValue = (l: GoalLink) => (l.kind === "account" ? `account:${l.id}` : l.kind);
 
-function linkLabel(g: Goal, accounts: { id: string; name: string }[]) {
+function linkLabel(g: Goal, accounts: { id: string; label: string }[]) {
   const l = g.link;
   if (l.kind === "manual") return "messo da parte a mano";
   if (l.kind === "cash") return "tutta la liquidità";
   if (l.kind === "net") return "patrimonio netto";
-  return accounts.find((a) => a.id === l.id)?.name ?? "conto non più collegato";
+  return accounts.find((a) => a.id === l.id)?.label ?? "conto non più collegato";
 }
 
 /** Obiettivi di risparmio: traguardo, scadenza e quanto manca, al tuo ritmo. */
@@ -185,7 +185,7 @@ export default async function GoalsPage({ searchParams }: PageProps<"/obiettivi"
               <option value="manual">Lo scrivo io</option>
               <option value="cash">Tutta la liquidità</option>
               <option value="net">Il patrimonio netto</option>
-              {accounts.map((a) => <option key={a.id} value={`account:${a.id}`}>Conto: {a.name}</option>)}
+              {accounts.map((a) => <option key={a.id} value={`account:${a.id}`}>Conto: {a.label}</option>)}
             </select>
           </label>
           <label>

@@ -1,6 +1,8 @@
 import "server-only";
 import { loadDashboard, type BankView, type LoadOptions } from "./data";
 import type { PsuHeaders } from "./eb";
+import { listAccountPrefs } from "./account-prefs";
+import { orderManual, type AccountPrefs } from "./accounts";
 import { loadPortfolio, type HoldingView } from "./portfolio";
 import { loadBonds, type BondView } from "./bonds";
 import { loadCards, type CreditCardView } from "./cards";
@@ -23,6 +25,8 @@ import { EMPTY_BUDGET, type BudgetSettings } from "./budget";
 export type Overview = {
   banks: BankView[];
   manual: ManualAccount[];
+  /** Nome, ordine, soglia e "nascosto" dei conti (quelli delle banche sono già in `banks`). */
+  prefs?: AccountPrefs;
   holdings: HoldingView[];
   portfolioError: string | null;
   bonds: BondView[];
@@ -72,7 +76,7 @@ export type Overview = {
 };
 
 export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Promise<Overview> {
-  const [banks, portfolio, bonds, cards, manual, history, { moves, debts }, beni, budget, catRules, pensionFunds, publicPension, catPatterns] = await Promise.all([
+  const [banks, portfolio, bonds, cards, manualList, history, { moves, debts }, beni, budget, catRules, pensionFunds, publicPension, catPatterns, prefs] = await Promise.all([
     loadDashboard(psu, opts),
     loadPortfolio().then(
       (holdings) => ({ holdings, error: null }),
@@ -92,7 +96,9 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
     listPensionFunds().catch(() => [] as PensionFund[]),
     getPublicPension().catch(() => null),
     listPatterns().catch(() => [] as PatternRule[]),
+    listAccountPrefs().catch(() => ({}) as AccountPrefs),
   ]);
+  const manual = orderManual(manualList, prefs);
 
   const adjusted = await analysisMoves(moves).catch(() => moves);
   const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
@@ -133,6 +139,7 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
   return {
     banks,
     manual,
+    prefs,
     holdings: portfolio.holdings,
     portfolioError: portfolio.error,
     bonds,

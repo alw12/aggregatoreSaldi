@@ -179,6 +179,19 @@ export function pickBalance(balances: Balance[]): Balance | undefined {
   )[0];
 }
 
+const AVAILABLE = ["ITAV", "CLAV"];
+const BOOKED = ["ITBD", "CLBD"];
+
+/** Disponibile e contabile, se la banca li dà tutti e due nella stessa valuta; altrimenti null. */
+export function balancePair(balances: Balance[]): { available: number; booked: number } | null {
+  const first = (types: string[]) => types.map((t) => balances.find((b) => b.balance_type === t)).find((b) => b !== undefined);
+  const a = first(AVAILABLE);
+  const b = first(BOOKED);
+  if (!a || !b || a.balance_amount.currency !== b.balance_amount.currency) return null;
+  const pair = { available: Number(a.balance_amount.amount), booked: Number(b.balance_amount.amount) };
+  return Number.isFinite(pair.available) && Number.isFinite(pair.booked) ? pair : null;
+}
+
 export type PostalAddress = {
   street_name?: string;
   building_number?: string;

@@ -89,7 +89,7 @@ export const HUBS: NavItem[][] = [
     { href: "/risparmi", label: "Risparmi ottenuti" },
   ],
   [
-    { href: "/conti", label: "Conti manuali" },
+    { href: "/conti", label: "I tuoi conti" },
     { href: "/connect", label: "Collega banca" },
   ],
   [
@@ -118,6 +118,7 @@ const top = (path: string) => `/${path.split("/")[1] ?? ""}`;
 // Pagine senza voce propria: si accendono quella e il gruppo da cui ci si arriva
 const ALIASES: Record<string, string> = {
   "/banca": "/",
+  "/conto": "/",
   ...Object.fromEntries(HUBS.flatMap((hub) => hub.slice(1).map((i) => [i.href, hub[0].href]))),
 };
 
