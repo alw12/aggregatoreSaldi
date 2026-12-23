@@ -11,7 +11,7 @@ import { todayRome } from "@/lib/history";
 export async function POST(request: NextRequest) {
   const form = await request.formData();
   const action = String(form.get("action") ?? "rule");
-  const url = new URL("/categorie", request.url);
+  const url = new URL(form.get("back") === "altro" ? "/categorie/altro" : "/categorie", request.url);
   const fail = (error: string) => {
     url.searchParams.set("error", error);
     return NextResponse.redirect(url, 303);

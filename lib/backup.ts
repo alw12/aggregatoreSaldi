@@ -11,7 +11,9 @@ const TYPES = new Set(["string", "hash", "list", "set", "zset"]);
  * Lock, prezzi in cache, sfide delle passkey (5 minuti) e contatori dei tentativi si ricreano da
  * soli: non servono nel backup. Il segno della cifratura riguarda l'archivio, non i dati.
  */
-const SKIP = [/^saldi:bal:lock:/, /^saldi:px:/, /^saldi:passkey:ch:/, /^saldi:login:fail:/, /^saldi:oauth:reg-count$/, /^saldi:crypto$/];
+/** Le foto degli scontrini: pesano troppo per il file di backup, che al ripristino va ricaricato (massimo 4,5 MB). */
+const RECEIPT_PHOTO = /^saldi:receipt-photo:/;
+const SKIP = [/^saldi:bal:lock:/, /^saldi:px:/, /^saldi:passkey:ch:/, /^saldi:login:fail:/, /^saldi:oauth:reg-count$/, /^saldi:crypto$/, /^saldi:import-draft:/, /^saldi:atm:lock$/];
 
 /** Backup cifrato con SALDI_DATA_KEY (quello su GitHub, o scaricato con ?cifrato=1). */
 export type SealedBackup = { saldi: "backup-cifrato"; keyId: string; exportedAt: string; payload: string };
@@ -26,18 +28,19 @@ type Source = Pick<Kv, "scan" | "type" | "get" | "hgetall" | "lrange" | "smember
 const PARALLEL = 20;
 
 /** Tutte le chiavi `saldi:*` con tipo, valore e scadenza (le cache dei movimenti ne hanno una). */
-export async function exportAll(r: Source | Kv): Promise<Backup> {
+export async function exportAll(r: Source | Kv, photos = false): Promise<Backup> {
+  const skip = photos ? SKIP : [...SKIP, RECEIPT_PHOTO];
   // Postgres: una query sola
   if (r instanceof PostgresKv) {
     const all = await r.dump("saldi:");
-    const data = Object.fromEntries(Object.entries(all).filter(([k]) => !SKIP.some((re) => re.test(k))));
+    const data = Object.fromEntries(Object.entries(all).filter(([k]) => !skip.some((re) => re.test(k))));
     return { exportedAt: new Date().toISOString(), data };
   }
   const keys: string[] = [];
   let cursor: string | number = 0;
   do {
     const [next, batch]: [string | number, string[]] = await r.scan(cursor, { match: "saldi:*", count: 500 });
-    keys.push(...batch.filter((k) => !SKIP.some((re) => re.test(k))));
+    keys.push(...batch.filter((k) => !skip.some((re) => re.test(k))));
     cursor = next;
   } while (String(cursor) !== "0");
 

@@ -73,6 +73,7 @@ export const HUBS: NavItem[][] = [
   [
     { href: "/previsione", label: "Saldo previsto" },
     { href: "/scadenze", label: "Scadenze" },
+    { href: "/posso", label: "Un acquisto" },
   ],
   [
     { href: "/movimenti", label: "Movimenti" },
@@ -91,6 +92,7 @@ export const HUBS: NavItem[][] = [
   [
     { href: "/conti", label: "I tuoi conti" },
     { href: "/connect", label: "Collega banca" },
+    { href: "/importa", label: "Importa file" },
   ],
   [
     { href: "/investimenti", label: "Riepilogo" },
@@ -119,6 +121,8 @@ const top = (path: string) => `/${path.split("/")[1] ?? ""}`;
 const ALIASES: Record<string, string> = {
   "/banca": "/",
   "/conto": "/",
+  "/scontrini": "/movimenti",
+  "/aggiungi": "/movimenti",
   ...Object.fromEntries(HUBS.flatMap((hub) => hub.slice(1).map((i) => [i.href, hub[0].href]))),
 };
 

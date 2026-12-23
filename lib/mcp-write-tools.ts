@@ -3,15 +3,17 @@ import type { Tool } from "./mcp";
 import { kv } from "./store";
 import { loadOverview } from "./overview";
 import { todayRome } from "./history";
-import { autoCategory, categorize, CATEGORIES, catOptsOf, isCategory, type CategoryKey } from "./categories";
+import { autoCategory, CATEGORIES, catOptsOf, isCategory, type CategoryKey } from "./categories";
 import { listCustomCategories, setCatRule } from "./cat-store";
 import { displayParty, partyKey } from "./party";
 import { addTag, loadTagStore, removeTag } from "./tag-store";
 import { resolveTags, sameTag } from "./tags";
 import { getManualAccount, listManualAccounts, saveManualAccount, type ManualAccount } from "./manual";
-import { getManualMove, isManualId, listManualMoves, MANUAL_PREFIX, removeManualMove, saveManualMove, type ManualMove } from "./manual-moves";
+import { getManualMove, isManualId, removeManualMove } from "./manual-moves";
+import { addManualMove, SameMoveError } from "./add-move";
 import { classify, type Kind, type Movement } from "./flows";
 import { LOAD_DAYS } from "./move-archive";
+import { keepGlide } from "./limit-plan";
 import { getDeadline, removeDeadline, saveDeadline } from "./deadline-store";
 import { afterDone, MAX_REMIND_DAYS, type Deadline, type Repeat } from "./deadlines";
 import { goalAccounts, getGoal, removeGoal, saveGoal } from "./goal-store";
@@ -78,8 +80,6 @@ function context() {
 
 const moveOut = (m: Movement) => ({ id: m.id, data: m.date, importo: r2(m.amount), controparte: displayParty(m.party) });
 const KINDS = ["in", "out", "invest", "internal"] as const;
-/** Senza conto manuale: il nome che compare come conto del movimento. */
-const NO_ACCOUNT = "A mano";
 
 /** Il conto manuale per id (da `conti`) o per nome, senza maiuscole. */
 function findManual(accounts: ManualAccount[], raw: string): ManualAccount | null {
@@ -158,42 +158,13 @@ export function buildWriteTools(): Tool[] {
         }
         const updateBalance = !!acc && args.aggiorna_saldo !== "no";
 
-        if (args.doppio !== "si") {
-          const same = (await listManualMoves()).find((m) => m.date === date && m.amount === amount && partyKey(m.party) === partyKey(party));
-          if (same) throw new Error(`C'è già un movimento uguale (id ${same.id}): se è davvero un altro, ripeti con \`doppio\` = si.`);
-        }
-
-        const note = str(args.nota)?.slice(0, 140);
-        const m: ManualMove = {
-          id: `${MANUAL_PREFIX}${crypto.randomUUID()}`,
-          date,
-          amount,
-          currency: acc?.currency ?? "EUR",
-          party,
-          account: acc?.name ?? NO_ACCOUNT,
-          kind,
-          ...(note ? { info: { note } } : {}),
-          manual: true,
-          createdAt: new Date().toISOString(),
-          ...(updateBalance ? { balanceOf: acc!.id } : {}),
-        };
-        await saveManualMove(m);
-        let saldo: { conto: string; prima: number; adesso: number } | null = null;
-        if (updateBalance && acc) {
-          const after = r2(acc.amount + amount);
-          await saveManualAccount({ ...acc, amount: after, updatedAt: new Date().toISOString() });
-          saldo = { conto: acc.name, prima: r2(acc.amount), adesso: after };
-        }
-        let categoria: string | null = null;
-        if (kind === "out") {
-          const opts = catOptsOf(await ctx.overview());
-          const auto = autoCategory(m, opts);
-          const pk = partyKey(party);
-          if (rawCat && pk) await setCatRule(pk, rawCat === auto ? null : (rawCat as CategoryKey));
-          categoria = CATEGORIES[rawCat && pk ? (rawCat as CategoryKey) : categorize(m, opts)].label;
-        }
-        // Modalità viaggio: anche la spesa scritta a mano prende l'etichetta del viaggio
-        const viaggio = await tagTripSpends([m], today).catch(() => 0);
+        const { move: m, balance: saldo, category: categoria, trip } = await addManualMove(
+          { date, amount, party, kind, account: acc, updateBalance, note: str(args.nota), category: rawCat as CategoryKey | undefined, twice: args.doppio === "si" },
+          async () => catOptsOf(await ctx.overview()),
+        ).catch((e: unknown) => {
+          if (e instanceof SameMoveError) throw new Error(`C'è già un movimento uguale (id ${e.id}): se è davvero un altro, ripeti con \`doppio\` = si.`);
+          throw e;
+        });
         return {
           fatto: "movimento aggiunto",
           ...moveOut(m),
@@ -201,7 +172,7 @@ export function buildWriteTools(): Tool[] {
           tipo: m.kind,
           categoria,
           saldo_aggiornato: saldo,
-          etichettato_col_viaggio: viaggio > 0,
+          etichettato_col_viaggio: trip,
           nota: rawCat && !partyKey(party) ? "Categoria non salvata: non riesco a riconoscere la controparte (usa un nome, non solo numeri)." : "Per toglierlo: `elimina_movimento` con questo id.",
         };
       },
@@ -314,7 +285,7 @@ export function buildWriteTools(): Tool[] {
         const acc = await getManualAccount(String(args.id));
         if (!acc) throw new Error("Conto manuale non trovato: prendi l'id da `conti`.");
         const saldo = r2(num(args.saldo)!);
-        await saveManualAccount({ ...acc, amount: saldo, updatedAt: new Date().toISOString() });
+        await saveManualAccount({ ...acc, amount: saldo, updatedAt: new Date().toISOString(), countedAt: new Date().toISOString() });
         return { fatto: "saldo aggiornato", conto: acc.name, valuta: acc.currency, prima: r2(acc.amount), adesso: saldo };
       },
     },
@@ -579,7 +550,7 @@ export function buildWriteTools(): Tool[] {
         const before = limits[key] ?? null;
         if (value) limits[key] = value;
         else delete limits[key];
-        await saveBudget({ ...b, limits });
+        await saveBudget({ ...b, limits, glide: keepGlide(b, limits) });
         return { fatto: value ? "tetto impostato" : "tetto tolto", categoria: CATEGORIES[key].label, prima: before, adesso: value || null };
       },
     },

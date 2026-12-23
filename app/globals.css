@@ -836,7 +836,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 .c0 { background: var(--c0); stroke: var(--c0); }
 
 /* Periodo del grafico: link a pillola */
-.periods { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-1); }
+.periods { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-4); }
 .period { font-size: var(--fs-14); padding: var(--sp-1) var(--sp-4); border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); color: var(--muted); }
 .period:hover { color: var(--text); text-decoration: none; background: var(--sunken); }
 .period[aria-current="page"] { background: var(--accent); border-color: transparent; color: var(--accent-text); font-weight: 600; }
@@ -2183,3 +2183,68 @@ a.account-label { color: inherit; }
 .acct-order { display: flex; align-items: center; gap: var(--sp-3); }
 .acct-order form { display: flex; margin: 0; }
 .acct-arrow { min-width: 44px; min-height: 44px; justify-content: center; font-size: var(--fs-16); }
+
+/* ---------- Posso permettermelo? ---------- */
+.afford-form { margin-bottom: var(--sp-4); }
+.afford-verdict { margin: 0; font-size: var(--fs-24); font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; }
+.afford-why { margin: var(--sp-2) 0 0; max-width: 60ch; }
+.v-si .afford-verdict { color: var(--positive); }
+.v-attenzione .afford-verdict, .v-aspetta .afford-verdict { color: var(--warn-text); }
+.v-no .afford-verdict { color: var(--negative); }
+.slip-rows dd.neg { color: var(--negative); }
+[data-private] .afford-why { filter: blur(7px); user-select: none; }
+@media (min-width: 768px) {
+  .afford-form { grid-template-columns: 2fr 1fr 1fr 1.4fr auto; align-items: end; }
+}
+
+/* ---------- Riordina "Altro" ---------- */
+.tap-card { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); color: var(--text); transition: background-color var(--t-fast) var(--ease); }
+.tap-card:hover { background: var(--sunken); text-decoration: none; }
+.sort-list { display: grid; }
+.sort-row { display: grid; gap: var(--sp-1); padding: var(--sp-4) 0; border-top: 1px solid var(--border); }
+.sort-row:first-child { padding-top: 0; border-top: 0; }
+.sort-row:last-child { padding-bottom: 0; }
+.sort-row .rec-meta { margin: 0; }
+.sort-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-4); }
+.sort-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 500; }
+.sort-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.sort-pick { display: flex; flex: 1 1 220px; gap: var(--sp-2); max-width: 340px; }
+.sort-pick select { flex: 1; min-width: 0; }
+
+/* ---------- Tetti che reggono ---------- */
+#tetti { margin-bottom: var(--sp-4); }
+.plan-list { display: grid; margin-bottom: var(--sp-4); }
+.plan-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-3) 0; border-top: 1px solid var(--border); }
+.plan-pick { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 44px; cursor: pointer; }
+.plan-pick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.plan-name { font-weight: 500; }
+.plan-amt { flex: none; width: 88px; text-align: right; font-variant-numeric: tabular-nums; }
+[data-private] :is(.plan-why, .plan-amt) { filter: blur(7px); user-select: none; }
+
+/* ---------- Importa estratto conto ---------- */
+.import-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.import-row { min-width: 0; overflow-wrap: anywhere; }
+.slip-rows dt.import-row small { padding-left: 0; }
+
+/* ---------- Calendario del telefono ---------- */
+.feed-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); }
+
+/* ---------- Scontrini e garanzie ---------- */
+.receipt-pick { display: grid; gap: var(--sp-3); }
+.receipt-img { justify-self: start; max-width: 100%; max-height: 320px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.receipt-err { color: var(--negative); }
+.receipt-list { display: grid; }
+.receipt-row { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) 0; border-top: 1px solid var(--border); }
+.receipt-row:first-child { padding-top: 0; border-top: 0; }
+.receipt-row:last-child { padding-bottom: 0; }
+.receipt-thumb { flex: none; width: 48px; height: 64px; border-radius: var(--radius-sm); background: var(--sunken); overflow: hidden; }
+.receipt-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.receipt-link { flex: 1; color: var(--text); }
+.receipt-link:hover { text-decoration: none; }
+.receipt-link:hover .tx-party { color: var(--accent-fg); }
+[data-private] :is(.receipt-thumb img, .receipt-img) { filter: blur(7px); }
+
+/* ---------- Aggiungi spesa ---------- */
+.add-amount { font-size: var(--fs-32); font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.add-done { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); }
+.head-acts { display: flex; flex: none; gap: var(--sp-2); }

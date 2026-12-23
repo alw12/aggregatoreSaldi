@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { AddFold } from "@/app/add-fold";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { CopyField } from "@/app/claude/copy-field";
+import { AUTH_COOKIE, authRole } from "@/lib/auth";
+import { getFeed, type CalendarFeed } from "@/lib/ics-store";
 import { Nav } from "@/app/nav";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore } from "@/lib/store";
@@ -40,11 +43,17 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
   let items: DueItem[] = [];
   let manual: Deadline[] = [];
   let tg = false;
+  let feed: CalendarFeed | null = null;
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
   let loadError: string | null = null;
   if (hasStore()) {
     try {
-      const [o, list] = await Promise.all([loadOverview(psuHeadersFrom(await headers())), listDeadlines(), listCustomCategories().catch(() => null)]);
+      const [o, list] = await Promise.all([loadOverview(psuHeadersFrom(h)), listDeadlines(), listCustomCategories().catch(() => null)]);
       manual = list;
+      // Il bot di sola lettura non vede l'indirizzo: resterebbe valido anche dopo averlo disconnesso
+      feed = await getFeed();
+      if (feed && (await authRole((await cookies()).get(AUTH_COOKIE)?.value)) !== "owner") feed = null;
       items = calendarFor(o, manual, today);
       tg = telegramConfigured() && !!(await telegramChat());
     } catch (e) {
@@ -224,6 +233,35 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
           <button className="btn btn-primary" type="submit">Salva</button>
           {editing && <Link className="btn btn-ghost" href="/scadenze">Annulla</Link>}
         </form>
+      </AddFold>
+
+      <AddFold id="calendario" title="Nel calendario del telefono" open={sp.calendario === "1"}>
+        {feed ? (
+          <div className="form-grid">
+            <p className="form-hint">
+              Scadenze, rate e stipendio atteso dei prossimi mesi. Chi ha questo indirizzo li legge senza password: non darlo a nessuno, e se ti sfugge cambialo.
+            </p>
+            <CopyField label="Indirizzo" value={`https://${host}/api/calendar/${feed.token}.ics`} />
+            <p className="form-hint">
+              <strong>iPhone</strong>: <a href={`webcal://${host}/api/calendar/${feed.token}.ics`}>aggiungi al Calendario</a>. <strong>Google</strong>: da computer apri
+              Google Calendar, “Altri calendari”, “Da URL”, e incolla l’indirizzo. Google lo rilegge anche solo una volta al giorno.
+            </p>
+            <form method="post" action="/api/calendar-feed" className="feed-acts">
+              <label className="check"><input type="checkbox" name="amounts" defaultChecked={feed.amounts} /> Mostra anche importi e note</label>
+              <button className="btn" type="submit" name="action" value="amounts">Salva</button>
+            </form>
+            <form method="post" action="/api/calendar-feed" className="feed-acts">
+              <button className="btn btn-ghost" type="submit" name="action" value="renew">Cambia indirizzo</button>
+              <button className="btn btn-ghost danger" type="submit" name="action" value="off">Spegni</button>
+            </form>
+          </div>
+        ) : (
+          <form className="form-grid" method="post" action="/api/calendar-feed">
+            <p className="form-hint">Le scadenze, le rate e lo stipendio atteso in Google Calendar o nel Calendario di iPhone, sempre aggiornati. Creo un indirizzo segreto, che puoi cambiare o spegnere quando vuoi.</p>
+            <label className="check"><input type="checkbox" name="amounts" /> Mostra anche importi e note (li vedrà anche Google o Apple)</label>
+            <button className="btn btn-primary" type="submit" name="action" value="on">Crea l’indirizzo</button>
+          </form>
+        )}
       </AddFold>
 
       {/* Stesso aspetto di AddFold, senza id: in pagina ce n'è già uno */}

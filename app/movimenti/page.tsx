@@ -8,7 +8,7 @@ import { Icon } from "@/app/icons";
 import { ScrollIntoView } from "@/app/scroll-into-view";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
-import { loadMovements, type MovementsResult } from "@/lib/transactions";
+import { loadMovements, withOlder, type MovementsResult } from "@/lib/transactions";
 import type { Kind, Movement } from "@/lib/flows";
 import { todayRome } from "@/lib/history";
 import { listDebts } from "@/lib/debts";
@@ -23,6 +23,8 @@ import { getBudget } from "@/lib/budget-store";
 import { CALENDAR, periodCfg, periodOf, periodRange, type PeriodCfg } from "@/lib/period";
 import { allTagNames, listOneOffTags, loadTagStore } from "@/lib/tag-store";
 import { resolveTags, sameTag, type TagStore } from "@/lib/tags";
+import { listReceipts } from "@/lib/receipt-store";
+import { receiptsByMove, type Receipt } from "@/lib/receipts";
 import { listCredits, type Credit } from "@/lib/credit-store";
 import { countMode, EXCLUDE_TAG, isExcludeTag, ONE_OFF_TAG, reversals, STORNO_TAG } from "@/lib/analysis";
 
@@ -53,7 +55,7 @@ const KINDS: { key: "" | Kind; label: string }[] = [
 ];
 const isKind = (v: unknown): v is Kind => v === "in" || v === "out" || v === "invest" || v === "internal";
 
-type Filters = { q: string; mese: string; cat: CategoryKey | ""; conto: string; tipo: Kind | ""; etichetta: string; carta: string };
+type Filters = { q: string; mese: string; cat: CategoryKey | ""; conto: string; tipo: Kind | ""; etichetta: string; carta: string; storico: "" | "1" };
 
 /** Indirizzo di Movimenti con i filtri dati (quelli vuoti non compaiono). */
 function href(f: Filters, extra: Record<string, string> = {}) {
@@ -86,7 +88,7 @@ const COUNT_MODES = [
 ] as const;
 
 /** Cosa dice la banca del movimento: si apre toccando la riga. In testa, come contarlo. */
-function MoveInfoList({ m, tags, back, credits, oneOff }: { m: Movement; tags: string[]; back: string; credits: Credit[]; oneOff: string[] }) {
+function MoveInfoList({ m, tags, back, credits, oneOff, receipt }: { receipt: Receipt | null; m: Movement; tags: string[]; back: string; credits: Credit[]; oneOff: string[] }) {
   const d = moveDetails(m);
   const mode = countMode(tags, oneOff);
   return (
@@ -152,6 +154,14 @@ function MoveInfoList({ m, tags, back, credits, oneOff }: { m: Movement; tags: s
                 </form>
               </details>
             )}
+          </dd>
+        </>
+      )}
+      {m.amount < 0 && m.kind === "out" && (
+        <>
+          <dt>Scontrino</dt>
+          <dd>
+            <Link href={`/scontrini?m=${encodeURIComponent(m.id)}`}>{receipt ? (receipt.photo ? "Vedi scontrino e garanzia" : "Vedi garanzia") : "Aggiungi scontrino o garanzia"}</Link>
           </dd>
         </>
       )}
@@ -259,6 +269,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
     etichetta: str("etichetta").slice(0, 60),
     // Ultime 4 cifre della carta (da Spese per carta)
     carta: /^\d{4}$/.test(str("carta")) ? str("carta") : "",
+    storico: str("storico") === "1" ? "1" : "",
   };
   // Il movimento appena modificato (etichette): resta aperto al ritorno
   const opened = str("aperto");
@@ -271,6 +282,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   let p: PeriodCfg = CALENDAR;
   let tagStore: TagStore = {};
   let credits: Credit[] = [];
+  let receiptList: Receipt[] = [];
   let oneOffTags: string[] = [];
   let linked: Record<string, string> = {};
   let labels: Record<string, string> = {};
@@ -279,15 +291,16 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
       const psu = psuHeadersFrom(await headers());
       // Tutto insieme: ogni lettura è un giro fino a Redis
       let budget;
-      [hasBanks, budget, data, cat, tagStore, credits, oneOffTags] = await Promise.all([
+      [hasBanks, budget, data, cat, tagStore, credits, oneOffTags, receiptList] = await Promise.all([
         listSessions().then((s) => s.length > 0),
         getBudget().catch(() => null),
-        listSessions().then((s) => (s.length ? loadMovements(psu) : null)),
+        listSessions().then((s) => (s.length ? loadMovements(psu).then(async (r) => (f.storico ? { ...r, moves: await withOlder(r.moves) } : r)) : null)),
         // Le rate dei prestiti si riconoscono dall'importo, qualunque sia la controparte
         listDebts().catch(() => []).then(loadCatOpts),
         loadTagStore().catch(() => ({})),
         listCredits().catch(() => []),
         listOneOffTags().catch(() => []),
+        listReceipts().catch(() => []),
       ]);
       // Il mese dei conti (dal 1° o dal giorno scelto in Budget)
       p = periodCfg(budget);
@@ -308,6 +321,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   const tagged = resolveTags(all, tagStore);
   const tagNames = allTagNames(tagStore);
   const tagsOf = (m: Movement) => tagged.get(m.id) ?? [];
+  const receipts = receiptsByMove(all, receiptList);
   const reversed = reversals(all, tagged);
   const found = all.filter((m) => matches(m, f, cat, p, tagsOf(m), linked));
   const visible = found.slice(0, shown);
@@ -340,7 +354,10 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
       <Nav current="/movimenti" />
       <div className="bank-head">
         <h1 className="page-title">Movimenti</h1>
-        {all.length > 0 && <a className="btn btn-ghost" href="/api/movements/export" download>Scarica CSV</a>}
+        <div className="head-acts">
+          {all.length > 0 && <a className="btn btn-ghost" href="/api/movements/export" download aria-label="Scarica i movimenti in CSV">CSV</a>}
+          <Link className="btn" href="/aggiungi" aria-label="Aggiungi una spesa a mano">Aggiungi</Link>
+        </div>
       </div>
       <p className="page-lead">
         Tocca un movimento per i dettagli, per cambiargli categoria o etichetta, o per toglierlo dai conti.
@@ -370,6 +387,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
             </div>
             {f.tipo && <input type="hidden" name="tipo" value={f.tipo} />}
             {f.carta && <input type="hidden" name="carta" value={f.carta} />}
+            {f.storico && <input type="hidden" name="storico" value="1" />}
             <details className="tx-filter-fold" open={!!(f.mese || f.cat || f.etichetta || f.conto) || undefined}>
               <summary>
                 Filtri{activeFilters.length > 0 && <span className="filter-count">{activeFilters.length}</span>}
@@ -417,7 +435,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                   {a.label} <span aria-hidden>×</span>
                 </Link>
               ))}
-              {activeFilters.length > 1 && <Link className="filter-clear" href={f.tipo ? href({ q: "", mese: "", cat: "", conto: "", tipo: f.tipo, etichetta: "", carta: "" }) : "/movimenti"}>Togli tutti</Link>}
+              {activeFilters.length > 1 && <Link className="filter-clear" href={f.tipo ? href({ q: "", mese: "", cat: "", conto: "", tipo: f.tipo, etichetta: "", carta: "", storico: f.storico }) : "/movimenti"}>Togli tutti</Link>}
             </div>
           )}
 
@@ -469,7 +487,8 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                           <TxAvatar party={displayParty(m.party)} color={avatarColor(m.kind, m.amount, m.kind === "out" && m.currency === "EUR" ? CATEGORIES[categorize(m, cat)].color : undefined)} />
                           <span className="tx-party">
                             {displayParty(m.party)}
-                            {TAG[m.kind] && accounts.length > 1 && <span className="tx-tag">{TAG[m.kind]}</span>}
+                            {m.cash ? <span className="tx-tag">nei contanti</span> : TAG[m.kind] && accounts.length > 1 && <span className="tx-tag">{TAG[m.kind]}</span>}
+                            {receipts.has(m.id) && <span className="tx-tag">scontrino</span>}
                             {m.info?.pending && <span className="tx-tag">in attesa</span>}
                             {reversed.has(m.id) && (
                               <span className="tx-tag" title={reversed.get(m.id) ? "Si annulla con il movimento opposto: fuori da spese, entrate, budget e report" : "Segnato da non contare: fuori da spese, entrate, budget e report"}>
@@ -482,7 +501,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                           </span>
                           <span className="tx-meta">
                             {/* Il conto solo se ce n'è più di uno: altrimenti ripete la stessa cosa su ogni riga */}
-                            {accounts.length > 1 ? accountLabel(m.account) : !(m.kind === "out" && m.currency === "EUR") ? (m.kind === "invest" ? "Messo da parte" : m.kind === "internal" ? "Giroconto" : m.amount > 0 ? "Entrata" : "Uscita") : null}
+                            {accounts.length > 1 ? accountLabel(m.account) : !(m.kind === "out" && m.currency === "EUR") ? (m.kind === "invest" ? "Messo da parte" : m.cash ? "Prelievo" : m.kind === "internal" ? "Giroconto" : m.amount > 0 ? "Entrata" : "Uscita") : null}
                             {m.kind === "out" && m.currency === "EUR" && (
                               <>
                                 {accounts.length > 1 && " · "}
@@ -499,7 +518,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                           </span>
                           <span className={`tx-amount${m.amount > 0 ? " in" : ""}`}>{m.amount > 0 ? "+" : ""}{eur(m.amount)}</span>
                         </summary>
-                        <MoveInfoList m={m} tags={tagsOf(m)} oneOff={oneOffTags} credits={credits.filter((c) => c.moveId === m.id)} back={`${href(f, { n: shown > PAGE ? String(shown) : "", aperto: m.id })}#mv-${m.id.replace(/[^\w-]/g, "_")}`} />
+                        <MoveInfoList receipt={receipts.get(m.id) ?? null} m={m} tags={tagsOf(m)} oneOff={oneOffTags} credits={credits.filter((c) => c.moveId === m.id)} back={`${href(f, { n: shown > PAGE ? String(shown) : "", aperto: m.id })}#mv-${m.id.replace(/[^\w-]/g, "_")}`} />
                       </details>
                     ))}
                   </div>
@@ -520,10 +539,12 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
           {oldest && (
             <p className="chart-note">
               Storico dal <strong>{new Date(`${oldest}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</strong>
+              {!f.storico && historyMonths >= 12 && <> · <Link href={href({ ...f, storico: "1" })}>anche gli anni prima</Link></>}
               {historyMonths >= 1 ? `, circa ${historyMonths} ${historyMonths === 1 ? "mese" : "mesi"}` : ""}.
               {historyMonths < 6 && (
                 <> Per averne fino a 12, <Link href="/connect">ricollega la banca</Link>: subito dopo il collegamento Saldi le chiede tutto lo storico che concede e lo tiene.</>
-              )}
+              )}{" "}
+              <Link href="/scontrini">Scontrini e garanzie</Link>. Per gli anni prima <Link href="/importa">carica un estratto conto</Link>.
             </p>
           )}
         </>

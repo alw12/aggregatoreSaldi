@@ -15,6 +15,8 @@ export type ManualAccount = {
   currency: string;
   amount: number;
   updatedAt: string;
+  /** Quando hai scritto tu il saldo intero: i prelievi fino a quel giorno ci sono già dentro (withdrawals.ts). */
+  countedAt?: string;
 };
 
 const OVERRIDES_KEY = "saldi:overrides";

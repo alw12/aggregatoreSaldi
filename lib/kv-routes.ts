@@ -7,6 +7,7 @@
 const SHORT_LIVED: RegExp[] = [
   /^saldi:bal:lock:/,
   /^saldi:debts:autopay-lock$/,
+  /^saldi:atm:lock$/,
   /^saldi:intraday(:lock)?$/,
   /^saldi:px:/,
   /^saldi:inflation:/,

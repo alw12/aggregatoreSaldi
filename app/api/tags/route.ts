@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { loadMovements } from "@/lib/transactions";
+import { findMovement } from "@/lib/transactions";
 import { addTag, removeTag, renameTag, setOneOffTag } from "@/lib/tag-store";
 import { EXCLUDE_TAG, ONE_OFF_TAG, STORNO_TAG } from "@/lib/analysis";
 
@@ -24,12 +24,12 @@ export async function POST(request: NextRequest) {
   try {
     if (action === "add") {
       // Il movimento serve intero (impronta, data): dalla cache, senza nuove letture dalla banca
-      const m = (await loadMovements(null)).moves.find((x) => x.id === id);
+      const m = await findMovement(id);
       if (!m) throw new Error("Movimento non trovato: ricarica la pagina");
       await addTag(m, tag);
     } else if (action === "count") {
       const mode = String(form.get("mode") ?? "");
-      const m = (await loadMovements(null)).moves.find((x) => x.id === id);
+      const m = await findMovement(id);
       if (!m) throw new Error("Movimento non trovato: ricarica la pagina");
       for (const t of [ONE_OFF_TAG, EXCLUDE_TAG, STORNO_TAG]) await removeTag(id, t);
       if (mode === "una-tantum") await addTag(m, ONE_OFF_TAG);

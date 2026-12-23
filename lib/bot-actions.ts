@@ -17,6 +17,9 @@ import { renewalOf, serviceName, trialDeadline, TRIAL_REMIND_DAYS } from "./tria
 import { escapeHtml as h, money } from "./spend-notify";
 import { BACK, moveKey, type Button } from "./bot-commands";
 import type { Reply } from "./bot-replies";
+import { parsePurchase } from "./afford";
+import { affordReply, checkPurchase } from "./afford-store";
+import { siteUrl } from "./telegram";
 
 /**
  * Comandi e pulsanti del bot che cambiano qualcosa: etichetta e categoria di una spesa, "anticipata per",
@@ -188,6 +191,11 @@ export async function botAction(input: string, o: Overview, today: string): Prom
   const cmd = cmdMatch[1].toLowerCase();
   const arg = cmdMatch[2] ?? "";
   switch (cmd) {
+    case "posso": {
+      const p = parsePurchase(arg);
+      if (!p) return null; // l'aiuto lo dà replyFor
+      return affordReply(p, await checkPurchase(p, o, today), await siteUrl());
+    }
     case "viaggio":
       return tripReply(arg, o, today);
     case "viaggiofine":

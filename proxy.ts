@@ -39,6 +39,10 @@ export async function proxy(request: NextRequest) {
 
   if (PUBLIC_PATHS.includes(pathname) || pathname.startsWith("/.well-known/")) return NextResponse.next();
 
+  // Il calendario delle scadenze: Google e Apple non sanno fare il login, l'indirizzo casuale è la chiave
+  // (la controlla la rotta). Solo lettura.
+  if (/^\/api\/calendar\/[\w-]+(\.ics)?$/.test(pathname) && (request.method === "GET" || request.method === "HEAD")) return NextResponse.next();
+
   // Backup automatico (scripts/backup-locale.ps1): solo download, con il suo token BACKUP_TOKEN
   if (
     pathname === "/api/backup" &&

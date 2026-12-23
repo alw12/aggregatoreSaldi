@@ -16,6 +16,7 @@ export const COMMANDS: [string, string][] = [
   ["movimenti", "Ultimi movimenti, da toccare per i dettagli"],
   ["budget", "Tetti di spesa e obiettivo"],
   ["assistente", "Quanto puoi spendere e cosa sistemare"],
+  ["posso", "Posso permettermelo? /posso 300 scarpe"],
   ["viaggio", "Modalità viaggio: /viaggio Lisbona 2026"],
   ["daricevere", "Chi ti deve dei soldi"],
   ["anno", "Il tuo anno in numeri"],

@@ -24,6 +24,7 @@ import { plannedInPeriod } from "@/lib/planned";
 import { CATEGORIES, type CategoryKey } from "@/lib/categories";
 import { payoff } from "@/lib/finance";
 import type { Movement } from "@/lib/flows";
+import { suggestLimits } from "@/lib/limit-plan";
 import {
   EMPTY_BUDGET,
   addMonths,
@@ -114,6 +115,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
   const lines = budgetLines(moves, budget.limits, today, cat, p, planned);
   const micro = microCfg(budget.micro);
   const usual = usualByCategory(moves, today, cat, p);
+  const proposals = suggestLimits(moves, budget, today, cat, p);
   const goal = budget.goal;
   const history = goalHistory(moves, goal, today, p);
   const pace = (periodDay(today, p) / periodDays(month, p)) * 100;
@@ -323,6 +325,37 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
             </>
           )}
         </section>
+      )}
+
+      {proposals.length > 0 && (
+        <form className="card" id="tetti" method="post" action="/api/budget">
+          <input type="hidden" name="section" value="tetti" />
+          <div className="chart-title">Tetti che reggono</div>
+          <p className="chart-note">
+            Un tetto lontano da quello che spendi lo superi ogni mese e smetti di guardarlo. Propongo di partire poco sotto la tua spesa abituale e scendere un
+            gradino ogni mese che lo rispetti.
+          </p>
+          <div className="plan-list">
+            {proposals.map((s) => (
+              <div key={s.key} className="plan-row">
+                <label className="plan-pick">
+                  <input type="checkbox" name="take" value={s.key} defaultChecked={s.reason !== "nuovo"} />
+                  <span className="rec-main">
+                    <span className="plan-name">{s.label}</span>
+                    <span className="rec-meta plan-why">
+                      {s.reason === "scendi"
+                        ? `il mese scorso hai rispettato ${eur0(s.current!)}: un gradino in meno`
+                        : `di solito ${eur0(s.usual)}${s.current ? `, tetto di oggi ${eur0(s.current)}` : ", nessun tetto"}`}
+                      {s.target !== null && `; poi giù fino a ${eur0(s.target)}`}
+                    </span>
+                  </span>
+                </label>
+                <input className="plan-amt" name={`new_${s.key}`} inputMode="decimal" defaultValue={it(s.proposed)} aria-label={`Nuovo tetto per ${s.label}, in euro`} />
+              </div>
+            ))}
+          </div>
+          <button className="btn btn-primary" type="submit">Imposta i tetti scelti</button>
+        </form>
       )}
 
       {hasMoves && (

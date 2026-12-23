@@ -8,7 +8,7 @@ import { FactsTrack, YearLead, type LeadPart } from "./year-story";
 import { Delta } from "@/app/delta";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
-import { loadMovements, type MovementsResult } from "@/lib/transactions";
+import { loadMovements, withOlder, type MovementsResult } from "@/lib/transactions";
 import { analysisMoves } from "@/lib/analysis-store";
 import { listDebts } from "@/lib/debts";
 import { loadCatOpts } from "@/lib/cat-store";
@@ -35,6 +35,10 @@ function lead(year: string, partial: boolean, t: { income: number; spending: num
   if (t.saved > 0) {
     parts.push({ text: ": hai messo da parte " }, { text: eur0(t.saved), strong: true });
     parts.push({ text: t.rate !== null ? `, il ${pct(t.rate)} di quello che hai guadagnato.` : "." });
+  } else if (Math.round(t.saved) === 0) {
+    // Niente messo da parte: conta di quanto è salito o sceso il conto
+    const left = t.income - t.spending;
+    parts.push({ text: left >= 0 ? ": sul conto sono rimasti " : ": hai speso " }, { text: eur0(Math.abs(left)), strong: true }, { text: left >= 0 ? "." : " più di quanto è entrato." });
   } else {
     parts.push({ text: ": hai speso " }, { text: eur0(Math.abs(t.saved)), strong: true }, { text: " più di quanto è entrato." });
   }
@@ -71,7 +75,7 @@ export default async function YearPage({ searchParams }: PageProps<"/anno">) {
       const psu = psuHeadersFrom(await headers());
       [hasBanks, data, cat, history] = await Promise.all([
         listSessions().then((s) => s.length > 0),
-        listSessions().then((s) => (s.length ? loadMovements(psu).then(async (r) => ({ ...r, moves: await analysisMoves(r.moves) })) : null)),
+        listSessions().then((s) => (s.length ? loadMovements(psu).then(async (r) => ({ ...r, moves: await analysisMoves(await withOlder(r.moves)) })) : null)),
         listDebts().catch(() => []).then(loadCatOpts),
         loadHistory(800).catch(() => []),
       ]);

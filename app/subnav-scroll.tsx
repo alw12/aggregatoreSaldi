@@ -2,13 +2,14 @@
 
 import { useEffect } from "react";
 
-/** Su telefono la riga delle pagine scorre: porta in vista quella aperta, senza animazione. */
+/** Su telefono le righe delle pagine scorrono: porta in vista quella aperta, senza animazione. */
 export function SubnavScroll() {
   useEffect(() => {
-    const nav = document.getElementById("subnav");
-    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!nav || !active || nav.scrollWidth <= nav.clientWidth) return;
-    nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+    for (const nav of document.querySelectorAll<HTMLElement>(".subnav, .hubtabs")) {
+      const active = nav.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!active || nav.scrollWidth <= nav.clientWidth) continue;
+      nav.scrollLeft += active.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - active.offsetWidth) / 2;
+    }
   }, []);
   return null;
 }

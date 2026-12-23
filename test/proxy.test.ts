@@ -23,6 +23,18 @@ describe("token del backup", () => {
   });
 });
 
+describe("calendario delle scadenze", () => {
+  it("si legge senza login, solo in GET; le impostazioni no", async () => {
+    vi.stubEnv("APP_PASSWORD", "p");
+    const go = (method: string, path: string) => proxy(new NextRequest(`https://saldi.test${path}`, { method })).then((r) => r.status);
+    expect(await go("GET", "/api/calendar/abc_-1.ics")).toBe(200);
+    expect(await go("POST", "/api/calendar/abc.ics")).toBe(401);
+    expect(await go("GET", "/api/calendar/abc/altro")).toBe(401);
+    expect(await go("POST", "/api/calendar-feed")).toBe(401);
+    vi.unstubAllEnvs();
+  });
+});
+
 describe("bot di sola lettura", () => {
   it("legge le pagine e le API in GET", () => {
     expect(botAllowed("GET", "/")).toBe(true);

@@ -5,7 +5,7 @@ import { FlowChart, HoldingBars } from "@/app/charts";
 import { Delta } from "@/app/delta";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
-import { loadMovements, type MovementsResult } from "@/lib/transactions";
+import { loadMovements, withOlder, type MovementsResult } from "@/lib/transactions";
 import { analysisMoves } from "@/lib/analysis-store";
 import { listDebts } from "@/lib/debts";
 import { loadCatOpts } from "@/lib/cat-store";
@@ -14,6 +14,7 @@ import { todayRome } from "@/lib/history";
 import { CATEGORIES, spendingByCategory, type CatOpts } from "@/lib/categories";
 import { monthReport, reportMonths, type MonthTotals } from "@/lib/report";
 import { forecastMonth } from "@/lib/budget";
+import { addMonths } from "@/lib/budget";
 import { averageMonth, monthlyFlows, topSpending } from "@/lib/flows";
 import { CALENDAR, periodCfg, periodEnd, periodOf, periodRange, periodStart, type PeriodCfg } from "@/lib/period";
 
@@ -59,7 +60,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
       [hasBanks, budget, data, cat] = await Promise.all([
         listSessions().then((s) => s.length > 0),
         getBudget(),
-        listSessions().then((s) => (s.length ? loadMovements(psu).then(async (r) => ({ ...r, moves: await analysisMoves(r.moves) })) : null)),
+        listSessions().then((s) => (s.length ? loadMovements(psu).then(async (r) => ({ ...r, moves: await analysisMoves(await withOlder(r.moves)) })) : null)),
         listDebts().then(loadCatOpts),
       ]);
       goal = budget.goal;
@@ -71,9 +72,16 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
   const moves = data?.moves ?? [];
   const today = todayRome();
   const current = periodOf(today, p);
+  // Tra un file caricato e i movimenti della banca possono esserci mesi vuoti: non si propongono
+  const withMoves = new Set(moves.map((m) => periodOf(m.date, p)));
   // Il mese in corso, poi i mesi interi dal più recente
-  const months = moves.length ? [current, ...reportMonths(moves, today, p).filter((m) => m !== current)].slice(0, MAX_MONTHS) : [];
+  const months = moves.length ? [current, ...reportMonths(moves, today, p).filter((m) => m !== current && withMoves.has(m))] : [];
   const month = typeof sp.mese === "string" && months.includes(sp.mese) ? sp.mese : months[0];
+  // I mesi recenti come sempre; gli anni prima (dai file caricati) in una pastiglia sola, che si apre nei suoi mesi
+  const recentMonths = months.filter((m) => m > addMonths(current, -MAX_MONTHS));
+  const past = month && !recentMonths.includes(month) ? month.slice(0, 4) : null;
+  const pills = past ? months.filter((m) => m.startsWith(past)) : recentMonths;
+  const olderYears = [...new Set(months.slice(recentMonths.length).map((m) => m.slice(0, 4)))].filter((y) => y !== past);
   const r = month ? monthReport(moves, month, today, cat, goal, p) : null;
   const max = r ? Math.max(...r.categories.map((c) => Math.max(c.total, c.prev ?? 0)), 0) : 0;
 
@@ -83,7 +91,9 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
   const catMoves = new Map(month ? spendingByCategory(moves, from, to, cat).map((c) => [c.key, c.moves]) : []);
   const top = month ? topSpending(moves.filter((m) => m.date <= to), from, 8) : [];
   const forecast = r?.partial && moves.length ? forecastMonth(moves, today, p) : null;
-  const flows = monthlyFlows(moves, p);
+  // Tabella e medie restano sui mesi recenti, come prima dei file caricati
+  const recentFrom = periodStart(recentMonths.at(-1) ?? current, p);
+  const flows = monthlyFlows(moves.filter((m) => m.date >= recentFrom), p);
   const avg = averageMonth(flows, current);
   const oldest = moves.at(-1)?.date ?? null;
 
@@ -110,12 +120,14 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
 
       {months.length > 1 && (
         <nav className="periods" aria-label="Mese">
-          {months.map((m) => (
+          {pills.map((m) => (
             <Link key={m} className="period" href={`/report?mese=${m}`} aria-current={m === month ? "page" : undefined} title={periodRange(m, p) ?? undefined}>
               {monthName(m)}
               {m === current && " · in corso"}
             </Link>
           ))}
+          {olderYears.map((y) => <Link key={y} className="period" href={`/report?mese=${months.find((m) => m.startsWith(y))}`}>{y}</Link>)}
+          {past && <Link className="period" href="/report">Mesi recenti</Link>}
         </nav>
       )}
 
