@@ -8,7 +8,7 @@ import { Icon } from "@/app/icons";
 import { ScrollIntoView } from "@/app/scroll-into-view";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
-import { loadMovements, type MovementsResult } from "@/lib/transactions";
+import { loadMovements, withOlder, type MovementsResult } from "@/lib/transactions";
 import type { Kind, Movement } from "@/lib/flows";
 import { todayRome } from "@/lib/history";
 import { listDebts } from "@/lib/debts";
@@ -53,7 +53,7 @@ const KINDS: { key: "" | Kind; label: string }[] = [
 ];
 const isKind = (v: unknown): v is Kind => v === "in" || v === "out" || v === "invest" || v === "internal";
 
-type Filters = { q: string; mese: string; cat: CategoryKey | ""; conto: string; tipo: Kind | ""; etichetta: string; carta: string };
+type Filters = { q: string; mese: string; cat: CategoryKey | ""; conto: string; tipo: Kind | ""; etichetta: string; carta: string; storico: "" | "1" };
 
 /** Indirizzo di Movimenti con i filtri dati (quelli vuoti non compaiono). */
 function href(f: Filters, extra: Record<string, string> = {}) {
@@ -259,6 +259,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
     etichetta: str("etichetta").slice(0, 60),
     // Ultime 4 cifre della carta (da Spese per carta)
     carta: /^\d{4}$/.test(str("carta")) ? str("carta") : "",
+    storico: str("storico") === "1" ? "1" : "",
   };
   // Il movimento appena modificato (etichette): resta aperto al ritorno
   const opened = str("aperto");
@@ -282,7 +283,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
       [hasBanks, budget, data, cat, tagStore, credits, oneOffTags] = await Promise.all([
         listSessions().then((s) => s.length > 0),
         getBudget().catch(() => null),
-        listSessions().then((s) => (s.length ? loadMovements(psu) : null)),
+        listSessions().then((s) => (s.length ? loadMovements(psu).then(async (r) => (f.storico ? { ...r, moves: await withOlder(r.moves) } : r)) : null)),
         // Le rate dei prestiti si riconoscono dall'importo, qualunque sia la controparte
         listDebts().catch(() => []).then(loadCatOpts),
         loadTagStore().catch(() => ({})),
@@ -370,6 +371,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
             </div>
             {f.tipo && <input type="hidden" name="tipo" value={f.tipo} />}
             {f.carta && <input type="hidden" name="carta" value={f.carta} />}
+            {f.storico && <input type="hidden" name="storico" value="1" />}
             <details className="tx-filter-fold" open={!!(f.mese || f.cat || f.etichetta || f.conto) || undefined}>
               <summary>
                 Filtri{activeFilters.length > 0 && <span className="filter-count">{activeFilters.length}</span>}
@@ -417,7 +419,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                   {a.label} <span aria-hidden>×</span>
                 </Link>
               ))}
-              {activeFilters.length > 1 && <Link className="filter-clear" href={f.tipo ? href({ q: "", mese: "", cat: "", conto: "", tipo: f.tipo, etichetta: "", carta: "" }) : "/movimenti"}>Togli tutti</Link>}
+              {activeFilters.length > 1 && <Link className="filter-clear" href={f.tipo ? href({ q: "", mese: "", cat: "", conto: "", tipo: f.tipo, etichetta: "", carta: "", storico: f.storico }) : "/movimenti"}>Togli tutti</Link>}
             </div>
           )}
 
@@ -520,10 +522,12 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
           {oldest && (
             <p className="chart-note">
               Storico dal <strong>{new Date(`${oldest}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</strong>
+              {!f.storico && historyMonths >= 12 && <> · <Link href={href({ ...f, storico: "1" })}>anche gli anni prima</Link></>}
               {historyMonths >= 1 ? `, circa ${historyMonths} ${historyMonths === 1 ? "mese" : "mesi"}` : ""}.
               {historyMonths < 6 && (
                 <> Per averne fino a 12, <Link href="/connect">ricollega la banca</Link>: subito dopo il collegamento Saldi le chiede tutto lo storico che concede e lo tiene.</>
-              )}
+              )}{" "}
+              Per gli anni prima <Link href="/importa">carica un estratto conto</Link>.
             </p>
           )}
         </>

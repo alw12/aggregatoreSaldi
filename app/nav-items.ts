@@ -92,6 +92,7 @@ export const HUBS: NavItem[][] = [
   [
     { href: "/conti", label: "I tuoi conti" },
     { href: "/connect", label: "Collega banca" },
+    { href: "/importa", label: "Importa estratto conto" },
   ],
   [
     { href: "/investimenti", label: "Riepilogo" },

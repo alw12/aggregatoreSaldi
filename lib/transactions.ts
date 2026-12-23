@@ -12,6 +12,7 @@ import { notifyRepayments } from "./credit-store";
 import { tagTripSpends } from "./trip-store";
 import { asMovement, listManualMoves } from "./manual-moves";
 import { markWithdrawals } from "./withdrawals";
+import { importedMoves, listImports } from "./import-store";
 import { applyWithdrawals, getAtm } from "./withdrawal-store";
 
 /**
@@ -127,12 +128,13 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
   const archiveKeys = accounts.flatMap(({ a }) => years.map((y) => archiveKey(a.uid, y)));
   // …e nello stesso giro le letture salvate di ogni conto
   const txKeys = accounts.map(({ a }) => `saldi:tx:${a.uid}`);
-  const [archives, cachedAll, manualMoves, atm] = await Promise.all([
+  const [archives, cachedAll, manualMoves, atm, imports] = await Promise.all([
     r && archiveKeys.length ? r.mget<(Movement[] | null)[]>(...archiveKeys).catch(() => [] as (Movement[] | null)[]) : [],
     r && txKeys.length ? r.mget<(Cached | null)[]>(...txKeys).catch(() => [] as (Cached | null)[]) : [],
     // Movimenti scritti a mano (contanti, conti non collegati): restano come li hai scritti, senza riclassificarli
     listManualMoves().catch(() => []),
     getAtm(),
+    listImports().catch(() => []),
   ]);
 
   const lists = await Promise.all(
@@ -195,25 +197,84 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
   );
   // Il bonifico a un tuo conto conta nel giorno in cui arriva sull'altro conto
   const manual = manualMoves.filter((m) => m.date >= loadFrom).map(asMovement);
-  const moves = markWithdrawals(pairArrivals([...lists.flat(), ...manual]), atm).sort((a, b) => b.date.localeCompare(a.date));
+  // I file della banca caricati a mano, senza quello che la banca ha già dato
+  const imported = classifyImported(await importedMoves([...lists.flat(), ...manual], loadFrom, daysAgo(0), imports).catch(() => []), sessions, ownIbans);
+  const moves = markWithdrawals(pairArrivals([...lists.flat(), ...manual, ...imported]), atm).sort((a, b) => b.date.localeCompare(a.date));
+  // Gli importati sono storia vecchia: non scalano debiti, non fanno partire avvisi e non chiudono crediti
+  const live = imported.length ? moves.filter((m) => !m.imported) : moves;
   // Le rate dei prestiti con "scala in automatico" vengono tolte dal debito appena compaiono
   // Le spese detraibili si salvano per anno: la banca dà solo gli ultimi mesi, il 730 vuole l'anno intero
   // Modalità viaggio: l'etichetta alle spese nuove, prima del messaggio su Telegram che la mostra
   // I prelievi al bancomat si aggiungono ai contanti, se hai scelto il conto
   // (lavori indipendenti: vanno insieme)
   await Promise.all([
-    applyLoanPayments(moves).catch(() => 0),
-    recordDeductions(moves).catch(() => 0),
-    applyWithdrawals(moves, atm).catch(() => 0),
-    fresh ? tagTripSpends(moves).catch(() => 0) : 0,
+    applyLoanPayments(live).catch(() => 0),
+    recordDeductions(live).catch(() => 0),
+    applyWithdrawals(live, atm).catch(() => 0),
+    fresh ? tagTripSpends(live).catch(() => 0) : 0,
   ]);
   // Spese nuove su Telegram: solo quando qualche conto è stato appena riletto dalla banca
-  if (fresh) await notifyNewSpending(moves).catch(() => 0);
+  if (fresh) await notifyNewSpending(live).catch(() => 0);
   // Lo stipendio appena arrivato: quanto mettere da parte subito
-  if (fresh) await notifySalary(moves).catch(() => 0);
+  if (fresh) await notifySalary(live).catch(() => 0);
   // Soldi anticipati per qualcuno e appena restituiti
-  if (fresh) await notifyRepayments(moves).catch(() => 0);
+  if (fresh) await notifyRepayments(live).catch(() => 0);
   return { moves, errors, fetchedAt: stamps.sort()[0] ?? null };
+}
+
+/** Giroconti e soldi messi da parte tra i movimenti importati, con le stesse regole di quelli della banca. */
+function classifyImported(moves: Movement[], sessions: Awaited<ReturnType<typeof listSessions>>, ownIbans: Set<string>): Movement[] {
+  const banks = sessions.map((s) => s.aspsp.name);
+  const labels = sessions.flatMap((s) => s.accounts.map((a) => a.label));
+  const own = new Map<string, RegExp | null>();
+  return moves.map((m) => {
+    const bank = m.account.split(", ")[0];
+    if (!own.has(bank)) own.set(bank, ownPattern(bank, banks, labels));
+    return { ...m, ...classifyMove(m.amount, m.party, null, ownIbans, own.get(bank), m.info?.text) };
+  });
+}
+
+// L'archivio è cominciato nel 2025: prima ci sono solo i file caricati
+const ARCHIVE_SINCE = 2025;
+
+/**
+ * Tutta la storia, anche oltre i 13 mesi che leggono le altre pagine: archivio e file caricati. Solo per chi
+ * guarda indietro (Il tuo anno, Report, Movimenti con "anche gli anni prima"). Nessuna lettura dalla banca.
+ */
+export const loadOlderMovements = cache(async function loadOlderMovements(): Promise<Movement[]> {
+  const r = kv();
+  if (!r) return [];
+  const loadFrom = daysAgo(LOAD_DAYS);
+  const before = new Date(Date.parse(loadFrom) - 86_400_000).toISOString().slice(0, 10);
+  const sessions = await listSessions();
+  const ownIbans = new Set(sessions.flatMap((s) => s.accounts.map((a) => a.iban?.replace(/\s/g, "").toUpperCase())).filter((x): x is string => !!x));
+  const banks = sessions.map((s) => s.aspsp.name);
+  const labels = sessions.flatMap((s) => s.accounts.map((a) => a.label));
+  const accounts = sessions.flatMap((s) => s.accounts.map((a) => ({ bank: s.aspsp.name, uid: a.uid })));
+  const years = yearsBetween(`${ARCHIVE_SINCE}-01-01`, loadFrom);
+  const keys = accounts.flatMap((a) => years.map((y) => archiveKey(a.uid, y)));
+  const [lists, manual, recent] = await Promise.all([keys.length ? r.mget<(Movement[] | null)[]>(...keys) : [], listManualMoves(), loadMovements(null)]);
+  const archived = accounts.flatMap((a, i) => {
+    const own = ownPattern(a.bank, banks, labels);
+    return years
+      .flatMap((_, j) => lists[i * years.length + j] ?? [])
+      .filter((m) => m.date <= before && !m.info?.pending)
+      .map((m): Movement => ({ ...m, toOwn: undefined, arrived: undefined, ...classifyMove(m.amount, m.party, m.counterIban ?? null, ownIbans, own, m.info?.text) }));
+  });
+  const old = [...archived, ...manual.filter((m) => m.date <= before).map(asMovement)];
+  const imported = await importedMoves([...recent.moves.filter((m) => !m.imported), ...old], "1990-01-01", before);
+  return pairArrivals([...old, ...classifyImported(imported, sessions, ownIbans)]).sort((a, b) => b.date.localeCompare(a.date));
+});
+
+/** I movimenti recenti con in coda quelli più vecchi; se la storia non si legge restano i recenti. */
+export async function withOlder(recent: Movement[]): Promise<Movement[]> {
+  const older = await loadOlderMovements().catch(() => []);
+  return older.length ? [...recent, ...older] : recent;
+}
+
+/** Un movimento per id, tra quelli salvati: prima i recenti, poi tutta la storia. */
+export async function findMovement(id: string): Promise<Movement | null> {
+  return (await loadMovements(null)).moves.find((m) => m.id === id) ?? (await loadOlderMovements().catch(() => [])).find((m) => m.id === id) ?? null;
 }
 
 /**

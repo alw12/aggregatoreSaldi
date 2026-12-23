@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { loadMovements } from "@/lib/transactions";
+import { findMovement } from "@/lib/transactions";
 import { getCredit, newCredit, removeCredit, saveCredit } from "@/lib/credit-store";
 import { parsePeople, splitShares, type SplitMode } from "@/lib/credits";
 import { parseNumber } from "@/lib/parse";
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
       const amount = parseNumber(form.get("amount"));
       if (Number.isNaN(amount) || (amount !== null && amount <= 0)) throw new Error("Importo non valido");
       const moveId = String(form.get("moveId") ?? "");
-      const m = moveId ? ((await loadMovements(null)).moves.find((x) => x.id === moveId) ?? null) : null;
+      const m = moveId ? await findMovement(moveId) : null;
       if (moveId && !m) throw new Error("Movimento non trovato: ricarica la pagina");
       if (!m && amount === null) throw new Error("Scrivi l’importo");
       const date = String(form.get("date") ?? "");
@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
     } else if (action === "split") {
       // Spesa divisa: un credito per ogni persona con la sua quota; budget e medie contano solo la tua
       const moveId = String(form.get("moveId") ?? "");
-      const m = (await loadMovements(null)).moves.find((x) => x.id === moveId) ?? null;
+      const m = await findMovement(moveId);
       if (!m || m.amount >= 0) throw new Error("Movimento non trovato: ricarica la pagina");
       const raw = String(form.get("mode") ?? "uguale");
       const mode: SplitMode = raw === "percentuale" || raw === "importo" ? raw : "uguale";

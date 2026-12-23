@@ -11,7 +11,7 @@ const TYPES = new Set(["string", "hash", "list", "set", "zset"]);
  * Lock, prezzi in cache, sfide delle passkey (5 minuti) e contatori dei tentativi si ricreano da
  * soli: non servono nel backup. Il segno della cifratura riguarda l'archivio, non i dati.
  */
-const SKIP = [/^saldi:bal:lock:/, /^saldi:px:/, /^saldi:passkey:ch:/, /^saldi:login:fail:/, /^saldi:oauth:reg-count$/, /^saldi:crypto$/];
+const SKIP = [/^saldi:bal:lock:/, /^saldi:px:/, /^saldi:passkey:ch:/, /^saldi:login:fail:/, /^saldi:oauth:reg-count$/, /^saldi:crypto$/, /^saldi:import-draft:/, /^saldi:atm:lock$/];
 
 /** Backup cifrato con SALDI_DATA_KEY (quello su GitHub, o scaricato con ?cifrato=1). */
 export type SealedBackup = { saldi: "backup-cifrato"; keyId: string; exportedAt: string; payload: string };

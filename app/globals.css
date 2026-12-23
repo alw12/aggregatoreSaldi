@@ -2219,3 +2219,8 @@ a.account-label { color: inherit; }
 .plan-name { font-weight: 500; }
 .plan-amt { flex: none; width: 88px; text-align: right; font-variant-numeric: tabular-nums; }
 [data-private] :is(.plan-why, .plan-amt) { filter: blur(7px); user-select: none; }
+
+/* ---------- Importa estratto conto ---------- */
+.import-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.import-row { min-width: 0; overflow-wrap: anywhere; }
+.slip-rows dt.import-row small { padding-left: 0; }
