@@ -16,6 +16,7 @@ import { todayRome } from "@/lib/history";
 import { Icon, type IconName } from "@/app/icons";
 import { displayParty, partyKey } from "@/lib/party";
 import type { Movement } from "@/lib/flows";
+import { unsortedParties } from "@/lib/suggest-category";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +80,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/categ
   // Quanto c'è in ogni categoria negli ultimi 3 mesi (la tua quota, una tantum comprese)
   const today = todayRome();
   const since = new Date(Date.parse(`${today}T00:00:00Z`) - 90 * 86_400_000).toISOString().slice(0, 10);
+  const unsorted = unsortedParties(moves, cat, since);
   const totals = new Map(spendingByCategory(moves, since, today, cat).map((t) => [t.key, t]));
   const catKeys = (Object.keys(CATEGORIES) as CategoryKey[]).sort((a, b) => (totals.get(b)?.total ?? 0) - (totals.get(a)?.total ?? 0));
   // Quante spese sono fuori dai conti, e come
@@ -179,6 +181,18 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/categ
             </div>
           )}
         </form>
+      )}
+
+      {unsorted.list.length > 0 && !party && (
+        <Link className="card tap-card" href="/categorie/altro">
+          <span className="rec-main">
+            <strong>Riordina “Altro”</strong>
+            <span className="rec-meta">
+              {unsorted.list.length === 1 ? "Un negozio non riconosciuto" : `${unsorted.list.length} negozi non riconosciuti`} negli ultimi 3 mesi
+            </span>
+          </span>
+          <span className="cat-amt">{eur(unsorted.total)}</span>
+        </Link>
       )}
 
       <section className="card chart-card" aria-labelledby="how-title">
