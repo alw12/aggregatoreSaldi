@@ -399,6 +399,11 @@ export function replyFor(input: string, o: Overview, today: string): Reply {
       return searchReply(o, arg, today);
     // Questi due li gestisce bot-actions (leggono e scrivono su Redis): qui
     // resta solo un aiuto, se per qualche motivo non ci arrivano
+    case "posso":
+      return {
+        text: "<b>Posso permettermelo?</b>\nScrivi prezzo e cosa: <code>/posso 300 scarpe</code>, oppure a rate <code>/posso 1200 telefono in 12 rate</code>. Ti dico come cambiano saldo, budget e obiettivi.",
+        buttons: [[{ text: "Menu", data: "c:menu" }]],
+      };
     case "viaggio":
       return {
         text: "<b>Modalità viaggio</b>\nScrivi <code>/viaggio Lisbona 2026</code> per partire: ogni spesa fino al rientro avrà quell'etichetta e la sera ti arriva il totale. Per chiudere: <code>/viaggio fine</code>.",

@@ -73,6 +73,7 @@ export const HUBS: NavItem[][] = [
   [
     { href: "/previsione", label: "Saldo previsto" },
     { href: "/scadenze", label: "Scadenze" },
+    { href: "/posso", label: "Posso permettermelo?" },
   ],
   [
     { href: "/movimenti", label: "Movimenti" },

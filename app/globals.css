@@ -2183,3 +2183,16 @@ a.account-label { color: inherit; }
 .acct-order { display: flex; align-items: center; gap: var(--sp-3); }
 .acct-order form { display: flex; margin: 0; }
 .acct-arrow { min-width: 44px; min-height: 44px; justify-content: center; font-size: var(--fs-16); }
+
+/* ---------- Posso permettermelo? ---------- */
+.afford-form { margin-bottom: var(--sp-4); }
+.afford-verdict { margin: 0; font-size: var(--fs-24); font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; }
+.afford-why { margin: var(--sp-2) 0 0; max-width: 60ch; }
+.v-si .afford-verdict { color: var(--positive); }
+.v-attenzione .afford-verdict, .v-aspetta .afford-verdict { color: var(--warn-text); }
+.v-no .afford-verdict { color: var(--negative); }
+.slip-rows dd.neg { color: var(--negative); }
+[data-private] .afford-why { filter: blur(7px); user-select: none; }
+@media (min-width: 768px) {
+  .afford-form { grid-template-columns: 2fr 1fr 1fr 1.4fr auto; align-items: end; }
+}
