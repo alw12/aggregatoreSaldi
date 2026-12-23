@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
     case "manual": {
       const acc = await getManualAccount(id);
       if (!acc) return home(request, "Conto non trovato");
-      await saveManualAccount({ ...acc, amount, updatedAt: new Date().toISOString() });
+      await saveManualAccount({ ...acc, amount, updatedAt: new Date().toISOString(), countedAt: new Date().toISOString() });
       break;
     }
     case "card": {

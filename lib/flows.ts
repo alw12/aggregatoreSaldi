@@ -24,6 +24,10 @@ export type Movement = {
   arrived?: string;
   /** Scritto a mano (manual-moves.ts), non letto da una banca. */
   manual?: true;
+  /** Arrivato da un file della banca caricato a mano (import-moves.ts). */
+  imported?: true;
+  /** Prelievo di contanti finito sul conto Contanti (withdrawals.ts): i soldi hanno solo cambiato posto. */
+  cash?: true;
 };
 
 /** Il resto di quello che dice la banca sul movimento, per la scheda di dettaglio (campi solo se presenti). */

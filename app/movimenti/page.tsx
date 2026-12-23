@@ -469,7 +469,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                           <TxAvatar party={displayParty(m.party)} color={avatarColor(m.kind, m.amount, m.kind === "out" && m.currency === "EUR" ? CATEGORIES[categorize(m, cat)].color : undefined)} />
                           <span className="tx-party">
                             {displayParty(m.party)}
-                            {TAG[m.kind] && accounts.length > 1 && <span className="tx-tag">{TAG[m.kind]}</span>}
+                            {m.cash ? <span className="tx-tag">nei contanti</span> : TAG[m.kind] && accounts.length > 1 && <span className="tx-tag">{TAG[m.kind]}</span>}
                             {m.info?.pending && <span className="tx-tag">in attesa</span>}
                             {reversed.has(m.id) && (
                               <span className="tx-tag" title={reversed.get(m.id) ? "Si annulla con il movimento opposto: fuori da spese, entrate, budget e report" : "Segnato da non contare: fuori da spese, entrate, budget e report"}>
@@ -482,7 +482,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                           </span>
                           <span className="tx-meta">
                             {/* Il conto solo se ce n'è più di uno: altrimenti ripete la stessa cosa su ogni riga */}
-                            {accounts.length > 1 ? accountLabel(m.account) : !(m.kind === "out" && m.currency === "EUR") ? (m.kind === "invest" ? "Messo da parte" : m.kind === "internal" ? "Giroconto" : m.amount > 0 ? "Entrata" : "Uscita") : null}
+                            {accounts.length > 1 ? accountLabel(m.account) : !(m.kind === "out" && m.currency === "EUR") ? (m.kind === "invest" ? "Messo da parte" : m.cash ? "Prelievo" : m.kind === "internal" ? "Giroconto" : m.amount > 0 ? "Entrata" : "Uscita") : null}
                             {m.kind === "out" && m.currency === "EUR" && (
                               <>
                                 {accounts.length > 1 && " · "}

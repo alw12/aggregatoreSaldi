@@ -11,6 +11,8 @@ import { notifySalary } from "./salary-alerts";
 import { notifyRepayments } from "./credit-store";
 import { tagTripSpends } from "./trip-store";
 import { asMovement, listManualMoves } from "./manual-moves";
+import { markWithdrawals } from "./withdrawals";
+import { applyWithdrawals, getAtm } from "./withdrawal-store";
 
 /**
  * Movimenti di tutti i conti collegati. La banca dà gli ultimi ~4 mesi, riletti al massimo ogni 6 ore
@@ -125,11 +127,12 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
   const archiveKeys = accounts.flatMap(({ a }) => years.map((y) => archiveKey(a.uid, y)));
   // …e nello stesso giro le letture salvate di ogni conto
   const txKeys = accounts.map(({ a }) => `saldi:tx:${a.uid}`);
-  const [archives, cachedAll, manualMoves] = await Promise.all([
+  const [archives, cachedAll, manualMoves, atm] = await Promise.all([
     r && archiveKeys.length ? r.mget<(Movement[] | null)[]>(...archiveKeys).catch(() => [] as (Movement[] | null)[]) : [],
     r && txKeys.length ? r.mget<(Cached | null)[]>(...txKeys).catch(() => [] as (Cached | null)[]) : [],
     // Movimenti scritti a mano (contanti, conti non collegati): restano come li hai scritti, senza riclassificarli
     listManualMoves().catch(() => []),
+    getAtm(),
   ]);
 
   const lists = await Promise.all(
@@ -192,14 +195,16 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
   );
   // Il bonifico a un tuo conto conta nel giorno in cui arriva sull'altro conto
   const manual = manualMoves.filter((m) => m.date >= loadFrom).map(asMovement);
-  const moves = pairArrivals([...lists.flat(), ...manual]).sort((a, b) => b.date.localeCompare(a.date));
+  const moves = markWithdrawals(pairArrivals([...lists.flat(), ...manual]), atm).sort((a, b) => b.date.localeCompare(a.date));
   // Le rate dei prestiti con "scala in automatico" vengono tolte dal debito appena compaiono
   // Le spese detraibili si salvano per anno: la banca dà solo gli ultimi mesi, il 730 vuole l'anno intero
   // Modalità viaggio: l'etichetta alle spese nuove, prima del messaggio su Telegram che la mostra
-  // (tre lavori indipendenti: vanno insieme)
+  // I prelievi al bancomat si aggiungono ai contanti, se hai scelto il conto
+  // (lavori indipendenti: vanno insieme)
   await Promise.all([
     applyLoanPayments(moves).catch(() => 0),
     recordDeductions(moves).catch(() => 0),
+    applyWithdrawals(moves, atm).catch(() => 0),
     fresh ? tagTripSpends(moves).catch(() => 0) : 0,
   ]);
   // Spese nuove su Telegram: solo quando qualche conto è stato appena riletto dalla banca

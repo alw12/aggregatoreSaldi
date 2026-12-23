@@ -6,6 +6,11 @@ import { listAccountPrefs } from "@/lib/account-prefs";
 import { accountHref, orderBanks, orderManual, type AccountPrefs } from "@/lib/accounts";
 import { loadDashboard, type BankView } from "@/lib/data";
 
+import { looksLikeCash, type AtmSettings } from "@/lib/withdrawals";
+import { getAtm, lastWithdrawals, type DoneWithdrawal } from "@/lib/withdrawal-store";
+
+const dayOf = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", timeZone: "UTC" });
+
 export const dynamic = "force-dynamic";
 
 const fmt = (n: number, currency: string) => new Intl.NumberFormat("it-IT", { style: "currency", currency, useGrouping: "always" }).format(n);
@@ -21,8 +26,11 @@ export default async function ManualAccountsPage({ searchParams }: PageProps<"/c
   let loadError: string | null = null;
   let banks: BankView[] = [];
   let prefs: AccountPrefs = {};
+  let atm: AtmSettings | null = null;
+  let taken: DoneWithdrawal[] = [];
   try {
     [accounts, prefs, banks] = await Promise.all([listManualAccounts(), listAccountPrefs(), loadDashboard({}, { cacheOnly: true })]);
+    [atm, taken] = await Promise.all([getAtm(), lastWithdrawals(3)]);
     accounts = orderManual(accounts, prefs);
     banks = orderBanks(banks);
   } catch (e) {
@@ -41,6 +49,8 @@ export default async function ManualAccountsPage({ searchParams }: PageProps<"/c
 
       {error && <div className="notice error">{error}</div>}
       {loadError && <div className="notice error">{loadError}</div>}
+      {sp.ok === "prelievi" && <div className="notice ok">Fatto: i prelievi si aggiungono ai contanti.</div>}
+      {sp.ok === "spenti" && <div className="notice ok">Spento: i prelievi contano di nuovo come spese.</div>}
 
       <section className="card bank">
         <div className="bank-head">
@@ -91,6 +101,36 @@ export default async function ManualAccountsPage({ searchParams }: PageProps<"/c
           {editing && <Link className="btn btn-ghost" href="/conti">Annulla</Link>}
         </form>
       </AddFold>
+
+      {accounts.some((a) => a.currency === "EUR") && (
+        <AddFold id="prelievi" title="Prelievi al bancomat" open={sp.ok === "prelievi" || sp.ok === "spenti"}>
+          <form className="form-grid" method="post" action="/api/accounts">
+            <p className="form-hint">
+              Un prelievo non è una spesa: i soldi passano dal conto al portafoglio. Scegli il conto dei contanti e ogni prelievo contabilizzato{atm ? ` dal ${dayOf(atm.since)}` : " da oggi"} si
+              aggiunge da solo al suo saldo. Quando spendi in contanti, scrivi la spesa a mano.
+            </p>
+            <input type="hidden" name="action" value="atm" />
+            <label>
+              Aggiungi i prelievi a
+              <select name="account" defaultValue={atm?.account ?? accounts.find((a) => a.currency === "EUR" && looksLikeCash(a.name))?.id ?? ""}>
+                <option value="">Nessun conto: contali come spese</option>
+                {accounts.filter((a) => a.currency === "EUR").map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </label>
+            <button className="btn btn-primary" type="submit">Salva</button>
+          </form>
+          {taken.length > 0 && (
+            <dl className="slip-rows" aria-label="Ultimi prelievi">
+              {taken.map((t, i) => (
+                <div key={i}>
+                  <dt>{dayOf(t.day)}{t.added === 0 && <small>già nel saldo che avevi scritto</small>}</dt>
+                  <dd>{fmt(t.amount, "EUR")}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </AddFold>
+      )}
 
       {linked.length + own.length > 1 && (
         <section className="card bank" id="ordine">

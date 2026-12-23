@@ -315,7 +315,7 @@ export function buildWriteTools(): Tool[] {
         const acc = await getManualAccount(String(args.id));
         if (!acc) throw new Error("Conto manuale non trovato: prendi l'id da `conti`.");
         const saldo = r2(num(args.saldo)!);
-        await saveManualAccount({ ...acc, amount: saldo, updatedAt: new Date().toISOString() });
+        await saveManualAccount({ ...acc, amount: saldo, updatedAt: new Date().toISOString(), countedAt: new Date().toISOString() });
         return { fatto: "saldo aggiornato", conto: acc.name, valuta: acc.currency, prima: r2(acc.amount), adesso: saldo };
       },
     },
