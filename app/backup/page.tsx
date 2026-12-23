@@ -108,7 +108,7 @@ export default async function BackupPage({ searchParams }: PageProps<"/backup">)
 
       <section className="card chart-card">
         <div className="chart-title">Scarica</div>
-        <p className="chart-note">Un file JSON con tutti i dati. Contiene anche le sessioni delle banche: tienilo in un posto sicuro, o scaricalo cifrato (si riapre solo con la stessa SALDI_DATA_KEY).</p>
+        <p className="chart-note">Un file JSON con tutti i dati, tranne le foto degli scontrini. Contiene anche le sessioni delle banche: tienilo in un posto sicuro, o scaricalo cifrato (si riapre solo con la stessa SALDI_DATA_KEY).</p>
         <a className="btn btn-primary" href="/api/backup" download>Scarica il backup</a>{" "}
         {enc.on && !enc.error && (
           <a className="btn" href="/api/backup?cifrato=1" download>Scarica cifrato</a>

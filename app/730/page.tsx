@@ -7,6 +7,7 @@ import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
 import { deductionYears, listDeductions } from "@/lib/deductions-store";
 import { FRANCHIGIA, VET_LIMIT, summarizeDeductions, type Deduction } from "@/lib/deductions";
+import { listReceipts } from "@/lib/receipt-store";
 import { displayParty } from "@/lib/party";
 import { todayRome } from "@/lib/history";
 import { listPayslips } from "@/lib/payslip-store";
@@ -26,6 +27,7 @@ export default async function DeductionsPage({ searchParams }: PageProps<"/730">
 
   let items: Deduction[] = [];
   let years: string[] = [];
+  let withPhoto = new Set<string>();
   let loadError: string | null = null;
   let fund: PensionDeduction | null = null;
   let year = today.slice(0, 4);
@@ -36,6 +38,7 @@ export default async function DeductionsPage({ searchParams }: PageProps<"/730">
       years = await deductionYears();
       year = typeof sp.anno === "string" && /^\d{4}$/.test(sp.anno) ? sp.anno : (years[0] ?? year);
       items = await listDeductions(year);
+      withPhoto = new Set((await listReceipts().catch(() => [])).filter((r) => r.photo).map((r) => r.moveId));
       fund = pensionDeduction(await listPayslips(), year);
     } catch (e) {
       loadError = e instanceof Error ? e.message : String(e);
@@ -138,6 +141,7 @@ export default async function DeductionsPage({ searchParams }: PageProps<"/730">
                     {d.type === "veterinaria" ? "Veterinaria" : "Sanitaria"}
                     {d.source === "manuale" ? " · aggiunta a mano" : ""}
                     {d.excluded ? " · esclusa" : ""}
+                    {withPhoto.has(d.id) && <> · <Link href={`/scontrini?m=${encodeURIComponent(d.id)}`}>scontrino</Link></>}
                   </span>
                 </span>
                 <span className="ded-amt">{eur(d.amount)}</span>

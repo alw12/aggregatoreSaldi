@@ -23,6 +23,8 @@ import { getBudget } from "@/lib/budget-store";
 import { CALENDAR, periodCfg, periodOf, periodRange, type PeriodCfg } from "@/lib/period";
 import { allTagNames, listOneOffTags, loadTagStore } from "@/lib/tag-store";
 import { resolveTags, sameTag, type TagStore } from "@/lib/tags";
+import { listReceipts } from "@/lib/receipt-store";
+import { receiptsByMove, type Receipt } from "@/lib/receipts";
 import { listCredits, type Credit } from "@/lib/credit-store";
 import { countMode, EXCLUDE_TAG, isExcludeTag, ONE_OFF_TAG, reversals, STORNO_TAG } from "@/lib/analysis";
 
@@ -86,7 +88,7 @@ const COUNT_MODES = [
 ] as const;
 
 /** Cosa dice la banca del movimento: si apre toccando la riga. In testa, come contarlo. */
-function MoveInfoList({ m, tags, back, credits, oneOff }: { m: Movement; tags: string[]; back: string; credits: Credit[]; oneOff: string[] }) {
+function MoveInfoList({ m, tags, back, credits, oneOff, receipt }: { receipt: Receipt | null; m: Movement; tags: string[]; back: string; credits: Credit[]; oneOff: string[] }) {
   const d = moveDetails(m);
   const mode = countMode(tags, oneOff);
   return (
@@ -152,6 +154,14 @@ function MoveInfoList({ m, tags, back, credits, oneOff }: { m: Movement; tags: s
                 </form>
               </details>
             )}
+          </dd>
+        </>
+      )}
+      {m.amount < 0 && m.kind === "out" && (
+        <>
+          <dt>Scontrino</dt>
+          <dd>
+            <Link href={`/scontrini?m=${encodeURIComponent(m.id)}`}>{receipt ? (receipt.photo ? "Vedi scontrino e garanzia" : "Vedi garanzia") : "Aggiungi scontrino o garanzia"}</Link>
           </dd>
         </>
       )}
@@ -272,6 +282,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   let p: PeriodCfg = CALENDAR;
   let tagStore: TagStore = {};
   let credits: Credit[] = [];
+  let receiptList: Receipt[] = [];
   let oneOffTags: string[] = [];
   let linked: Record<string, string> = {};
   let labels: Record<string, string> = {};
@@ -280,7 +291,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
       const psu = psuHeadersFrom(await headers());
       // Tutto insieme: ogni lettura è un giro fino a Redis
       let budget;
-      [hasBanks, budget, data, cat, tagStore, credits, oneOffTags] = await Promise.all([
+      [hasBanks, budget, data, cat, tagStore, credits, oneOffTags, receiptList] = await Promise.all([
         listSessions().then((s) => s.length > 0),
         getBudget().catch(() => null),
         listSessions().then((s) => (s.length ? loadMovements(psu).then(async (r) => (f.storico ? { ...r, moves: await withOlder(r.moves) } : r)) : null)),
@@ -289,6 +300,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
         loadTagStore().catch(() => ({})),
         listCredits().catch(() => []),
         listOneOffTags().catch(() => []),
+        listReceipts().catch(() => []),
       ]);
       // Il mese dei conti (dal 1° o dal giorno scelto in Budget)
       p = periodCfg(budget);
@@ -309,6 +321,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   const tagged = resolveTags(all, tagStore);
   const tagNames = allTagNames(tagStore);
   const tagsOf = (m: Movement) => tagged.get(m.id) ?? [];
+  const receipts = receiptsByMove(all, receiptList);
   const reversed = reversals(all, tagged);
   const found = all.filter((m) => matches(m, f, cat, p, tagsOf(m), linked));
   const visible = found.slice(0, shown);
@@ -341,7 +354,10 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
       <Nav current="/movimenti" />
       <div className="bank-head">
         <h1 className="page-title">Movimenti</h1>
-        {all.length > 0 && <a className="btn btn-ghost" href="/api/movements/export" download>Scarica CSV</a>}
+        <div className="head-acts">
+          {all.length > 0 && <a className="btn btn-ghost" href="/api/movements/export" download>Scarica CSV</a>}
+          <Link className="btn" href="/aggiungi">Aggiungi spesa</Link>
+        </div>
       </div>
       <p className="page-lead">
         Tocca un movimento per i dettagli, per cambiargli categoria o etichetta, o per toglierlo dai conti.
@@ -472,6 +488,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                           <span className="tx-party">
                             {displayParty(m.party)}
                             {m.cash ? <span className="tx-tag">nei contanti</span> : TAG[m.kind] && accounts.length > 1 && <span className="tx-tag">{TAG[m.kind]}</span>}
+                            {receipts.has(m.id) && <span className="tx-tag">scontrino</span>}
                             {m.info?.pending && <span className="tx-tag">in attesa</span>}
                             {reversed.has(m.id) && (
                               <span className="tx-tag" title={reversed.get(m.id) ? "Si annulla con il movimento opposto: fuori da spese, entrate, budget e report" : "Segnato da non contare: fuori da spese, entrate, budget e report"}>
@@ -501,7 +518,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                           </span>
                           <span className={`tx-amount${m.amount > 0 ? " in" : ""}`}>{m.amount > 0 ? "+" : ""}{eur(m.amount)}</span>
                         </summary>
-                        <MoveInfoList m={m} tags={tagsOf(m)} oneOff={oneOffTags} credits={credits.filter((c) => c.moveId === m.id)} back={`${href(f, { n: shown > PAGE ? String(shown) : "", aperto: m.id })}#mv-${m.id.replace(/[^\w-]/g, "_")}`} />
+                        <MoveInfoList receipt={receipts.get(m.id) ?? null} m={m} tags={tagsOf(m)} oneOff={oneOffTags} credits={credits.filter((c) => c.moveId === m.id)} back={`${href(f, { n: shown > PAGE ? String(shown) : "", aperto: m.id })}#mv-${m.id.replace(/[^\w-]/g, "_")}`} />
                       </details>
                     ))}
                   </div>
@@ -527,7 +544,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
               {historyMonths < 6 && (
                 <> Per averne fino a 12, <Link href="/connect">ricollega la banca</Link>: subito dopo il collegamento Saldi le chiede tutto lo storico che concede e lo tiene.</>
               )}{" "}
-              Per gli anni prima <Link href="/importa">carica un estratto conto</Link>.
+              <Link href="/scontrini">Scontrini e garanzie</Link>. Per gli anni prima <Link href="/importa">carica un estratto conto</Link>.
             </p>
           )}
         </>

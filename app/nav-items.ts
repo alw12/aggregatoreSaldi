@@ -121,6 +121,8 @@ const top = (path: string) => `/${path.split("/")[1] ?? ""}`;
 const ALIASES: Record<string, string> = {
   "/banca": "/",
   "/conto": "/",
+  "/scontrini": "/movimenti",
+  "/aggiungi": "/movimenti",
   ...Object.fromEntries(HUBS.flatMap((hub) => hub.slice(1).map((i) => [i.href, hub[0].href]))),
 };
 

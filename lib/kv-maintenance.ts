@@ -97,12 +97,12 @@ export async function reorganize(): Promise<{ keys: number; removed: number; enc
     // sono la vecchia copia: una chiave che c'è solo lì è stata cancellata dopo e non deve tornare.
     // Senza quel segno invece vanno portati su Postgres.
     const copied = long ? (await long.get(MIGRATED_MARKER).catch(() => null)) !== null : false;
-    const fromRedis = await exportAll(readable(short));
+    const fromRedis = await exportAll(readable(short), true);
     for (const [k, e] of Object.entries(fromRedis.data)) if (keep(k) && (!long || isShortLived(k) || !copied)) data[k] = e;
   }
   if (long) {
     // Su Postgres c'è la versione più recente di tutto (è dove l'app ha scritto dopo il passaggio)
-    const fromPg = await exportAll(readable(long));
+    const fromPg = await exportAll(readable(long), true);
     for (const [k, e] of Object.entries(fromPg.data)) if (keep(k)) data[k] = e;
   }
 
