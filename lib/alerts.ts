@@ -2,6 +2,7 @@ import { catOptsOf } from "./categories";
 import type { Overview } from "./overview";
 import { BUDGET_WARN, budgetLines } from "./budget";
 import { periodCfg, periodName, periodOf } from "./period";
+import { accountHref, OVERRIDE_DAYS, shortName } from "./accounts";
 import { findOddities, microCfg } from "./anomalies";
 
 /** Qualcosa da sistemare: mostrato in panoramica e inviato come notifica dal job giornaliero. */
@@ -42,7 +43,26 @@ export function computeAlerts(o: Overview, today: string): Alert[] {
     if (days >= STALE_DAYS)
       out.push({ key: `stale:${b.sessionId}:${last}`, level: "warn", text: `I saldi di ${b.bank} sono fermi al ${day(last)}: la banca non risponde da ${days} giorni.`, href: "/" });
   }
-  const unread = o.banks.filter((b) => !b.expired).flatMap((b) => b.accounts.filter((a) => a.amount === null).map((a) => `${b.bank} ${a.label}`));
+  // Saldi scritti a mano su un conto collegato: coprono quello della banca finché non li togli, ed è facile scordarli
+  for (const b of o.banks) {
+    for (const a of b.accounts) {
+      if (!a.manualAt || a.amount === null) continue;
+      const since = romeDay(a.manualAt);
+      const days = daysBetween(since, today);
+      const bank = a.bankAmount ?? null;
+      if (days < OVERRIDE_DAYS) continue;
+      const cur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: a.currency, useGrouping: "always" }).format(n);
+      out.push({
+        key: `override:${a.uid}:${since}`,
+        level: "warn",
+        text:
+          `${shortName(b.bank, a, b.accounts.length)} è fermo a ${cur(a.amount)}, scritto a mano il ${day(since)}` +
+          (bank === null ? "." : Math.abs(bank - a.amount) < 0.005 ? ": la banca ora dice lo stesso, puoi togliere la correzione." : `: la banca dice ${cur(bank)}.`),
+        href: accountHref(a.uid),
+      });
+    }
+  }
+  const unread = o.banks.filter((b) => !b.expired).flatMap((b) => b.accounts.filter((a) => a.amount === null).map((a) => `${b.bank} ${a.nick ?? a.label}`));
   if (unread.length) out.push({ key: `unread:${today}`, level: "warn", text: `Non riesco a leggere ${unread.join(", ")}: il totale non lo include.`, href: "/" });
 
   for (const c of o.cards) {

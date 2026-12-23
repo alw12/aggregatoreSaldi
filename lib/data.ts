@@ -1,6 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import { EbError, getBalances, pickBalance, type PsuHeaders } from "./eb";
+import { balancePair, EbError, getBalances, pickBalance, type PsuHeaders } from "./eb";
 import {
   balanceRefreshRequestedAt,
   getCachedBalances,
@@ -11,6 +11,8 @@ import {
   type StoredSession,
 } from "./store";
 import { listOverrides, type BalanceOverride } from "./manual";
+import { listAccountPrefs } from "./account-prefs";
+import { prefKey, type AccountPref } from "./accounts";
 
 export type AccountView = {
   uid: string;
@@ -21,6 +23,12 @@ export type AccountView = {
   balanceType?: string;
   error?: string;
   manualAt?: string; // saldo inserito a mano che sostituisce quello della banca
+  bankAmount?: number | null; // con un saldo a mano: quello che dice la banca (null se non risponde)
+  pair?: { available: number; booked: number }; // disponibile e contabile, se la banca dà entrambi
+  nick?: string; // il nome scelto da te: solo per mostrarlo, `label` resta la chiave dei movimenti
+  position?: number;
+  hidden?: boolean;
+  threshold?: number;
   staleAt?: string; // la banca non ha risposto: è il saldo dell'ultima lettura riuscita
 };
 
@@ -58,7 +66,9 @@ async function readBank(s: StoredSession, psu: PsuHeaders, prev: CachedBalances 
   const accounts = await Promise.all(
     s.accounts.map(async (a): Promise<AccountView> => {
       try {
-        const b = pickBalance(await getBalances(a.uid, psu));
+        const balances = await getBalances(a.uid, psu);
+        const b = pickBalance(balances);
+        const pair = balancePair(balances);
         if (b) live++;
         return {
           uid: a.uid,
@@ -67,6 +77,7 @@ async function readBank(s: StoredSession, psu: PsuHeaders, prev: CachedBalances 
           currency: b?.balance_amount.currency ?? a.currency,
           amount: b ? Number(b.balance_amount.amount) : null,
           balanceType: b?.balance_type,
+          ...(pair ? { pair } : {}),
           error: b ? undefined : "Nessun saldo restituito",
         };
       } catch (e) {
@@ -135,14 +146,16 @@ async function loadBank(s: StoredSession, psu: PsuHeaders, refreshAt: string | n
 }
 
 function applyOverride(a: AccountView, o: BalanceOverride | undefined): AccountView {
-  return o ? { ...a, amount: o.amount, error: undefined, manualAt: o.updatedAt } : a;
+  return o ? { ...a, amount: o.amount, error: undefined, manualAt: o.updatedAt, bankAmount: a.amount } : a;
 }
 
+const withPref = (a: AccountView, p: AccountPref | undefined): AccountView => (p ? { ...a, ...p } : a);
+
 export async function loadDashboard(psu: PsuHeaders, opts: LoadOptions = {}): Promise<BankView[]> {
-  const [sessions, overrides, refreshAt] = await Promise.all([listSessions(), listOverrides(), balanceRefreshRequestedAt()]);
+  const [sessions, overrides, refreshAt, prefs] = await Promise.all([listSessions(), listOverrides(), balanceRefreshRequestedAt(), listAccountPrefs().catch(() => ({}) as Record<string, AccountPref>)]);
   const banks = await Promise.all(sessions.map((s) => loadBank(s, psu, refreshAt, opts)));
   // Gli override si applicano dopo la cache, così modificarli ha effetto subito
-  return banks.map((b) => ({ ...b, accounts: b.accounts.map((a) => applyOverride(a, overrides[a.uid])) }));
+  return banks.map((b) => ({ ...b, accounts: b.accounts.map((a) => withPref(applyOverride(a, overrides[a.uid]), prefs[prefKey(a)])) }));
 }
 
 /** Header PSU: segnalano alla banca che l'utente è presente, evitando il limite di 4 letture/giorno. */

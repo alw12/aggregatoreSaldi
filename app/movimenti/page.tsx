@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { listAccountPrefs } from "@/lib/account-prefs";
+import { movementLabels } from "@/lib/accounts";
 import type { CSSProperties } from "react";
 import { headers } from "next/headers";
 import { Nav } from "@/app/nav";
@@ -271,6 +273,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   let credits: Credit[] = [];
   let oneOffTags: string[] = [];
   let linked: Record<string, string> = {};
+  let labels: Record<string, string> = {};
   if (hasStore()) {
     try {
       const psu = psuHeadersFrom(await headers());
@@ -288,6 +291,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
       ]);
       // Il mese dei conti (dal 1° o dal giorno scelto in Budget)
       p = periodCfg(budget);
+      labels = movementLabels(await listSessions(), await listAccountPrefs().catch(() => ({})));
       if (f.carta) linked = linkedAccounts(await listCardAccounts().catch(() => ({})));
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -299,6 +303,8 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
   const all = data?.moves ?? [];
   const months = [...new Set(all.map((m) => periodOf(m.date, p)))].sort().reverse();
   const accounts = [...new Set(all.map((m) => m.account))].sort((a, b) => a.localeCompare(b));
+  // Il nome scelto da te, solo da mostrare: filtri e indirizzi usano quello della banca
+  const accountLabel = (name: string) => labels[name] ?? name;
   const tagged = resolveTags(all, tagStore);
   const tagNames = allTagNames(tagStore);
   const tagsOf = (m: Movement) => tagged.get(m.id) ?? [];
@@ -311,7 +317,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
     ...(f.mese ? [{ key: "mese" as const, label: monthName(f.mese) }] : []),
     ...(f.cat ? [{ key: "cat" as const, label: CATEGORIES[f.cat].label }] : []),
     ...(f.etichetta ? [{ key: "etichetta" as const, label: f.etichetta }] : []),
-    ...(f.conto ? [{ key: "conto" as const, label: f.conto }] : []),
+    ...(f.conto ? [{ key: "conto" as const, label: accountLabel(f.conto) }] : []),
     ...(f.carta ? [{ key: "carta" as const, label: `Carta •••• ${f.carta}` }] : []),
   ];
   // I totali non contano giroconti, stornati e movimenti segnati "Non contare"
@@ -393,7 +399,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                   <select name="conto" defaultValue={f.conto} aria-label="Conto">
                     <option value="">Tutti i conti</option>
                     {accounts.map((a) => (
-                      <option key={a} value={a}>{a}</option>
+                      <option key={a} value={a}>{accountLabel(a)}</option>
                     ))}
                   </select>
                 )}
@@ -476,7 +482,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
                           </span>
                           <span className="tx-meta">
                             {/* Il conto solo se ce n'è più di uno: altrimenti ripete la stessa cosa su ogni riga */}
-                            {accounts.length > 1 ? m.account : !(m.kind === "out" && m.currency === "EUR") ? (m.kind === "invest" ? "Messo da parte" : m.kind === "internal" ? "Giroconto" : m.amount > 0 ? "Entrata" : "Uscita") : null}
+                            {accounts.length > 1 ? accountLabel(m.account) : !(m.kind === "out" && m.currency === "EUR") ? (m.kind === "invest" ? "Messo da parte" : m.kind === "internal" ? "Giroconto" : m.amount > 0 ? "Entrata" : "Uscita") : null}
                             {m.kind === "out" && m.currency === "EUR" && (
                               <>
                                 {accounts.length > 1 && " · "}

@@ -151,7 +151,7 @@ export function buildWriteTools(): Tool[] {
           if (!acc) {
             const o = await ctx.overview();
             const q = rawAccount.toLowerCase();
-            const bank = o.banks.some((b) => b.bank.toLowerCase().includes(q) || b.accounts.some((a) => a.label.toLowerCase().includes(q)));
+            const bank = o.banks.some((b) => b.bank.toLowerCase().includes(q) || b.accounts.some((a) => a.label.toLowerCase().includes(q) || a.nick?.toLowerCase().includes(q)));
             if (bank) throw new Error(`"${rawAccount}" è un conto collegato: i suoi movimenti arrivano dalla banca, non si scrivono a mano.`);
             throw new Error(`Conto manuale "${rawAccount}" non trovato. Conti manuali: ${accounts.map((a) => `${a.name} (${a.id})`).join(", ") || "nessuno"}; oppure ometti \`conto\`.`);
           }

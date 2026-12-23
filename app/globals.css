@@ -2166,3 +2166,20 @@ a.tile-link:hover .tile-label::after, a.tile-link:focus-visible .tile-label::aft
 .cs-kind .cat-opt > span { display: grid; gap: 2px; }
 .cs-kind .cat-opt small { color: var(--muted); font-size: var(--fs-12); }
 .form-grid label .form-note { color: var(--muted); font-size: var(--fs-12); line-height: 1.5; }
+
+/* ── Scheda di un conto ──────────────────────────────── */
+
+.acct-sub { margin: 0; }
+.acct-link { color: inherit; text-decoration: none; transition: color var(--t-ui) var(--ease); }
+.acct-link:hover { text-decoration: none; }
+.acct-link:hover .account-label, a.account-label:hover { color: var(--accent-fg); text-decoration: none; }
+.acct-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
+a.account-label { color: inherit; }
+.acct-week { color: var(--muted); font-size: var(--fs-12); text-align: right; white-space: nowrap; }
+.acct-fix { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.acct-fix > span { flex: 1 1 260px; }
+.acct-fix form { margin: 0; }
+.acct-order-name { min-width: 0; }
+.acct-order { display: flex; align-items: center; gap: var(--sp-3); }
+.acct-order form { display: flex; margin: 0; }
+.acct-arrow { min-width: 44px; min-height: 44px; justify-content: center; font-size: var(--fs-16); }

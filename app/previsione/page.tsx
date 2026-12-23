@@ -9,7 +9,8 @@ import { psuHeadersFrom } from "@/lib/data";
 import { hasStore } from "@/lib/store";
 import { loadOverview, type Overview } from "@/lib/overview";
 import { goalAccounts } from "@/lib/goal-store";
-import { loadForecast, WARN_DAYS, type ForecastView } from "@/lib/forecast-store";
+import { accountHref } from "@/lib/accounts";
+import { loadForecast, thresholdOf, WARN_DAYS, type ForecastView } from "@/lib/forecast-store";
 import { todayRome } from "@/lib/history";
 import { daysUntil } from "@/lib/deadlines";
 import { ONE_OFF, DAILY_WINDOW, type ForecastKind } from "@/lib/forecast";
@@ -39,7 +40,9 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
   if (hasStore()) {
     try {
       o = await loadOverview(psuHeadersFrom(await headers()));
-      view = await loadForecast(o, today);
+      // ?conto=… (dalla scheda di un conto): la sua previsione, con la sua soglia, senza cambiare quella seguita
+      const only = str("conto");
+      view = await loadForecast(o, today, only && goalAccounts(o).some((a) => a.id === only) ? { account: only, threshold: thresholdOf(o, only) } : undefined);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -202,7 +205,9 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
             </ul>
           </details>
 
-          <AddFold title="Conto e soglia" open={threshold === null}>
+          {str("conto") && view.accountId === str("conto") ? (
+            <p className="chart-note"><Link href={accountHref(view.accountId)}>Torna alla scheda del conto</Link> · <Link href="/previsione">Previsione che segui di solito</Link></p>
+          ) : <AddFold title="Conto e soglia" open={threshold === null}>
             <form className="form-grid" method="post" action="/api/forecast">
               <label>
                 Che saldo seguire
@@ -210,7 +215,7 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
                   <option value="">Tutta la liquidità</option>
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.name}
+                      {a.label}
                     </option>
                   ))}
                 </select>
@@ -223,9 +228,9 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
             </form>
             <p className="chart-note" style={{ margin: "8px 0 0" }}>
               Di solito conviene il conto dove arriva lo stipendio e da cui partono le spese. Per un conto solo contano anche i giroconti, per esempio il bonifico al
-              conto deposito.
+              conto deposito. La soglia di ogni altro conto si scrive nella sua scheda, da Panoramica.
             </p>
-          </AddFold>
+          </AddFold>}
         </>
         );
       })()}

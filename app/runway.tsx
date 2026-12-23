@@ -16,7 +16,7 @@ export function RunwayCard({ r, link, children }: { r: RunwayOn; link?: ReactNod
   const to = (m: number) => Math.max(0, m * r.monthly - r.available);
   return (
     <section className="card chart-card runway">
-      <div className="chart-title">Mesi di autonomia{r.account ? <span className="runway-on"> · {r.account.name}</span> : null}</div>
+      <div className="chart-title">Mesi di autonomia{r.account ? <span className="runway-on"> · {r.account.label}</span> : null}</div>
       <div className="runway-figure">
         <span className="runway-value amount">{months1(r.months)}</span>
         <span className="runway-unit">{r.months >= 0.95 && r.months < 1.05 ? "mese" : "mesi"}</span>
@@ -33,7 +33,7 @@ export function RunwayCard({ r, link, children }: { r: RunwayOn; link?: ReactNod
       </div>
       <p className="chart-note" style={{ margin: "12px 0 0" }}>
         Senza nessuna entrata, con <strong>{eur0(Math.max(0, r.available))}</strong>{" "}
-        {r.account ? <>sul conto {r.account.name}</> : <>di liquidità (già tolte le carte)</>} copri le spese di{" "}
+        {r.account ? <>sul conto {r.account.label}</> : <>di liquidità (già tolte le carte)</>} copri le spese di{" "}
         {months1(r.months)} {r.months >= 0.95 && r.months < 1.05 ? "mese" : "mesi"}: in media <strong>{eur0(r.monthly)} al mese</strong>, rate e affitto compresi, negli ultimi{" "}
         {r.basis === 1 ? "mese intero" : `${r.basis} mesi interi`}.{" "}
         {r.months < MIN

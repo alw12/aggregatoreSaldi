@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getManualAccount, removeManualAccount, saveManualAccount } from "@/lib/manual";
+import { saveAccountPrefs } from "@/lib/account-prefs";
+import { manualKey } from "@/lib/accounts";
 import { parseNumber } from "@/lib/parse";
 
 function back(request: NextRequest, params: Record<string, string> = {}) {
@@ -24,7 +26,10 @@ export async function POST(request: NextRequest) {
   const id = String(form.get("id") ?? "").trim();
 
   if (action === "delete") {
-    if (id) await removeManualAccount(id);
+    if (id) {
+      await removeManualAccount(id);
+      await saveAccountPrefs({ [manualKey(id)]: {} });
+    }
     return back(request);
   }
 

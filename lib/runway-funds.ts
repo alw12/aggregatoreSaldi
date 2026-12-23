@@ -8,13 +8,14 @@ import { runway, type Runway } from "./budget";
 import type { Movement } from "./flows";
 import type { PeriodCfg } from "./period";
 
-export type FundAccount = { id: string; name: string; amount: number };
+/** `name` è quello dei movimenti ("Banca, conto"); `label` quello da mostrare, col nome scelto da te. */
+export type FundAccount = { id: string; name: string; label: string; amount: number };
 
 /** I conti in euro con un saldo: quelli delle banche ("Banca, conto") e quelli inseriti a mano (id "m:…"). */
 export function liquidAccounts(o: Pick<Overview, "banks" | "manual">): FundAccount[] {
   return [
-    ...o.banks.flatMap((b) => b.accounts.filter((a) => a.currency === "EUR" && a.amount !== null).map((a) => ({ id: a.uid, name: `${b.bank}, ${a.label}`, amount: a.amount ?? 0 }))),
-    ...o.manual.filter((a) => a.currency === "EUR").map((a) => ({ id: `m:${a.id}`, name: a.name, amount: a.amount })),
+    ...o.banks.flatMap((b) => b.accounts.filter((a) => a.currency === "EUR" && a.amount !== null).map((a) => ({ id: a.uid, name: `${b.bank}, ${a.label}`, label: `${b.bank}, ${a.nick ?? a.label}`, amount: a.amount ?? 0 }))),
+    ...o.manual.filter((a) => a.currency === "EUR").map((a) => ({ id: `m:${a.id}`, name: a.name, label: a.name, amount: a.amount })),
   ];
 }
 

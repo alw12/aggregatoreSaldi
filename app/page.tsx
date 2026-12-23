@@ -8,6 +8,7 @@ import { loadIntraday, recordSnapshot, todayRome } from "@/lib/history";
 import { changeSince, loadOverview, type Overview } from "@/lib/overview";
 import { computeAlerts } from "@/lib/alerts";
 import { addMonths, forecastMonth } from "@/lib/budget";
+import { daysUntil } from "@/lib/deadlines";
 import { listDeadlines } from "@/lib/deadline-store";
 import { plannedInPeriod } from "@/lib/planned";
 import { getWeights, healthInput } from "@/lib/health-store";
@@ -24,6 +25,8 @@ import { monthsUntil, untilLabel } from "@/lib/pension-calc";
 import { runwayState } from "./runway";
 import { InflationCard, inflationState } from "./inflation";
 import { Delta } from "./delta";
+import { accountHref, accountSeries, movementLabels, orderBanks, prefKey, seriesChange, transferText } from "@/lib/accounts";
+import { loadTransfers, WARN_DAYS } from "@/lib/forecast-store";
 import { Icon, IconBubble, type IconName, type Tone } from "./icons";
 import { Spark } from "./spark";
 import { CountUp } from "./count-up";
@@ -93,6 +96,16 @@ function Group({ title, meta, sum, neg, icon, children, foot }: { title: React.R
   );
 }
 
+/** Quanto è cambiato il saldo di un conto in una settimana; niente se è fermo o lo storico è corto. */
+function WeekChange({ c }: { c: { delta: number } | null }) {
+  if (!c || Math.abs(c.delta) < 0.005) return null;
+  return (
+    <div className="acct-week">
+      <span className="money">{c.delta > 0 ? "+" : "−"}{fmt(Math.abs(c.delta), "EUR")}</span> in 7 giorni
+    </div>
+  );
+}
+
 export default async function Home({ searchParams }: PageProps<"/">) {
   const sp = await searchParams;
   const actionError = typeof sp.error === "string" ? sp.error : null;
@@ -158,7 +171,13 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const todayPoints = intraday.map((p) => ({ date: p.at, value: p.total }));
   // Ultimo mese di ogni conto dalle fotografie giornaliere, per la linea accanto al saldo
   const recentDays = o.days.slice(-30);
-  const sparkOf = (id: string) => recentDays.flatMap((d) => d.accounts?.filter((a) => a.id === id).map((a) => a.amount) ?? []);
+  const sparkOf = (id: string, name: string) => accountSeries(recentDays, id, name).map((p) => p.value);
+  const weekOf = (id: string, name: string, amount: number) => seriesChange(accountSeries(o.days, id, name), amount, today, 7);
+  // Un conto sta per scendere sotto la sua soglia e un altro ha margine: il giroconto da fare
+  const transfers = (await loadTransfers(o, today).catch(() => [])).filter((x) => daysUntil(today, x.below) <= WARN_DAYS);
+  const labels = movementLabels(banks.map((b) => ({ aspsp: { name: b.bank }, accounts: b.accounts })), Object.fromEntries(banks.flatMap((b) => b.accounts.map((a) => [prefKey(a), a]))));
+  const shownManual = manualAccounts.filter((a) => !o.prefs?.[`m:${a.id}`]?.hidden);
+  const hiddenCount = banks.flatMap((b) => b.accounts).filter((a) => a.hidden).length + manualAccounts.length - shownManual.length;
   // Nella prima settimana del mese: il report del mese appena finito
   // Il report del mese appena finito, nella prima settimana del mese dei conti
   const lastMonth = addMonths(periodOf(today, per), -1);
@@ -180,15 +199,14 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     ...banks.flatMap((b) =>
       b.accounts
         .filter((a) => a.currency === "EUR" && a.amount !== null && a.amount > 0)
-        .map((a) => ({ key: a.uid, label: `${b.bank}, ${a.label}`, value: a.amount ?? 0 })),
+        .map((a) => ({ key: a.uid, label: `${b.bank}, ${a.nick ?? a.label}`, value: a.amount ?? 0 })),
     ),
     ...manualAccounts.filter((a) => a.currency === "EUR" && a.amount > 0).map((a) => ({ key: a.id, label: a.name, value: a.amount })),
   ].sort((a, b) => b.value - a.value);
   // Per le quote del Dettaglio: quello che hai (liquidità positiva + investito), senza debiti e beni
   const owned = Math.max(0, t.cash) + t.invested;
-  const bankEur = (b: (typeof banks)[number]) => b.accounts.reduce((s, a) => s + (a.currency === "EUR" ? (a.amount ?? 0) : 0), 0);
-  // Le banche con più soldi in alto, quelle senza conti letti in fondo
-  const sortedBanks = banks.slice().sort((a, b) => (a.accounts.length === 0 ? 1 : 0) - (b.accounts.length === 0 ? 1 : 0) || bankEur(b) - bankEur(a));
+  // Nell'ordine scelto in Conti; senza, le banche con più soldi in alto. Fuori quelle con tutti i conti nascosti
+  const sortedBanks = orderBanks(banks).filter((b) => b.accounts.length === 0 || b.accounts.some((a) => !a.hidden));
   const bondsKnown = bonds.filter((b) => b.valueSource !== "nominale");
   const bondsCapital = bondsKnown.reduce((s, b) => s + b.capital, 0);
   const bondsGain = bondsKnown.reduce((s, b) => s + b.value - b.capital, 0);
@@ -315,7 +333,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                   <span className="tile-value">
                     {months1(autonomy.months)} {autonomy.months >= 0.95 && autonomy.months < 1.05 ? "mese" : "mesi"}
                   </span>
-                  <span className="tile-sub">{runwayState(autonomy.months)} · {autonomy.account ? `con ${autonomy.account.name}` : `spese medie ${eur0(autonomy.monthly)} al mese`}</span>
+                  <span className="tile-sub">{runwayState(autonomy.months)} · {autonomy.account ? `con ${autonomy.account.label}` : `spese medie ${eur0(autonomy.monthly)} al mese`}</span>
                 </Link>
               )}
               {nextPays.length > 0 && (
@@ -347,7 +365,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           )}
 
 
-          {(alerts.length > 0 || reportReady) && (
+          {(alerts.length > 0 || transfers.length > 0 || reportReady) && (
             <ul className="alerts" aria-label="Da sistemare">
               {reportReady && (
                 <li className="alert report">
@@ -357,6 +375,11 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                   </Link>
                 </li>
               )}
+              {transfers.map((t) => (
+                <li key={`move:${t.to}`} className="alert warn">
+                  <Link href={accountHref(t.to)}>{t.toName} sta per scendere sotto la soglia. {transferText(t, today)}</Link>
+                </li>
+              ))}
               {alerts.map((a) => (
                 <li key={a.key} className={`alert ${a.level}`}>
                   <Link href={a.href}>{a.text}</Link>
@@ -441,7 +464,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                     <TxAvatar party={displayParty(m.party)} color={avatarColor(m.kind, m.amount, m.kind === "out" && m.currency === "EUR" ? CATEGORIES[categorize(m, catOpts)].color : undefined)} />
                     <span className="tx-party">{displayParty(m.party)}</span>
                     <span className="tx-meta">
-                      {shortDate(m.date)}, {m.account}
+                      {shortDate(m.date)}, {labels[m.account] ?? m.account}
                       {m.info?.pending ? " · in attesa" : ""}
                     </span>
                     <span className={`tx-amount${m.amount > 0 ? " in" : ""}`}>{m.amount > 0 ? "+" : ""}{fmt(m.amount, m.currency)}</span>
@@ -483,7 +506,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           <h2 className="section-head">Dove sono i soldi</h2>
           <p className="chart-note">
             I tuoi {fmt(owned, "EUR")}: liquidità {share(Math.max(0, t.cash) / (owned || 1))}, investimenti{" "}
-            {share(t.invested / (owned || 1))}. La percentuale di ogni riga è la sua parte del totale; tocca una riga per i singoli conti.
+            {share(t.invested / (owned || 1))}. La percentuale di ogni riga è la sua parte del totale; tocca una riga per i singoli conti, e un conto per la sua scheda.
+            {hiddenCount > 0 && <> <Link href="/conti#ordine">{hiddenCount === 1 ? "1 conto nascosto" : `${hiddenCount} conti nascosti`}</Link>, già nel totale.</>}
           </p>
 
           <div className="card groups">
@@ -513,18 +537,19 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                   sum={sums.size ? [...sums.entries()].map(([c, v]) => <div key={c}>{fmt(v, c)}</div>) : <span className="muted-sum">—</span>}
                   foot={
                     <>
-                      <Link className="btn btn-ghost" href={`/banca/${b.sessionId}`}>Correggi un saldo</Link>
+                      <Link className="btn btn-ghost" href="/conti#ordine">Ordina</Link>
+                      <Link className="btn btn-ghost" href={`/banca/${b.sessionId}`}>Correggi</Link>
                       <form method="post" action="/api/eb/disconnect">
                         <input type="hidden" name="sessionId" value={b.sessionId} />
-                        <button className="btn btn-ghost danger" type="submit">Scollega {b.bank}</button>
+                        <button className="btn btn-ghost danger" type="submit">Scollega</button>
                       </form>
                     </>
                   }
                 >
-                  {b.accounts.map((a) => (
-                    <div key={a.uid} className="account live-account">
+                  {b.accounts.filter((a) => !a.hidden).map((a) => (
+                    <Link key={a.uid} href={accountHref(a.uid)} className="account live-account acct-link">
                       <div>
-                        <div className="account-label">{a.label}</div>
+                        <div className="account-label">{a.nick ?? a.label}</div>
                         {(a.iban || a.manualAt || a.staleAt) && (
                           <div className="account-iban">
                             {maskIban(a.iban)}
@@ -533,19 +558,22 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                           </div>
                         )}
                       </div>
-                      <Spark values={sparkOf(a.uid)} />
+                      <Spark values={sparkOf(a.uid, `${b.bank}, ${a.label}`)} />
                       {a.amount !== null ? (
-                        <div className={`amount${a.amount < 0 ? " neg" : ""}`}>{fmt(a.amount, a.currency)}</div>
+                        <div>
+                          <div className={`amount${a.amount < 0 ? " neg" : ""}`}>{fmt(a.amount, a.currency)}</div>
+                          {a.currency === "EUR" && <WeekChange c={weekOf(a.uid, `${b.bank}, ${a.label}`, a.amount)} />}
+                        </div>
                       ) : (
                         <div className="err">{a.error}</div>
                       )}
-                    </div>
+                    </Link>
                   ))}
                 </Group>
               );
             })}
 
-            {manualAccounts.length > 0 && (
+            {shownManual.length > 0 && (
               <Group
                 icon={["wallet", "s1"]}
                 title="Conti manuali"
@@ -559,15 +587,16 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                 sum={fmt(manualAccounts.filter((a) => a.currency === "EUR").reduce((s, a) => s + a.amount, 0), "EUR")}
                 foot={<Link className="btn btn-ghost" href="/conti">Gestisci conti</Link>}
               >
-                {manualAccounts.map((a) => (
+                {shownManual.map((a) => (
                   <div key={a.id} className="account live-account">
                     <div>
-                      <div className="account-label">{a.name}</div>
+                      <Link className="account-label" href={accountHref(`m:${a.id}`)}>{a.name}</Link>
                       <div className="account-iban">Aggiornato {when(a.updatedAt)}</div>
                     </div>
-                    <Spark values={sparkOf(`m:${a.id}`)} />
+                    <Spark values={sparkOf(`m:${a.id}`, a.name)} />
                     <div>
                       <div className={`amount${a.amount < 0 ? " neg" : ""}`} style={{ textAlign: "right" }}>{fmt(a.amount, a.currency)}</div>
+                      {a.currency === "EUR" && <WeekChange c={weekOf(`m:${a.id}`, a.name, a.amount)} />}
                       <QuickEdit kind="manual" id={a.id} value={a.amount} />
                     </div>
                   </div>
