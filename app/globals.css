@@ -2224,3 +2224,6 @@ a.account-label { color: inherit; }
 .import-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .import-row { min-width: 0; overflow-wrap: anywhere; }
 .slip-rows dt.import-row small { padding-left: 0; }
+
+/* ---------- Calendario del telefono ---------- */
+.feed-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); }
