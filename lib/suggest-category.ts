@@ -5,6 +5,7 @@
  */
 import { categorize, CATEGORIES, type CategoryKey, type CatOpts } from "./categories";
 import type { Movement } from "./flows";
+import { isWithdrawal } from "./withdrawals";
 import { displayParty, partyKey } from "./party";
 
 /** Codici esercente ISO 18245 → categoria. Solo quelli senza dubbi. */
@@ -71,7 +72,7 @@ export function unsortedParties(moves: Movement[], cat: CatOpts, since: string):
   const map = new Map<string, Unsorted>();
   let total = 0, nameless = 0;
   for (const m of [...moves].sort((a, b) => b.date.localeCompare(a.date))) {
-    if (m.kind !== "out" || m.currency !== "EUR" || m.amount >= 0 || m.date < since || categorize(m, cat) !== "altro") continue;
+    if (m.kind !== "out" || m.currency !== "EUR" || m.amount >= 0 || m.date < since || isWithdrawal(m) || categorize(m, cat) !== "altro") continue; // un prelievo non è un negozio
     const key = partyKey(m.party);
     if (key && cat.rules?.[key] === "altro") continue;
     if ((cat.patterns ?? []).length && categorize(m, { ...cat, patterns: [] }) !== "altro") continue; // messo in Altro da una tua regola

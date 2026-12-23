@@ -355,8 +355,8 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
       <div className="bank-head">
         <h1 className="page-title">Movimenti</h1>
         <div className="head-acts">
-          {all.length > 0 && <a className="btn btn-ghost" href="/api/movements/export" download>Scarica CSV</a>}
-          <Link className="btn" href="/aggiungi">Aggiungi spesa</Link>
+          {all.length > 0 && <a className="btn btn-ghost" href="/api/movements/export" download aria-label="Scarica i movimenti in CSV">CSV</a>}
+          <Link className="btn" href="/aggiungi" aria-label="Aggiungi una spesa a mano">Aggiungi</Link>
         </div>
       </div>
       <p className="page-lead">

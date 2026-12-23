@@ -32,7 +32,8 @@ export async function POST(request: NextRequest) {
         return go({ bozza: await saveDraft({ file: file.name.slice(0, 80), account, statement }) });
       }
       case "confirm":
-        return go({ ok: (await confirmDraft(id, form.get("flip") === "1")).id });
+      case "flip":
+        return go({ ok: (await confirmDraft(id, form.get("action") === "flip")).id });
       case "discard":
         await removeDraft(id);
         return go({});

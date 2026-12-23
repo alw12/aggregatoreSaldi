@@ -35,6 +35,10 @@ function lead(year: string, partial: boolean, t: { income: number; spending: num
   if (t.saved > 0) {
     parts.push({ text: ": hai messo da parte " }, { text: eur0(t.saved), strong: true });
     parts.push({ text: t.rate !== null ? `, il ${pct(t.rate)} di quello che hai guadagnato.` : "." });
+  } else if (Math.round(t.saved) === 0) {
+    // Niente messo da parte: conta di quanto è salito o sceso il conto
+    const left = t.income - t.spending;
+    parts.push({ text: left >= 0 ? ": sul conto sono rimasti " : ": hai speso " }, { text: eur0(Math.abs(left)), strong: true }, { text: left >= 0 ? "." : " più di quanto è entrato." });
   } else {
     parts.push({ text: ": hai speso " }, { text: eur0(Math.abs(t.saved)), strong: true }, { text: " più di quanto è entrato." });
   }

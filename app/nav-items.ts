@@ -73,7 +73,7 @@ export const HUBS: NavItem[][] = [
   [
     { href: "/previsione", label: "Saldo previsto" },
     { href: "/scadenze", label: "Scadenze" },
-    { href: "/posso", label: "Posso permettermelo?" },
+    { href: "/posso", label: "Un acquisto" },
   ],
   [
     { href: "/movimenti", label: "Movimenti" },
@@ -92,7 +92,7 @@ export const HUBS: NavItem[][] = [
   [
     { href: "/conti", label: "I tuoi conti" },
     { href: "/connect", label: "Collega banca" },
-    { href: "/importa", label: "Importa estratto conto" },
+    { href: "/importa", label: "Importa file" },
   ],
   [
     { href: "/investimenti", label: "Riepilogo" },

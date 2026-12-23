@@ -836,7 +836,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-siz
 .c0 { background: var(--c0); stroke: var(--c0); }
 
 /* Periodo del grafico: link a pillola */
-.periods { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-1); }
+.periods { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-4); }
 .period { font-size: var(--fs-14); padding: var(--sp-1) var(--sp-4); border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); color: var(--muted); }
 .period:hover { color: var(--text); text-decoration: none; background: var(--sunken); }
 .period[aria-current="page"] { background: var(--accent); border-color: transparent; color: var(--accent-text); font-weight: 600; }
@@ -2212,10 +2212,11 @@ a.account-label { color: inherit; }
 .sort-pick select { flex: 1; min-width: 0; }
 
 /* ---------- Tetti che reggono ---------- */
+#tetti { margin-bottom: var(--sp-4); }
 .plan-list { display: grid; margin-bottom: var(--sp-4); }
 .plan-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-3) 0; border-top: 1px solid var(--border); }
 .plan-pick { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 44px; cursor: pointer; }
-.plan-pick input { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
+.plan-pick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .plan-name { font-weight: 500; }
 .plan-amt { flex: none; width: 88px; text-align: right; font-variant-numeric: tabular-nums; }
 [data-private] :is(.plan-why, .plan-amt) { filter: blur(7px); user-select: none; }
@@ -2246,4 +2247,4 @@ a.account-label { color: inherit; }
 /* ---------- Aggiungi spesa ---------- */
 .add-amount { font-size: var(--fs-32); font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .add-done { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); }
-.head-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
+.head-acts { display: flex; flex: none; gap: var(--sp-2); }

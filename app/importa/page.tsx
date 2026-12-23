@@ -88,12 +88,8 @@ export default async function ImportPage({ searchParams }: PageProps<"/importa">
           {noOut && <div className="notice" style={{ margin: 0 }}>Nel file non c’è nessuna uscita. Se queste sono spese, salvale con il segno invertito.</div>}
           <form className="import-acts" method="post" action="/api/import">
             <input type="hidden" name="id" value={str("bozza")} />
-            <input type="hidden" name="action" value="confirm" />
-            <button className={`btn ${noOut ? "btn-ghost" : "btn-primary"}`} type="submit">Salva</button>
-            {noOut && <button className="btn btn-primary" type="submit" name="flip" value="1">Sono spese: inverti e salva</button>}
-          </form>
-          <form method="post" action="/api/import">
-            <input type="hidden" name="id" value={str("bozza")} />
+            {noOut && <button className="btn btn-primary" type="submit" name="action" value="flip">Sono spese: inverti e salva</button>}
+            <button className={`btn${noOut ? "" : " btn-primary"}`} type="submit" name="action" value="confirm">{noOut ? "Salva così" : "Salva"}</button>
             <button className="btn btn-ghost" type="submit" name="action" value="discard">Lascia perdere</button>
           </form>
         </section>
