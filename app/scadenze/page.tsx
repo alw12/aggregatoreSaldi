@@ -113,6 +113,9 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
             <span className="chip">
               Nei prossimi 30 giorni <span className="hero-alt-value">{eur(next30)}</span>
             </span>
+            <span className="chip">
+              In 90 giorni <span className="hero-alt-value">{eur(spent(items.filter((i) => daysUntil(today, i.date) <= 90)))}</span>
+            </span>
             {aside30 > 0 && (
               <span className="chip">
                 Messi da parte <span className="hero-alt-value">{eur(aside30)}</span>

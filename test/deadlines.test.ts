@@ -36,12 +36,18 @@ describe("calendario", () => {
     today,
   );
   it("ordina per data ed esclude passate, vuote e lontane", () => {
+    // Netflix atteso ieri: si salta quello, non i mesi dopo
     expect(items.map((i) => [i.source, i.name, i.date])).toEqual([
       ["manuale", "Bollo auto", "2026-12-10"],
       ["ricorrente", "Spotify", "2026-12-12"],
       ["carta", "Addebito carta Visa", "2026-12-15"],
+      ["ricorrente", "NETFLIX.COM", "2027-01-05"],
       ["debito", "Prestito Luca", "2027-01-10"],
+      ["ricorrente", "Spotify", "2027-01-12"],
       ["buono", "Scade il buono BFP 3x4", "2027-01-20"],
+      ["ricorrente", "NETFLIX.COM", "2027-02-05"],
+      ["ricorrente", "Spotify", "2027-02-12"],
+      ["ricorrente", "NETFLIX.COM", "2027-03-05"],
     ]);
   });
   it("promemoria: manuali e buoni entro il preavviso, una volta", () => {
@@ -76,5 +82,35 @@ describe("documenti", () => {
     expect(repeatLabel("yearly", 10)).toBe("ogni 10 anni");
     expect(repeatLabel("yearly")).toBe("ogni anno");
     expect(repeatLabel("monthly")).toBe("ogni mese");
+  });
+});
+
+describe("le spese che tornano compaiono a ogni data del periodo", () => {
+  const today = "2026-12-06";
+  const dates = (list: ReturnType<typeof buildCalendar>, name: string) => list.filter((i) => i.name === name).map((i) => i.date);
+  const auto = (recurring: Parameters<typeof buildCalendar>[1]["recurring"], saving?: Parameters<typeof buildCalendar>[1]["saving"]) => ({ cards: [], debts: [], bonds: [], recurring, saving });
+
+  it("mensili, ogni due mesi e soldi messi da parte", () => {
+    const list = buildCalendar([], auto([{ key: "a", party: "Streaming", amount: 10, next: "2026-12-12" }, { key: "b", party: "Luce", amount: 60, next: "2026-12-20", every: 2 }], [{ key: "p", party: "Piano", amount: 50, next: "2026-12-15" }]), today);
+    expect(dates(list, "Streaming")).toEqual(["2026-12-12", "2027-01-12", "2027-02-12"]);
+    expect(dates(list, "Luce")).toEqual(["2026-12-20", "2027-02-20"]);
+    expect(dates(list, "Messo da parte: Piano")).toEqual(["2026-12-15", "2027-01-15", "2027-02-15"]);
+    expect(new Set(list.map((i) => i.key)).size).toBe(list.length);
+  });
+  it("a fine mese non scivola indietro dopo febbraio", () => {
+    expect(dates(buildCalendar([], auto([{ key: "a", party: "Rata", amount: 10, last: "2026-11-30", next: "2026-12-30" }]), today, 120), "Rata")).toEqual(["2026-12-30", "2027-01-30", "2027-02-28", "2027-03-30"]);
+    expect(dates(buildCalendar([], auto([{ key: "a", party: "Rata", amount: 10, last: "2027-01-31", next: "2027-02-28" }]), "2027-02-02", 60), "Rata")).toEqual(["2027-02-28", "2027-03-31"]);
+  });
+  it("le rate si fermano quando il debito finisce", () => {
+    expect(dates(buildCalendar([], auto([{ key: "a", party: "Rata", amount: 10, next: "2026-12-30", category: "rate", times: 2 }]), today), "Rata")).toEqual(["2026-12-30", "2027-01-30"]);
+  });
+  it("un addebito in ritardo non cancella quelli dopo", () => {
+    expect(dates(buildCalendar([], auto([{ key: "a", party: "Streaming", amount: 10, next: "2026-12-05" }]), today), "Streaming")).toEqual(["2027-01-05", "2027-02-05", "2027-03-05"]);
+  });
+  it("le tue: ripetute, ma si segna come fatta e si ricorda solo la prossima", () => {
+    const list = buildCalendar([d({ id: "x", name: "Box", date: "2026-12-10", repeat: "monthly", remindDays: 60 })], auto([]), today);
+    expect(dates(list, "Box")).toEqual(["2026-12-10", "2027-01-10", "2027-02-10"]);
+    expect(list.map((i) => i.id)).toEqual(["x", null, null]);
+    expect(dueReminders(list, today, {}).map((i) => i.date)).toEqual(["2026-12-10"]);
   });
 });

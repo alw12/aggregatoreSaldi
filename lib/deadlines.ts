@@ -45,7 +45,7 @@ export type DeadlineSource = "manuale" | "carta" | "debito" | "ricorrente" | "bu
 /** Una voce del calendario. */
 export type DueItem = {
   key: string; // stabile per la stessa scadenza in quella data: un promemoria solo
-  id: string | null; // della scadenza manuale, per modificarla
+  id: string | null; // della scadenza manuale, per modificarla: solo sulla prossima, non sulle ripetizioni dopo
   name: string;
   date: string;
   amount: number | null;
@@ -56,6 +56,8 @@ export type DueItem = {
   years?: number;
   /** L'importo cambia ogni volta: è una stima. */
   estimated?: true;
+  /** Una ripetizione dopo la prossima: si vede e conta nei totali, ma niente promemoria. */
+  later?: true;
   /** Per le spese fisse che non partono ogni mese: ogni quanti mesi. */
   every?: number;
 };
@@ -97,10 +99,28 @@ export const daysUntil = (today: string, date: string) => Math.round((Date.parse
 export type AutoInputs = {
   cards: { id: string; name: string; balance: number; nextCharge: string | null }[];
   debts: { id: string; name: string; amount: number; dueDate: string | null }[];
-  recurring: { key: string; party: string; amount: number; next: string; category?: CategoryKey; every?: number; estimated?: true }[];
+  recurring: { key: string; party: string; amount: number; next: string; last?: string; category?: CategoryKey; every?: number; estimated?: true; /** Quante volte ancora, per le rate. */ times?: number }[];
   /** Messi da parte ogni mese: piano di accumulo, bonifico al conto deposito. */
-  saving?: { key: string; party: string; amount: number; next: string }[];
+  saving?: { key: string; party: string; amount: number; next: string; last?: string }[];
   bonds: { id: string; name: string; subscribedAt: string; maturityYears: number | null; matured: boolean }[];
+};
+
+/** Le date da `next` in poi, ogni `step` mesi, fino a `until`. Quelle prima di `today` si saltano. */
+function occurrences(next: string, step: number, today: string, until: string, day = Number(next.slice(8, 10)), times = Infinity): string[] {
+  const out: string[] = [];
+  for (let k = 0; k < times; k++) {
+    const date = k ? addMonthsKeepDay(next, k * step, day) : next;
+    if (date > until) break;
+    if (date >= today) out.push(date);
+  }
+  return out;
+}
+
+/** Il giorno del mese dell'addebito: se il prossimo cade in un mese corto, quello dell'ultimo (31 gennaio, 28 febbraio, 31 marzo). */
+const chargeDay = (r: { next: string; last?: string }) => {
+  const day = Number(r.next.slice(8, 10));
+  const [y, m] = r.next.split("-").map(Number);
+  return r.last && day === lastDay(y, m) ? Math.max(day, Number(r.last.slice(8, 10))) : day;
 };
 
 /**
@@ -109,11 +129,15 @@ export type AutoInputs = {
  */
 export function buildCalendar(manual: Deadline[], auto: AutoInputs, today: string, horizon = 90, displayParty: (p: string) => string = (p) => p): DueItem[] {
   const inRange = (date: string) => daysUntil(today, date) <= horizon;
+  const until = new Date(Date.parse(`${today}T00:00:00Z`) + horizon * 86_400_000).toISOString().slice(0, 10);
   const out: DueItem[] = [];
   for (const d of manual) {
     const date = nextOccurrence(d, today);
     if (daysUntil(today, date) > Math.max(horizon, d.remindDays)) continue;
     out.push({ key: `m:${d.id}:${date}`, id: d.id, name: d.name, date, amount: d.amount, source: "manuale", href: "/scadenze", remindDays: d.remindDays, repeat: d.repeat, years: d.years });
+    if (d.repeat === "none") continue;
+    for (const later of occurrences(date, stepMonths(d), today, until, Number(d.date.slice(8, 10))).slice(1))
+      out.push({ key: `m:${d.id}:${later}`, id: null, name: d.name, date: later, amount: d.amount, source: "manuale", href: "/scadenze", remindDays: d.remindDays, repeat: d.repeat, years: d.years, later: true });
   }
   for (const c of auto.cards) {
     if (!c.nextCharge || c.balance <= 0 || c.nextCharge < today || !inRange(c.nextCharge)) continue;
@@ -127,16 +151,15 @@ export function buildCalendar(manual: Deadline[], auto: AutoInputs, today: strin
   const written = new Set(manual.filter((d) => d.repeat !== "none").map((d) => partyKey(d.name)));
   for (const r of auto.recurring) {
     if (written.has(partyKey(r.party))) continue;
-    if (r.next < today || !inRange(r.next)) continue;
     const rate = r.category === "rate";
-    out.push({
-      key: `r:${r.key}:${r.next}`, id: null, name: displayParty(r.party), date: r.next, amount: r.amount, source: rate ? "rata" : "ricorrente", href: rate ? "/debiti" : "/abbonamenti", remindDays: 0,
+    for (const date of occurrences(r.next, r.every ?? 1, today, until, chargeDay(r), r.times)) out.push({
+      key: `r:${r.key}:${date}`, id: null, name: displayParty(r.party), date, amount: r.amount, source: rate ? "rata" : "ricorrente", href: rate ? "/debiti" : "/abbonamenti", remindDays: 0,
       repeat: r.every === 12 ? "yearly" : "monthly", ...(r.every && r.every !== 12 ? { every: r.every } : {}), ...(r.estimated ? { estimated: true as const } : {}),
     });
   }
   for (const r of auto.saving ?? []) {
-    if (r.next < today || !inRange(r.next)) continue;
-    out.push({ key: `s:${r.key}:${r.next}`, id: null, name: `Messo da parte: ${displayParty(r.party)}`, date: r.next, amount: r.amount, source: "risparmio", href: "/budget", remindDays: 0, repeat: "monthly" });
+    for (const date of occurrences(r.next, 1, today, until, chargeDay(r)))
+      out.push({ key: `s:${r.key}:${date}`, id: null, name: `Messo da parte: ${displayParty(r.party)}`, date, amount: r.amount, source: "risparmio", href: "/budget", remindDays: 0, repeat: "monthly" });
   }
   for (const b of auto.bonds) {
     if (!b.maturityYears || b.matured) continue;
@@ -153,7 +176,7 @@ export function buildCalendar(manual: Deadline[], auto: AutoInputs, today: strin
  */
 export function dueReminders(items: DueItem[], today: string, sent: Record<string, string>): DueItem[] {
   return items.filter((i) => {
-    if (i.source !== "manuale" && i.source !== "buono") return false;
+    if (i.later || (i.source !== "manuale" && i.source !== "buono")) return false;
     const left = daysUntil(today, i.date);
     return left >= 0 && left <= i.remindDays && !sent[i.key];
   });
