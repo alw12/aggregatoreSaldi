@@ -40,13 +40,16 @@ export async function removeDeadline(id: string): Promise<void> {
   await r.hdel(KEY, id);
 }
 
+type Debt = Overview["debts"][number];
+const near = (amount: number, d: Debt) => !!d.installment && d.amount > 0 && Math.abs(amount - d.installment) <= d.installment * 0.1;
+/** Quante rate restano: dal contratto se c'è, altrimenti dal residuo. */
+export const installmentsLeft = (d: Debt, today: string) => Math.max(1, d.loan ? loanStatus(d.loan, today).left : Math.ceil(d.amount / d.installment!));
+
 /** Il calendario con le scadenze manuali e quelle ricavate da carte, debiti, spese ricorrenti e buoni. */
 export function calendarFor(o: Overview, manual: Deadline[], today: string, horizon = 90): DueItem[] {
   const moves = o.moves;
   const recurring = recurringSpending(moves, today, catOptsOf(o));
-  const near = (amount: number, d: Overview["debts"][number]) => !!d.installment && d.amount > 0 && Math.abs(amount - d.installment) <= d.installment * 0.1;
-  // Quante rate restano: dal contratto se c'è, altrimenti dal residuo
-  const left = (d: Overview["debts"][number]) => Math.max(1, d.loan ? loanStatus(d.loan, today).left : Math.ceil(d.amount / d.installment!));
+  const left = (d: Debt) => installmentsLeft(d, today);
   // Una rata che non si riconosce come spesa fissa (una sola letta, date irregolari) si prende dal debito
   const rates = o.debts.flatMap((d) => {
     if (!d.installment || d.amount <= 0 || recurring.some((r) => r.category === "rate" && near(r.amount, d))) return [];

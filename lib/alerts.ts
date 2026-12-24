@@ -109,6 +109,11 @@ export function computeAlerts(o: Overview, today: string): Alert[] {
       out.push({ key: `rate:${d.id}:${c.amount.toFixed(2)}`, level: "warn", text: `${d.name}: l’ultima rata è stata di ${eur(c.amount)}, non di ${eur(d.installment!)}. Controlla il perché e aggiorna il debito.`, href: "/debiti" });
   }
 
+  // Un prestito senza contratto né tasso: residuo, patrimonio e voto di salute restano approssimati
+  for (const d of o.debts)
+    if (d.installment && d.amount > 0 && !d.loan && !d.rate)
+      out.push({ key: `loan-data:${d.id}`, level: "warn", text: `${d.name}: scrivi i numeri del contratto, così il debito conta per il capitale che resta e non per la somma delle rate.`, href: `/debiti?edit=${d.id}#modulo` });
+
   // Il fondo emergenze contato su tutti i soldi: sembra quasi pieno anche quando il conto dedicato non lo è
   for (const g of o.goals ?? [])
     if (g.link.kind === "cash" && /emergenz/i.test(g.name) && liquidAccounts(o).length > 1)

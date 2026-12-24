@@ -19,7 +19,7 @@
 import type { Movement } from "./flows";
 import type { CatOpts } from "./categories";
 import { recurringSaving, recurringSpending } from "./budget";
-import { addMonthsKeepDay, nextOccurrence, type Deadline } from "./deadlines";
+import { addMonthsKeepDay, nextOccurrence, stepMonths, type Deadline } from "./deadlines";
 import { addMonth, businessDay, dayOf, nextPayment } from "./next-pay";
 import { displayParty, partyKey, payeeKey } from "./party";
 import { isSalary } from "./salary";
@@ -108,12 +108,13 @@ export type ForecastInput = {
   horizon?: number;
   /** Netto dell'ultimo cedolino normale (senza mensilità aggiuntive), se ci sono cedolini. */
   salaryNet?: number | null;
+  /** Quante rate restano ai prestiti: dopo, la spesa fissa con quell'importo finisce. */
+  limits?: { amount: number; times: number }[];
 };
 
 /** Le date, da domani a `horizon` giorni, in cui cade un evento che si ripete ogni mese dal giorno `first`. */
-function monthly(first: string, today: string, end: string, every = 1): string[] {
+function monthly(first: string, today: string, end: string, every = 1, day = Number(first.slice(8, 10))): string[] {
   const out: string[] = [];
-  const day = Number(first.slice(8, 10));
   for (let n = 0, d = first; d <= end && n < 24; n++, d = addMonthsKeepDay(first, n * every, day)) if (d > today) out.push(d);
   return out;
 }
@@ -151,7 +152,7 @@ function salaryEvents(moves: Movement[], today: string, end: string, net: number
 }
 
 export function forecastBalance(input: ForecastInput): BalanceForecast {
-  const { start, today, cards, manual, cat = {}, threshold = null, horizon = 30, salaryNet = null } = input;
+  const { start, today, cards, manual, cat = {}, threshold = null, horizon = 30, salaryNet = null, limits = [] } = input;
   const end = shiftDay(today, horizon);
   const events: ForecastEvent[] = [];
   // I soldi messi da parte escono dal saldo come una spesa, ma li si riconosce per tenerli a parte
@@ -174,7 +175,8 @@ export function forecastBalance(input: ForecastInput): BalanceForecast {
     }
     const kind: ForecastKind = put.includes(r) ? "risparmio" : "fissa";
     const label = kind === "risparmio" ? `Messo da parte: ${displayParty(r.party)}` : `${displayParty(r.party)}${r.estimated ? " (stima)" : ""}`;
-    for (const d of monthly(first, today, end, r.every)) events.push({ date: d, label, amount: -r.amount, kind });
+    const times = r.category === "rate" ? limits.find((l) => Math.abs(l.amount - r.amount) <= l.amount * 0.1)?.times : undefined;
+    for (const d of monthly(first, today, end, r.every).slice(0, times)) events.push({ date: d, label, amount: -r.amount, kind });
   }
 
   for (const c of cards) {
@@ -186,9 +188,10 @@ export function forecastBalance(input: ForecastInput): BalanceForecast {
   const fixedNames = new Set(rec.map((r) => partyKey(r.party)));
   for (const d of manual) {
     if (!d.amount || fixedNames.has(partyKey(d.name))) continue;
-    const date = nextOccurrence(d, shiftDay(today, 1));
-    if (date <= today || date > end) continue;
-    events.push({ date, label: d.name, amount: -Math.abs(d.amount), kind: "scadenza" });
+    const first = nextOccurrence(d, shiftDay(today, 1));
+    if (first <= today) continue;
+    const dates = d.repeat === "none" ? [first] : monthly(first, today, end, stepMonths(d), Number(d.date.slice(8, 10)));
+    for (const date of dates) if (date <= end) events.push({ date, label: d.name, amount: -Math.abs(d.amount), kind: "scadenza" });
   }
 
   // Spese di tutti i giorni: uscite degli ultimi 90 giorni senza fisse, messi da parte, saldo carta e grandi una tantum

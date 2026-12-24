@@ -578,6 +578,11 @@ a.tile-link:hover { text-decoration: none; background: var(--raised); }
 .shared-note { color: var(--positive); }
 
 .hero-alt-value { font-size: var(--fs-24); font-weight: 500; }
+/* Il secondo numero della Panoramica: quanto puoi spendere, sotto quanto hai */
+.hero-spend { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); margin: var(--sp-2) 0 var(--sp-3); color: var(--muted); font-size: var(--fs-14); }
+.hero-spend .hero-alt-value { color: var(--text); font-size: var(--fs-20, 20px); font-variant-numeric: tabular-nums; }
+.hero-spend .hero-alt-value.neg { color: var(--negative); }
+[data-private] .hero-spend-sub { filter: blur(7px); user-select: none; }
 
 .row-actions { display: flex; justify-content: flex-end; gap: var(--sp-1); margin-top: var(--sp-1); white-space: nowrap; }
 .row-actions form { display: inline; margin: 0; }

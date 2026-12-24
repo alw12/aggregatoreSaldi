@@ -10,6 +10,7 @@ import { computeAlerts } from "@/lib/alerts";
 import { addMonths, forecastMonth } from "@/lib/budget";
 import { daysUntil } from "@/lib/deadlines";
 import { listDeadlines } from "@/lib/deadline-store";
+import { spendableOf } from "@/lib/year-store";
 import { plannedInPeriod } from "@/lib/planned";
 import { getWeights, healthInput } from "@/lib/health-store";
 import { healthScore } from "@/lib/health";
@@ -167,6 +168,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     { key: "stipendio", label: "Stipendio", pay: nextSalary(bankMoves, today) },
     { key: "rata", label: "Rata auto", pay: carLoan?.installment && carLoan.amount > 0 ? nextInstallment(bankMoves, carLoan.installment, today, carLoan.name) : null },
   ].filter((x): x is { key: string; label: string; pay: NextPay } => x.pay !== null);
+  const spend = spendableOf(o, deadlines, today);
   // Il voto della salute finanziaria (il dettaglio e lo storico sono in /salute)
   const health = o.moves.length ? healthScore(healthInput(o, today), weights) : null;
   const todayPoints = intraday.map((p) => ({ date: p.at, value: p.total }));
@@ -242,6 +244,13 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               </span>
             </div>
             <div className="hero-value"><CountUp value={t.net} /></div>
+            {spend && (
+              <Link href="/previsione#puoi-spendere" className="hero-spend">
+                <span>Puoi spendere {spend.payday ? "fino allo stipendio" : "nei prossimi 30 giorni"}</span>
+                <span className={`hero-alt-value${spend.amount < 0 ? " neg" : ""}`}>{fmt(spend.amount, "EUR")}</span>
+                <span className="hero-spend-sub">{spend.amount <= 0 ? "gli impegni superano i soldi liberi" : spend.perDay !== null ? `circa ${eur0(spend.perDay)} al giorno` : "lo stipendio è vicino"}</span>
+              </Link>
+            )}
             <div className="hero-chips">
               {month && (
                 <span className="chip">
