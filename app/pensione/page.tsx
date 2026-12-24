@@ -5,8 +5,8 @@ import { Gain } from "@/app/detail-format";
 import { CountUp } from "@/app/count-up";
 import { ProjectionChart } from "./projection-chart";
 import { DEFAULT_RETIRE_AGE, getPensionSettings, getPublicPension, listPensionFunds, type PensionFund, type PensionSettings, type PublicPension } from "@/lib/pension";
-import { listPayslips, type Payslip } from "@/lib/payslip-store";
-import { regularSlips } from "@/lib/payslip";
+import { getPayslipSettings, listPayslips, type Payslip } from "@/lib/payslip-store";
+import { regularSlips, usualNet } from "@/lib/payslip";
 import { INFLATION, PAYOUT_YEARS, isTfr, projectionPath, projectPension, retirementMonth, tfrAt, TFR_REVALUATION } from "@/lib/pension-projection";
 import { pensionMix } from "@/lib/pension-mix";
 import { fundView, monthsUntil, summarizeFunds, untilLabel } from "@/lib/pension-calc";
@@ -34,16 +34,18 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
   let pub: PublicPension | null = null;
   let settings: PensionSettings = { birthDate: null, retireAge: DEFAULT_RETIRE_AGE };
   let slips: Payslip[] = [];
+  let linkedFund: string | null = null;
   let loadError: string | null = null;
   try {
-    [stored, pub, settings, slips] = await Promise.all([listPensionFunds(), getPublicPension(), getPensionSettings(), listPayslips()]);
+    [stored, pub, settings, slips, linkedFund] = await Promise.all([listPensionFunds(), getPublicPension(), getPensionSettings(), listPayslips(), getPayslipSettings().then((x) => x.pensionFundId)]);
   } catch (e) {
     loadError = e instanceof Error ? e.message : String(e);
   }
   const today = todayRome();
-  const funds = stored.map((f) => fundView(f, today));
+  const funds = stored.map((f) => fundView(f, today, f.id === linkedFund ? slips : []));
   // L'ultimo stipendio del mese: la tredicesima non è il netto di riferimento
   const lastSlip = regularSlips(slips).at(-1);
+  const netToday = usualNet(slips) ?? 0;
   const birthDate = settings.birthDate ?? slips.findLast((p) => p.birthDate)?.birthDate ?? null;
   const retireMonth = retirementMonth(birthDate, settings.retireAge, pub?.from ?? null);
   const projection = retireMonth ? projectPension(funds, retireMonth, today) : null;
@@ -74,7 +76,7 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
   const tfrLater = projection && tfr.length ? tfrAt(tfr.reduce((t, f) => t + f.current, 0), projection.months) : null;
   const retireAge = birthDate && projection ? Number(projection.retireMonth.slice(0, 4)) - Number(birthDate.slice(0, 4)) : null;
   // Il confronto al mese: il netto di oggi e le pensioni, sulla stessa scala
-  const compareMax = Math.max(lastSlip?.net ?? 0, ...cases.map((c) => c.total));
+  const compareMax = Math.max(netToday, ...cases.map((c) => c.total));
 
   return (
     <main className="container">
@@ -147,7 +149,7 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
         <section className="card chart-card">
           <div className="chart-title">Fino alla pensione</div>
           <p className="chart-note">
-            Da oggi a {monthName(projection.retireMonth)} verseresti altri {eur0(projection.paidIn)} ({eur(projection.monthly)} al mese, partendo dai{" "}
+            Da oggi a {monthName(projection.retireMonth)} verseresti altri {eur0(projection.paidIn)} ({eur(projection.monthly)} al mese, tredicesima compresa, partendo dai{" "}
             {eur0(projection.capital)} di oggi). Tre rendimenti ipotetici, netti di costi e tasse del fondo, in euro di oggi: non sono previsioni.
             La fascia è tra il più prudente e il più ottimista, la linea tratteggiata è quanto avrai versato.
           </p>
@@ -189,16 +191,16 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
           <div className="chart-title">Quanto avrai al mese</div>
           <p className="chart-note">
             Netto al mese: pensione INPS{pubGross ? " (stimata lorda, qui al netto delle tasse)" : ""} più la rendita del fondo nello scenario al{" "}
-            {pct(projection?.scenarios[1].rate ?? 0.03)}, in euro di oggi{lastSlip ? ", accanto al tuo stipendio netto di oggi" : ""}.
+            {pct(projection?.scenarios[1].rate ?? 0.03)}, in euro di oggi{lastSlip ? ", accanto al tuo stipendio netto (media degli ultimi tre cedolini)" : ""}.
           </p>
           <div className="pcmp">
             {lastSlip && (
               <div className="pcmp-row">
                 <span className="pcmp-label">Stipendio di oggi</span>
                 <div className="pcmp-track">
-                  <span className="pcmp-seg pcmp-today" style={{ width: `${(lastSlip.net / compareMax) * 100}%` }} />
+                  <span className="pcmp-seg pcmp-today" style={{ width: `${(netToday / compareMax) * 100}%` }} />
                 </div>
-                <span className="pcmp-value">{eur0(lastSlip.net)}</span>
+                <span className="pcmp-value">{eur0(netToday)}</span>
               </div>
             )}
             {cases.map((c) => (
@@ -213,7 +215,7 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
                 </div>
                 <span className="pcmp-value">
                   {eur0(c.total)}
-                  {lastSlip && <small>{Math.round((c.total / lastSlip.net) * 100)}% di oggi</small>}
+                  {lastSlip && <small>{Math.round((c.total / netToday) * 100)}% di oggi</small>}
                 </span>
               </div>
             ))}
@@ -246,10 +248,11 @@ export default async function PensionPage({ searchParams }: PageProps<"/pensione
                       Stima: {f.payments === 1 ? "1 versamento" : `${f.payments} versamenti`} da {eur(f.monthly ?? 0)} sommati dopo il {day(f.asOf ?? f.updatedAt.slice(0, 10))}. Aggiorna il valore con l’estratto conto.
                     </div>
                   )}
+                  {f.pending > 0 && <div className="account-iban estimate">In arrivo {eur(f.pending)}: già trattenuti nei cedolini usciti dopo il {day(f.asOf ?? f.updatedAt.slice(0, 10))}, il fondo li mostra dopo qualche settimana.</div>}
                   {f.note && <div className="account-iban">{f.note}</div>}
                 </div>
                 <div style={{ textAlign: "right" }}>
-                  <div className="amount">{f.payments > 0 && "≈ "}{eur(f.current)}</div>
+                  <div className="amount">{(f.payments > 0 || f.pending > 0) && "≈ "}{eur(f.current)}</div>
                   <div className="row-actions">
                     <Link className="btn btn-ghost" href={`/pensione?edit=${f.id}#modulo`}>Modifica</Link>
                     <form method="post" action="/api/pension" style={{ display: "inline" }}>

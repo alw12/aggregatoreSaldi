@@ -20,13 +20,14 @@ import { moveDetails } from "@/lib/move-details";
 import { paidWithCard } from "@/lib/card-spend";
 import { linkedAccounts, listCardAccounts } from "@/lib/card-names";
 import { getBudget } from "@/lib/budget-store";
-import { CALENDAR, periodCfg, periodOf, periodRange, type PeriodCfg } from "@/lib/period";
+import { CALENDAR, periodOf, periodRange, type PeriodCfg } from "@/lib/period";
 import { allTagNames, listOneOffTags, loadTagStore } from "@/lib/tag-store";
 import { resolveTags, sameTag, type TagStore } from "@/lib/tags";
 import { listReceipts } from "@/lib/receipt-store";
 import { receiptsByMove, type Receipt } from "@/lib/receipts";
 import { listCredits, type Credit } from "@/lib/credit-store";
 import { countMode, EXCLUDE_TAG, isExcludeTag, ONE_OFF_TAG, reversals, STORNO_TAG } from "@/lib/analysis";
+import { payPeriod } from "@/lib/pay-period";
 
 export const dynamic = "force-dynamic";
 
@@ -303,7 +304,7 @@ export default async function MovementsPage({ searchParams }: PageProps<"/movime
         listReceipts().catch(() => []),
       ]);
       // Il mese dei conti (dal 1° o dal giorno scelto in Budget)
-      p = periodCfg(budget);
+      p = payPeriod(budget, data?.moves ?? []);
       labels = movementLabels(await listSessions(), await listAccountPrefs().catch(() => ({})));
       if (f.carta) linked = linkedAccounts(await listCardAccounts().catch(() => ({})));
     } catch (e) {

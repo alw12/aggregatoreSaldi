@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { findMovement } from "@/lib/transactions";
-import { addTag, removeTag, renameTag, setOneOffTag } from "@/lib/tag-store";
+import { addTag, removeTag, renameTag, setOneOffTag, setTagCategory } from "@/lib/tag-store";
+import { isCategory } from "@/lib/categories";
+import { listCustomCategories } from "@/lib/cat-store";
 import { EXCLUDE_TAG, ONE_OFF_TAG, STORNO_TAG } from "@/lib/analysis";
 
 /** Solo indirizzi interni del sito, per tornare alla pagina da cui si è partiti. */
@@ -44,6 +46,13 @@ export async function POST(request: NextRequest) {
     } else if (action === "oneoff") {
       // Le spese con questa etichetta contano nei totali ma non in medie, spesa abituale e avvisi del budget
       await setOneOffTag(tag, form.get("on") === "1");
+      back = `/etichette?t=${encodeURIComponent(tag)}`;
+    } else if (action === "category") {
+      // I movimenti con questa etichetta vanno in questa categoria ("" = torna a decidere il negozio)
+      await listCustomCategories();
+      const category = String(form.get("category") ?? "");
+      if (category && !isCategory(category)) throw new Error("Categoria non valida");
+      await setTagCategory(tag, category || null);
       back = `/etichette?t=${encodeURIComponent(tag)}`;
     } else if (action === "delete") {
       await renameTag(tag, null);

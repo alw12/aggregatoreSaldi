@@ -9,7 +9,7 @@ import { partyKey } from "./party";
 import { escapeHtml, money } from "./spend-notify";
 
 /** Parole con cui le banche e i datori di lavoro scrivono lo stipendio nella causale. */
-const SALARY_RE = /stipend|emolument|retribuz|salar|cedolin|busta paga|competenze|mensilit|tredicesim|quattordicesim|payroll|\bwages?\b|\bnetto\b.*\bmese\b/i;
+export const SALARY_RE = /stipend|emolument|retribuz|salar|cedolin|busta paga|competenze|mensilit|tredicesim|quattordicesim|payroll|\bwages?\b|\bnetto\b.*\bmese\b/i;
 /** Sotto questa cifra un'entrata non si considera stipendio (rimborsi, regali, vendite). */
 export const MIN_SALARY = 400;
 /** Si avvisano solo gli stipendi accreditati negli ultimi giorni. */

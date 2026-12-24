@@ -3,6 +3,7 @@
 import type { Movement } from "./flows";
 import { CATEGORIES, categorize, type CatOpts, type CategoryKey } from "./categories";
 import { recurringSpending } from "./budget";
+import { TWO_TAG } from "./analysis";
 import { displayParty, partyKey } from "./party";
 
 export type Oddity = {
@@ -92,6 +93,14 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
+/** Due acquisti, non un doppione: l'hai detto tu, o hanno etichette diverse. */
+const separate = (a: Movement, b: Movement) => {
+  const names = (m: Movement) => (m.tags ?? []).map((t) => t.toLocaleLowerCase("it")).sort();
+  const [x, y] = [names(a), names(b)];
+  const two = TWO_TAG.toLocaleLowerCase("it");
+  return x.includes(two) || y.includes(two) || (x.length > 0 && y.length > 0 && x.join("|") !== y.join("|"));
+};
+
 export function findOddities(moves: Movement[], today: string, cat: CatOpts = {}, micro: MicroCfg | null = MICRO_DEFAULT): Oddity[] {
   const out: Oddity[] = micro ? microSpending(moves, today, cat, micro) : [];
   const spend = moves.filter((m) => m.kind === "out" && m.currency === "EUR" && m.amount < 0 && m.date <= today).sort((a, b) => a.date.localeCompare(b.date));
@@ -121,9 +130,9 @@ export function findOddities(moves: Movement[], today: string, cat: CatOpts = {}
       const name = displayParty(m.party);
 
       // Addebito doppio: stesso conto, stesso importo, a 0-2 giorni
-      const twin = list.slice(0, i).find((p) => p.account === m.account && Math.abs(p.amount - m.amount) < 0.005 && days(p.date, m.date) <= 2);
+      const twin = list.slice(0, i).find((p) => p.account === m.account && Math.abs(p.amount - m.amount) < 0.005 && days(p.date, m.date) <= 2 && !separate(p, m));
       if (twin && amount >= DOUBLE_MIN) {
-        out.push({ key: `odd:doppio:${m.id}`, kind: "doppio", party: m.party, date: m.date, text: `${name}: due addebiti uguali da ${eur(amount)} (${twin.date === m.date ? "lo stesso giorno" : "a pochi giorni"}). Controlla che non sia un doppione.` });
+        out.push({ key: `odd:doppio:${m.id}`, kind: "doppio", party: m.party, date: m.date, text: `${name}: due addebiti uguali da ${eur(amount)} (${twin.date === m.date ? "lo stesso giorno" : "a pochi giorni"}). Controlla che non sia un doppione; se sono due acquisti, dagli l’etichetta “${TWO_TAG}”.` });
         continue;
       }
       if (isRate(m) || m.oneOff) continue;
@@ -157,7 +166,7 @@ export function findOddities(moves: Movement[], today: string, cat: CatOpts = {}
 
   // Nuova spesa ricorrente: è passata per la seconda volta e prima dei mesi letti non c'era
   for (const r of recurringSpending(moves, today, cat)) {
-    if (r.months !== 2 || days(r.last, today) > ODD_DAYS || days(firstData, r.first) <= 35) continue;
+    if (r.months !== 2 || r.every || days(r.last, today) > ODD_DAYS || days(firstData, r.first) <= 35) continue;
     out.push({ key: `odd:ricorrente:${r.key}:${r.last}`, kind: "ricorrente", party: r.party, date: r.last, text: `Nuova spesa ricorrente: ${displayParty(r.party)}, ${eur(r.amount)} al mese.` });
   }
   return out.sort((a, b) => b.date.localeCompare(a.date));

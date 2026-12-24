@@ -18,10 +18,10 @@
 
 import type { Movement } from "./flows";
 import type { CatOpts } from "./categories";
-import { recurringSpending } from "./budget";
+import { recurringSaving, recurringSpending } from "./budget";
 import { addMonthsKeepDay, nextOccurrence, type Deadline } from "./deadlines";
 import { addMonth, businessDay, dayOf, nextPayment } from "./next-pay";
-import { displayParty, partyKey } from "./party";
+import { displayParty, partyKey, payeeKey } from "./party";
 import { isSalary } from "./salary";
 
 export type ForecastKind = "stipendio" | "fissa" | "risparmio" | "carta" | "scadenza";
@@ -111,10 +111,10 @@ export type ForecastInput = {
 };
 
 /** Le date, da domani a `horizon` giorni, in cui cade un evento che si ripete ogni mese dal giorno `first`. */
-function monthly(first: string, today: string, end: string): string[] {
+function monthly(first: string, today: string, end: string, every = 1): string[] {
   const out: string[] = [];
   const day = Number(first.slice(8, 10));
-  for (let n = 0, d = first; d <= end && n < 24; n++, d = addMonthsKeepDay(first, n, day)) if (d > today) out.push(d);
+  for (let n = 0, d = first; d <= end && n < 24; n++, d = addMonthsKeepDay(first, n * every, day)) if (d > today) out.push(d);
   return out;
 }
 
@@ -163,16 +163,18 @@ export function forecastBalance(input: ForecastInput): BalanceForecast {
   events.push(...salary.events);
 
   // Spese fisse (anche le rate dei prestiti) e versamenti fissi: quelle in ritardo di pochi giorni domani, quelle ferme da più no
-  const rec = recurringSpending(moves.filter((m) => !cardBill(m)), today, cat);
+  // (lo stesso elenco di Scadenze e Budget)
+  const put = recurringSaving(input.moves, today);
+  const rec = [...recurringSpending(input.moves.filter((m) => !cardBill(m)), today, cat), ...put];
   for (const r of rec) {
     let first = r.next;
     if (first <= today) {
       if (daysBetween(first, today) > 5) continue;
       first = shiftDay(today, 1);
     }
-    const kind: ForecastKind = saving.has(partyKey(r.party)) ? "risparmio" : "fissa";
-    const label = kind === "risparmio" ? `Messo da parte: ${displayParty(r.party)}` : displayParty(r.party);
-    for (const d of monthly(first, today, end)) events.push({ date: d, label, amount: -r.amount, kind });
+    const kind: ForecastKind = put.includes(r) ? "risparmio" : "fissa";
+    const label = kind === "risparmio" ? `Messo da parte: ${displayParty(r.party)}` : `${displayParty(r.party)}${r.estimated ? " (stima)" : ""}`;
+    for (const d of monthly(first, today, end, r.every)) events.push({ date: d, label, amount: -r.amount, kind });
   }
 
   for (const c of cards) {
@@ -190,13 +192,13 @@ export function forecastBalance(input: ForecastInput): BalanceForecast {
   }
 
   // Spese di tutti i giorni: uscite degli ultimi 90 giorni senza fisse, messi da parte, saldo carta e grandi una tantum
-  const fixed = new Set(rec.map((r) => partyKey(r.party)));
+  const fixed = new Set(rec.flatMap((r) => [partyKey(r.party), r.key.slice(0, r.key.lastIndexOf(":"))]));
   const from = shiftDay(today, -DAILY_WINDOW);
   const oldest = moves.reduce((a, m) => (m.date < a ? m.date : a), today);
   const first = oldest > from ? oldest : from;
   const span = Math.max(1, Math.min(DAILY_WINDOW, daysBetween(first, today)));
   const everyday = moves.filter(
-    (m) => m.kind === "out" && m.currency === "EUR" && m.date > from && m.date <= today && -m.amount < ONE_OFF && !fixed.has(partyKey(m.party)) && !saving.has(partyKey(m.party)) && !cardBill(m),
+    (m) => m.kind === "out" && m.currency === "EUR" && m.date > from && m.date <= today && -m.amount < ONE_OFF && !fixed.has(partyKey(m.party)) && !fixed.has(payeeKey(m)) && !saving.has(partyKey(m.party)) && !cardBill(m),
   );
   const daily = r2(everyday.reduce((s, m) => s - m.amount, 0) / span);
   // Settimane intere dei dati: quanto si è speso in ognuna, per la forbice

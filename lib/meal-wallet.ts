@@ -4,6 +4,7 @@
  * (testata in meal-wallet.test.ts); il salvataggio è in meal-wallet-store.ts.
  */
 
+import { businessDay } from "./bank-days";
 import { addMonthsKeepDay } from "./deadlines";
 
 export type MealWalletSettings = {
@@ -39,7 +40,7 @@ export function creditDates(s: Pick<MealWalletSettings, "day" | "since">, today:
   const out: string[] = [];
   const first = `${s.since.slice(0, 7)}-${String(s.day).padStart(2, "0")}`;
   for (let n = 0; n < 600; n++) {
-    const d = addMonthsKeepDay(first, n, s.day);
+    const d = businessDay(addMonthsKeepDay(first, n, s.day), -1);
     if (d > today) break;
     if (d > s.since) out.push(d);
   }
@@ -48,7 +49,8 @@ export function creditDates(s: Pick<MealWalletSettings, "day" | "since">, today:
 
 export function nextCreditDate(s: Pick<MealWalletSettings, "day">, today: string): string {
   const d = `${today.slice(0, 7)}-${String(s.day).padStart(2, "0")}`;
-  return d > today ? d : addMonthsKeepDay(d, 1, s.day);
+  const paid = businessDay(d, -1);
+  return paid > today ? paid : businessDay(addMonthsKeepDay(d, 1, s.day), -1);
 }
 
 export function mealWallet(s: MealWalletSettings, uses: MealUse[], today: string): MealWallet {

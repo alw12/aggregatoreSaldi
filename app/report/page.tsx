@@ -16,7 +16,8 @@ import { monthReport, reportMonths, type MonthTotals } from "@/lib/report";
 import { forecastMonth } from "@/lib/budget";
 import { addMonths } from "@/lib/budget";
 import { averageMonth, monthlyFlows, topSpending } from "@/lib/flows";
-import { CALENDAR, periodCfg, periodEnd, periodOf, periodRange, periodStart, type PeriodCfg } from "@/lib/period";
+import { CALENDAR, periodEnd, periodOf, periodRange, periodStart, type PeriodCfg } from "@/lib/period";
+import { payPeriod } from "@/lib/pay-period";
 
 export const dynamic = "force-dynamic";
 
@@ -64,7 +65,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/report">)
         listDebts().then(loadCatOpts),
       ]);
       goal = budget.goal;
-      p = periodCfg(budget);
+      p = payPeriod(budget, data?.moves ?? []);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }

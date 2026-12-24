@@ -85,8 +85,8 @@ describe("nomi leggibili", () => {
   it("toglie data, operazione, carta e codici SEPA", async () => {
     const { displayParty } = await import("@/lib/budget");
     expect(displayParty("PAGAMENTO POS WWW.ALPSIM.IT 09/11/2026 09.04 MERANO Op.680229 carta ****2593")).toBe("Alpsim.it");
-    expect(displayParty("DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) FASTWEB SpA CID.IT830010000012878470157 M")).toBe("FASTWEB SpA");
-    expect(displayParty("RATA FINANZIAMENTO COMPASS BANCA S.P.A. CID.IT050020000000864530159 MAN.MNDTCO00")).toBe("Rata Finanziamento Compass Banca S.p.a.");
+    expect(displayParty("DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) FASTWEB SpA CID.IT000010000000000000001 M")).toBe("FASTWEB SpA");
+    expect(displayParty("RATA FINANZIAMENTO FINANZIARIA ESEMPIO S.P.A. CID.IT000020000000000000002 MAN.MANDATO00")).toBe("Rata Finanziamento Finanziaria Esempio S.p.a.");
     expect(displayParty("Netflix.com")).toBe("Netflix.com");
   });
 });

@@ -6,7 +6,7 @@ import { computeAlerts } from "@/lib/alerts";
 import { notifyAlerts, sendMonthlyReport } from "@/lib/push";
 import { monthReport, reportMessage, reportMonths } from "@/lib/report";
 import { addMonths } from "@/lib/budget";
-import { periodCfg, periodDay, periodOf } from "@/lib/period";
+import { periodDay, periodOf } from "@/lib/period";
 import { cronFailureMessage, saveCronRun, type CronRun } from "@/lib/cron";
 import { sendTelegram } from "@/lib/telegram";
 import { bearerMatches } from "@/lib/token";
@@ -22,6 +22,7 @@ import { backupToGitHub } from "@/lib/backup";
 import { kv, postgres } from "@/lib/store";
 import { computeAndStoreHealth } from "@/lib/health-store";
 import { sendSubReminders } from "@/lib/extras-store";
+import { overviewPeriod } from "@/lib/pay-period";
 
 export const maxDuration = 60;
 
@@ -70,7 +71,7 @@ export async function GET(request: NextRequest) {
     // Il 31 dicembre: il riepilogo dell'anno
     run.year = await sendYearReview(o).catch(() => null);
     // Nei primi 5 giorni del mese dei conti (dal 1° o dal giorno scelto in Budget): report del mese appena finito, una volta sola
-    const per = periodCfg(o.budget);
+    const per = overviewPeriod(o);
     const month = addMonths(periodOf(today, per), -1);
     if (periodDay(today, per) <= 5 && reportMonths(o.moves, today, per).includes(month)) {
       const cat = catOptsOf(o);

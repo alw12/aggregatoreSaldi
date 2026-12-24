@@ -4,10 +4,15 @@ import { kv } from "./store";
 
 /**
  * Saldi inseriti a mano:
- * - override sui conti PSD2 (sostituisce il saldo letto dalla banca finché non lo si rimuove);
+ * - override sui conti PSD2 (sostituisce il saldo della banca finché non lo si rimuove o la banca non lo raggiunge);
  * - conti manuali, per ciò che non passa da Enable Banking (contanti, banche non supportate).
  */
-export type BalanceOverride = { amount: number; updatedAt: string };
+export type BalanceOverride = {
+  amount: number;
+  updatedAt: string;
+  /** Quando la banca ha detto la stessa cifra: da lì vale di nuovo la banca (in-transit.ts). */
+  matchedAt?: string;
+};
 
 export type ManualAccount = {
   id: string;
@@ -32,6 +37,11 @@ export async function setOverride(uid: string, amount: number): Promise<void> {
   const r = kv();
   if (!r) throw new Error("Storage non configurato");
   await r.hset(OVERRIDES_KEY, { [uid]: { amount, updatedAt: new Date().toISOString() } satisfies BalanceOverride });
+}
+
+/** La banca ha raggiunto il saldo scritto a mano: non serve più, ma resta scritto quando l'avevi messo. */
+export async function matchOverride(uid: string, o: BalanceOverride): Promise<void> {
+  await kv()?.hset(OVERRIDES_KEY, { [uid]: { ...o, matchedAt: new Date().toISOString() } satisfies BalanceOverride });
 }
 
 export async function clearOverride(uid: string): Promise<void> {

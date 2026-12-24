@@ -7,7 +7,7 @@ import { catOptsOf } from "./categories";
 import { changeSince, type Overview } from "./overview";
 import type { Movement } from "./flows";
 import { CATEGORIES, categorize, isCategory, spendingByCategory, type CatOpts, type CategoryKey } from "./categories";
-import { budgetLines, forecastMonth, recurringDue, recurringSpending } from "./budget";
+import { budgetLines, forecastMonth, recurringDue, monthlyOf, recurringSpending } from "./budget";
 import { overviewRunway } from "./runway-funds";
 import { computeAlerts } from "./alerts";
 import { moveDetails } from "./move-details";
@@ -17,11 +17,12 @@ import { payoff } from "./finance";
 import { debtOwed } from "./loan";
 import { todayRome } from "./history";
 import { escapeHtml as h, money } from "./spend-notify";
-import { periodCfg, periodName, periodOf, periodRange, periodStart } from "./period";
+import { periodName, periodOf, periodRange, periodStart } from "./period";
 import { previousPeriod } from "./compare";
 import { BACK, COMMANDS, moveKey, type Button } from "./bot-commands";
 import { coachMessage } from "./budget-coach";
 import { defaultYear, reviewYears, yearMessage, yearReview } from "./year-review";
+import { overviewPeriod } from "./pay-period";
 
 export type { Button } from "./bot-commands";
 export { COMMANDS, moveKey, spendButtons } from "./bot-commands";
@@ -55,7 +56,7 @@ const bar = (ratio: number) => {
 };
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-const per = (o: Overview) => periodCfg(o.budget);
+const per = (o: Overview) => overviewPeriod(o);
 /** " · 27 nov – 26 dic" quando il mese dei conti non è quello di calendario. */
 const rangeOf = (o: Overview, key: string) => {
   const r = periodRange(key, per(o));
@@ -289,9 +290,9 @@ export function budgetReply(o: Overview, today: string): Reply {
 
 export function recurringReply(o: Overview, today: string): Reply {
   const rec = recurringSpending(o.moves, today, catOpts(o));
-  const total = rec.reduce((s, r) => s + r.amount, 0);
+  const total = rec.reduce((s, r) => s + monthlyOf(r), 0);
   const lines = [`<b>Spese ricorrenti: ${eur(total)} al mese</b>`, ""];
-  for (const r of rec) lines.push(`• ${h(displayParty(r.party))}: ${eur(r.amount)} · ${h(CATEGORIES[r.category].label)} · prossima ${shortDay(r.next)}`);
+  for (const r of rec) lines.push(`• ${h(displayParty(r.party))}: ${r.estimated ? "circa " : ""}${eur(r.amount)}${r.every ? ` ogni ${r.every} mesi` : ""} · ${h(CATEGORIES[r.category].label)} · prossima ${shortDay(r.next)}`);
   if (!rec.length) lines.push("Nessuna spesa che torna ogni mese tra i movimenti salvati.");
   return { text: lines.join("\n") + movesNote(o), buttons: [BACK] };
 }

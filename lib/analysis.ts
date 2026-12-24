@@ -37,6 +37,11 @@ export function countMode(tags: string[], oneOff: string[] = []): "normale" | "u
   return "normale";
 }
 
+/** Etichetta per dire che due addebiti uguali sono due acquisti veri, non un doppione. */
+export const TWO_TAG = "Due acquisti";
+
+const lower = (s: string) => s.trim().toLocaleLowerCase("it");
+
 const dayDiff = (a: string, b: string) => Math.abs(Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
 
 /** Entro quanti giorni il rientro (o l'addebito) che annulla un movimento stornato si abbina da solo. */
@@ -78,7 +83,7 @@ export function reversals(moves: Movement[], tagged: Map<string, string[]>): Map
   return out;
 }
 
-export function adjustMoves(moves: Movement[], statuses: CreditStatus[], tagged: Map<string, string[]> = new Map(), oneOffTags: string[] = []): Movement[] {
+export function adjustMoves(moves: Movement[], statuses: CreditStatus[], tagged: Map<string, string[]> = new Map(), oneOffTags: string[] = [], tagCategories: Record<string, string> = {}): Movement[] {
   // Quote degli altri per spesa (crediti nati da quel movimento)
   const shares = new Map<string, number>();
   for (const s of statuses) if (s.credit.moveId) shares.set(s.credit.moveId, (shares.get(s.credit.moveId) ?? 0) + s.credit.amount);
@@ -102,6 +107,11 @@ export function adjustMoves(moves: Movement[], statuses: CreditStatus[], tagged:
       x = { ...x, amount: rest, gross: m.amount };
     }
     if (m.amount < 0 && (tagged.get(m.id) ?? []).some((t) => isOneOffTag(t, oneOffTags))) x = { ...x, oneOff: true };
+    const tags = tagged.get(m.id);
+    if (tags?.length) {
+      const category = tags.map((t) => tagCategories[lower(t)]).find(Boolean);
+      x = { ...x, tags, ...(category && m.amount < 0 ? { category } : {}) };
+    }
     out.push(x);
   }
   return out;

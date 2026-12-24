@@ -1,5 +1,7 @@
 /** Previdenza: fondi pensione (con un valore) e stima della pensione pubblica (un'entrata futura). */
 
+import { pensionInflow, type Payslip } from "./payslip";
+
 export type PensionFund = {
   id: string;
   name: string;
@@ -21,7 +23,19 @@ export type PensionFundView = PensionFund & {
   added: number; // il loro totale
   /** Data dell'ultimo versamento contato (o `asOf`): a questa data si riferiscono `current` e `paid`. */
   lastPayment: string;
+  /** Versamenti dei cedolini usciti dopo `asOf`: trattenuti in busta, il fondo li mostra dopo qualche settimana. */
+  pending: number;
+  /** Quello che arriva in più in un anno con tredicesima e quattordicesima. */
+  extraYear: number;
 };
+
+const slipDay = (p: Payslip) => p.payDate ?? `${p.month}-27`;
+
+/** Versamenti di tredicesima e quattordicesima degli ultimi 12 mesi. */
+export function yearlyExtra(slips: Payslip[], today: string): number {
+  const from = shiftMonths(today, -12);
+  return slips.filter((p) => p.extra && slipDay(p) > from && slipDay(p) <= today).reduce((s, p) => s + pensionInflow(p), 0);
+}
 
 /** La stessa data `n` mesi dopo; se il mese è più corto, il suo ultimo giorno (31 gen → 28 feb). */
 export function shiftMonths(iso: string, n: number): string {
@@ -39,17 +53,24 @@ export function paymentsSince(asOf: string, today: string): number {
   return n;
 }
 
-export function fundView(f: PensionFund, today: string): PensionFundView {
+/** `slips`: i cedolini, solo per il fondo a cui sono collegati. Dove ci sono, valgono loro al posto della stima mensile. */
+export function fundView(f: PensionFund, today: string, slips: Payslip[] = []): PensionFundView {
   const asOf = f.asOf ?? f.updatedAt.slice(0, 10);
-  const payments = f.monthly ? paymentsSince(asOf, today) : 0;
-  const added = payments * (f.monthly ?? 0);
+  const later = slips.filter((p) => slipDay(p) > asOf && slipDay(p) <= today);
+  const pending = Math.round(later.reduce((s, p) => s + pensionInflow(p), 0) * 100) / 100;
+  // I mesi dopo l'ultimo cedolino si stimano ancora
+  const months = f.monthly ? paymentsSince(asOf, today) : 0;
+  const payments = Math.max(0, months - later.filter((p) => !p.extra).length);
+  const added = payments * (f.monthly ?? 0) + pending;
   return {
     ...f,
     current: f.value + added,
     paid: f.contributed === null ? null : f.contributed + added,
     payments,
     added,
-    lastPayment: shiftMonths(asOf, payments),
+    lastPayment: later.map(slipDay).reduce((a, d) => (d > a ? d : a), shiftMonths(asOf, months)),
+    pending,
+    extraYear: yearlyExtra(slips, today),
   };
 }
 

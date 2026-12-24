@@ -2,8 +2,8 @@
 
 import type { Movement } from "./flows";
 import type { CatOpts, CategoryKey } from "./categories";
-import { recurringSpending, type Recurring } from "./budget";
-import { partyKey } from "./party";
+import { monthlyOf, recurringSpending, type Recurring } from "./budget";
+import { payeeKey } from "./party";
 
 export type Subscription = Recurring & {
   yearly: number;
@@ -32,14 +32,14 @@ export function subscriptions(moves: Movement[], today: string, cat: CatOpts = {
   const firstData = moves.reduce((a, m) => (m.date < a ? m.date : a), today);
   const items = rec.map((r): Subscription => {
     // Gli addebiti alla stessa controparte con un importo vicino (lo stesso servizio, anche a prezzi diversi)
-    const key = partyKey(r.party);
+    const key = r.key.slice(0, r.key.lastIndexOf(":"));
     const history = moves
-      .filter((m) => m.kind === "out" && m.currency === "EUR" && m.amount < 0 && m.date <= r.last && partyKey(m.party) === key && -m.amount >= r.amount * 0.5 && -m.amount <= r.amount * 1.5)
+      .filter((m) => m.kind === "out" && m.currency === "EUR" && m.amount < 0 && m.date <= r.last && payeeKey(m) === key && -m.amount >= r.amount * 0.5 && -m.amount <= r.amount * 1.5)
       .sort((a, b) => a.date.localeCompare(b.date))
       .filter((m, i, all) => !(i > 0 && Math.abs(all[i - 1].amount - m.amount) < 0.005 && days(all[i - 1].date, m.date) <= 3));
     let previous: number | null = null;
     let changedAt: string | null = null;
-    for (let i = history.length - 1; i > 0; i--) {
+    for (let i = r.estimated ? 0 : history.length - 1; i > 0; i--) {
       if (Math.abs(-history[i - 1].amount - r.amount) > 0.005 && Math.abs(-history[i].amount - r.amount) <= 0.005) {
         previous = -history[i - 1].amount;
         changedAt = history[i].date;
@@ -48,14 +48,14 @@ export function subscriptions(moves: Movement[], today: string, cat: CatOpts = {
     }
     const since = history[0]?.date ?? r.first;
     const isNew = days(since, today) <= 60 && days(firstData, since) > 35;
-    return { ...r, yearly: r2(r.amount * 12), previous, changedAt, isNew };
+    return { ...r, yearly: r2(monthlyOf(r) * 12), previous, changedAt, isNew };
   });
   const byCategory = new Map<CategoryKey, { monthly: number; count: number }>();
   for (const s of items) {
     const c = byCategory.get(s.category) ?? { monthly: 0, count: 0 };
-    byCategory.set(s.category, { monthly: c.monthly + s.amount, count: c.count + 1 });
+    byCategory.set(s.category, { monthly: c.monthly + monthlyOf(s), count: c.count + 1 });
   }
-  const monthly = r2(items.reduce((s, x) => s + x.amount, 0));
+  const monthly = r2(items.reduce((s, x) => s + monthlyOf(x), 0));
   return {
     items,
     monthly,

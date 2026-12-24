@@ -95,7 +95,7 @@ const ONLINE_MCC = new Set(["4816", "5815", "5816", "5817", "5818", "5964", "596
 
 const ONLINE =
   /\bwww\.|https?:|\b[a-z0-9-]+\.(com|it|net|eu|de|fr|es|nl|io|co\.uk)\b|e-?commerce|\bon-?line\b|internet|paypal|amazon|apple\.com|google\s*\*|netflix|spotify|ebay|zalando|aliexpress|\btemu\b|shein|vinted|booking\.com|airbnb|deliveroo|glovo|just ?eat|\buber\b/i;
-const ATM = /\bprelievo\b|\bprel\.|\batm\b|cash withdrawal|bancomat\s+prel/i;
+const ATM = /\bprelievo\b|\bprel\.|\batm\b|cash withdrawal|\bcash at\b|bancomat\s+prel/i;
 const DEBIT = /addebito diretto|domiciliazione|\bsdd\b|\bcid\.|\bmandato\b|direct debit/i;
 const TRANSFER = /\bbonifico\b|postagiro|giroconto|\bsct\b|\btrn\b|transfer to|transfer from|\bsepa credit/i;
 const STORE = /pagamento pos|\bpos\b|contactless|c-less|apple pay|google pay|samsung pay/i;

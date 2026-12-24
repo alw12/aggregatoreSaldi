@@ -7,9 +7,10 @@ import { loadOverview, type Overview } from "@/lib/overview";
 import { loadMovements } from "@/lib/transactions";
 import { analysisMoves } from "@/lib/analysis-store";
 import { averageMonth, monthlyFlows, type Movement } from "@/lib/flows";
-import { periodCfg, periodOf } from "@/lib/period";
+import { periodOf } from "@/lib/period";
 import { todayRome } from "@/lib/history";
 import { Planner, type Facts } from "./planner";
+import { overviewPeriod } from "@/lib/pay-period";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +55,7 @@ function facts(o: Overview, moves: Movement[]): Facts {
     overlaps,
     sameOnBrokers: instruments.filter((i) => i.brokers.length > 1).map((i) => i.name),
     brokers: new Set(o.holdings.map((h) => h.broker)).size,
-    flow: averageMonth(monthlyFlows(moves, periodCfg(o.budget)), periodOf(todayRome(), periodCfg(o.budget))),
+    flow: averageMonth(monthlyFlows(moves, overviewPeriod(o)), periodOf(todayRome(), overviewPeriod(o))),
   };
 }
 

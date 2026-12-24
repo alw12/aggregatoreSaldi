@@ -4,10 +4,12 @@ import { CATEGORIES, isCategory, type CategoryKey } from "@/lib/categories";
 import { getBudget, saveBudget } from "@/lib/budget-store";
 import type { BudgetSettings } from "@/lib/budget";
 import { parseNumber } from "@/lib/parse";
-import { MAX_START, periodCfg, periodOf } from "@/lib/period";
+import { MAX_START, periodOf } from "@/lib/period";
 import { applyLimits, keepGlide } from "@/lib/limit-plan";
 import { todayRome } from "@/lib/history";
 import { microCfg } from "@/lib/anomalies";
+import { payPeriod } from "@/lib/pay-period";
+import { loadMovements } from "@/lib/transactions";
 
 function back(request: NextRequest, params: Record<string, string> = {}) {
   const url = new URL("/budget", request.url);
@@ -35,7 +37,7 @@ export async function POST(request: NextRequest) {
     }
     if (!Object.keys(chosen).length) return back(request, { error: "Scegli almeno un tetto" });
     const b = await getBudget();
-    await saveBudget(applyLimits(b, chosen, periodOf(todayRome(), periodCfg(b))));
+    await saveBudget(applyLimits(b, chosen, periodOf(todayRome(), payPeriod(b, (await loadMovements(null).catch(() => null))?.moves ?? []))));
     return back(request, { ok: "1" });
   }
   const goal = parseNumber(form.get("goal"));

@@ -2,7 +2,7 @@
 
 import { flowDate, type Movement } from "./flows";
 import { CATEGORIES, categorize, type CategoryKey, type CatOpts } from "./categories";
-import { partyKey } from "./party";
+import { partyKey, payeeKey, payeeName, payeeOf } from "./party";
 import { CALENDAR, addMonths, daysInMonth, periodDay, periodDays, periodOf, periodStart, type PeriodCfg } from "./period";
 
 export { addMonths, daysInMonth } from "./period";
@@ -114,57 +114,170 @@ export type Recurring = {
   first: string;
   last: string;
   next: string; // prossimo addebito previsto
+  every?: number; // ogni quanti mesi, se non è ogni mese (bollette ogni due, premi annuali)
+  estimated?: true; // l'importo cambia ogni volta (affitto con le utenze, bollette): `amount` è una stima
 };
 
+/** Quanto pesa al mese: un premio annuale per un dodicesimo. */
+export const monthlyOf = (r: Pick<Recurring, "amount" | "every">) => r.amount / (r.every ?? 1);
+
+const cents = (n: number) => Math.round(n * 100) / 100;
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+const monthsLater = (iso: string, n: number) => {
+  let d = iso;
+  for (let i = 0; i < n; i++) d = nextMonthSameDay(d);
+  // Il giorno resta quello di partenza, se il mese lo ha
+  return `${d.slice(0, 8)}${String(Math.min(dayOf(iso), daysInMonth(d.slice(0, 7)))).padStart(2, "0")}`;
+};
+const monthlyGap = (g: number) => g >= 20 && g <= 40;
+/** Lo stesso addebito visto prima "in attesa" e poi contabilizzato conta una volta. */
+const once = (list: Movement[]) => list.filter((m, i) => !(i > 0 && daysBetween(list[i - 1].date, m.date) <= 3 && Math.abs(list[i - 1].amount - m.amount) < 0.005));
+
+/** Gruppi per importo simile: lo stesso bar con scontrini diversi non è un abbonamento. */
+function byAmount(list: Movement[]): Movement[][] {
+  const clusters: Movement[][] = [];
+  for (const m of list) {
+    const diff = (c: Movement[]) => Math.abs(m.amount - c.at(-1)!.amount);
+    const fits = (c: Movement[]) => {
+      const ref = -c.at(-1)!.amount;
+      if (diff(c) <= Math.max(1, ref * 0.1)) return true;
+      // Già visto ogni mese e passato di nuovo dopo un mese: è lo stesso, a un altro prezzo
+      return c.length >= 2 && monthlyGap(daysBetween(c.at(-2)!.date, c.at(-1)!.date)) && monthlyGap(daysBetween(c.at(-1)!.date, m.date)) && diff(c) <= Math.max(2, ref * 0.3);
+    };
+    const c = clusters.filter(fits).sort((a, b) => diff(a) - diff(b))[0];
+    if (c) c.push(m);
+    else clusters.push([m]);
+  }
+  return clusters;
+}
+
+const YEARLY = /assicur|\brca?\b|bollo|abbonament|canone|quota/i;
+const CADENCES = [
+  { every: 2, from: 53, to: 70, min: 3 },
+  { every: 3, from: 80, to: 100, min: 3 },
+  { every: 6, from: 170, to: 195, min: 3 },
+  { every: 12, from: 350, to: 380, min: 2 },
+];
+
+/** Bollette e premi che non partono ogni mese: ogni due, tre, sei o dodici mesi. */
+function slowCadence(list: Movement[], today: string, category: CategoryKey): { every: number; amount: number; estimated: boolean } | null {
+  if (list.length < 2) return null;
+  const gaps = list.slice(1).map((m, i) => daysBetween(list[i].date, m.date));
+  const c = CADENCES.find((x) => list.length >= x.min && gaps.every((g) => g >= x.from && g <= x.to));
+  if (!c || daysBetween(list.at(-1)!.date, today) > c.to) return null;
+  // Due acquisti a un anno di distanza nello stesso negozio non sono un premio annuale
+  const bill = category === "casa" || category === "abbonamenti" || YEARLY.test(list.at(-1)!.party);
+  if (!bill) return null;
+  const amounts = list.map((m) => -m.amount);
+  const mid = median(amounts), last = amounts.at(-1)!;
+  if (amounts.some((a) => Math.abs(a - mid) > mid * 0.5)) return null;
+  // Un premio annuale vale quanto l'ultimo; una bolletta che cambia ogni volta è una stima
+  const steady = c.every === 12 || amounts.every((a) => Math.abs(a - last) <= Math.max(1, last * 0.1));
+  return steady ? { every: c.every, amount: last, estimated: false } : { every: c.every, amount: cents(mid), estimated: true };
+}
+
 /**
- * Spese che tornano ogni mese: stessa controparte, importo simile (±10%, almeno 1 €), una volta al
- * mese a 20-40 giorni di distanza, almeno due mesi. Lo stesso addebito visto prima "in attesa" e poi
- * contabilizzato conta una volta; quelle ferme da più di 40 giorni non ci sono più.
+ * Bonifici alla stessa persona ogni mese con importi diversi (l'affitto con le utenze): almeno tre mesi di
+ * fila, ognuno entro la metà del solito. Quelli a pochi giorni l'uno dall'altro si sommano.
+ */
+function variableTransfer(list: Movement[], today: string): { amount: number; seen: Movement[] } | null {
+  const months: { main: Movement; total: number }[] = [];
+  for (const m of list) {
+    const g = months.at(-1);
+    if (g && daysBetween(g.main.date, m.date) <= 12) {
+      g.total -= m.amount;
+      if (m.amount < g.main.amount) g.main = m;
+    } else months.push({ main: m, total: -m.amount });
+  }
+  if (months.length < 3 || daysBetween(months.at(-1)!.main.date, today) > 40) return null;
+  if (months.slice(1).some((x, i) => !monthlyGap(daysBetween(months[i].main.date, x.main.date)))) return null;
+  const mid = median(months.map((x) => x.total));
+  if (months.some((x) => Math.abs(x.total - mid) > mid * 0.5)) return null;
+  return { amount: cents(mid), seen: months.map((x) => x.main) };
+}
+
+/**
+ * Le spese che tornano, l'elenco unico per Scadenze, previsione del saldo, Budget, Abbonamenti e Telegram:
+ * stessa controparte e importo simile una volta al mese (20-40 giorni), almeno due mesi; un aumento fino al
+ * 30% resta lo stesso addebito; bollette e premi ogni 2, 3, 6 o 12 mesi; bonifici mensili alla stessa persona
+ * con importi diversi, come stima. Fuori quelle ferme e quelle chiuse a mano (`cat.closed`).
  */
 export function recurringSpending(moves: Movement[], today: string, cat: CatOpts = {}): Recurring[] {
   const groups = new Map<string, Movement[]>();
   for (const m of moves) {
     if (m.kind !== "out" || m.currency !== "EUR" || m.amount >= 0 || m.date > today) continue;
-    const key = partyKey(m.party);
+    const key = payeeKey(m);
     if (!key) continue;
     groups.set(key, [...(groups.get(key) ?? []), m]);
   }
   const out: Recurring[] = [];
+  const add = (key: string, seen: Movement[], amount: number, extra: Partial<Recurring> = {}) => {
+    const last = seen.at(-1)!;
+    const id = `${key}:${Math.round(amount)}`;
+    const closed = cat.closed?.[id] ?? cat.closed?.[key] ?? cat.closed?.[partyKey(last.party)];
+    if (closed && last.date <= closed) return;
+    out.push({ key: id, party: last.party, amount, category: categorize(last, cat), months: seen.length, first: seen[0].date, last: last.date, next: monthsLater(last.date, extra.every ?? 1), ...extra });
+  };
   for (const [key, list] of groups) {
-    // Gruppi per importo simile: lo stesso bar con scontrini diversi non è un abbonamento
-    const clusters: Movement[][] = [];
-    for (const m of [...list].sort((a, b) => a.date.localeCompare(b.date))) {
-      const c = clusters.find((c) => {
-        const ref = -c[0].amount;
-        return Math.abs(-m.amount - ref) <= Math.max(1, ref * 0.1);
-      });
-      if (c) c.push(m);
-      else clusters.push([m]);
-    }
-    for (const c of clusters) {
-      const seen: Movement[] = [];
-      for (const m of c) {
-        const prev = seen.at(-1);
-        if (prev && daysBetween(prev.date, m.date) <= 3 && Math.abs(prev.amount - m.amount) < 0.005) continue;
-        seen.push(m);
-      }
-      if (seen.length < 2) continue;
-      const months = new Set(seen.map((m) => m.date.slice(0, 7)));
-      if (months.size !== seen.length) continue;
-      const gaps = seen.slice(1).map((m, i) => daysBetween(seen[i].date, m.date));
-      if (gaps.some((g) => g < 20 || g > 40)) continue;
+    const sorted = [...list].sort((a, b) => a.date.localeCompare(b.date));
+    let found = 0;
+    for (const c of byAmount(sorted)) {
+      const seen = once(c);
+      if (seen.length < 2 || !regular(seen)) continue;
       const last = seen.at(-1)!;
       if (daysBetween(last.date, today) > 40) continue;
-      out.push({
-        key: `${key}:${Math.round(-last.amount)}`,
-        party: last.party,
-        amount: -last.amount,
-        category: categorize(last, cat),
-        months: seen.length,
-        first: seen[0].date,
-        last: last.date,
-        next: nextMonthSameDay(last.date),
-      });
+      add(key, seen, -last.amount);
+      found++;
+    }
+    if (found) continue;
+    const uniq = once(sorted), last = uniq.at(-1)!;
+    const slow = slowCadence(uniq, today, categorize(last, cat));
+    if (slow) add(key, uniq, slow.amount, { every: slow.every, ...(slow.estimated ? { estimated: true as const } : {}) });
+    else if (uniq.every((m) => payeeOf(m))) {
+      const v = variableTransfer(uniq, today);
+      if (v) add(key, v.seen, v.amount, { party: payeeName(last), estimated: true, category: majority(v.seen.map((m) => categorize(m, cat))) });
+    }
+  }
+  return out.sort((a, b) => b.amount - a.amount);
+}
+
+/** Una volta al mese, a 20-40 giorni di distanza. */
+const regular = (seen: Movement[]) =>
+  new Set(seen.map((m) => m.date.slice(0, 7))).size === seen.length && seen.slice(1).every((m, i) => monthlyGap(daysBetween(seen[i].date, m.date)));
+
+/** La categoria che torna più spesso; "altro" solo se non c'è di meglio (una causale può non dire "affitto"). */
+function majority(keys: CategoryKey[]): CategoryKey {
+  const count = new Map<CategoryKey, number>();
+  for (const k of keys) if (k !== "altro") count.set(k, (count.get(k) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "altro";
+}
+
+/**
+ * I soldi messi da parte ogni mese con lo stesso importo: piano di accumulo, bonifico al conto deposito.
+ * Contano gli ultimi addebiti regolari: il primo di un piano spesso arriva fuori giorno. Se nel frattempo hai
+ * già messo da parte di più nello stesso posto, il prossimo è quello del mese dopo.
+ */
+export function recurringSaving(moves: Movement[], today: string): Recurring[] {
+  const list = moves.filter((m) => m.kind === "invest" && m.currency === "EUR" && m.amount < 0 && m.date <= today).sort((a, b) => a.date.localeCompare(b.date));
+  const groups = new Map<string, Movement[]>();
+  for (const m of list) {
+    const key = payeeKey(m) + (payeeOf(m) ? "@" : "");
+    groups.set(key, [...(groups.get(key) ?? []), m]);
+  }
+  const out: Recurring[] = [];
+  for (const [key, group] of groups) {
+    for (const c of byAmount(group)) {
+      const all = once(c);
+      let i = all.length - 1;
+      while (i > 0 && regular(all.slice(i - 1))) i--;
+      const seen = all.slice(i), last = seen.at(-1)!;
+      if (seen.length < 2 || daysBetween(last.date, today) > 40) continue;
+      let next = nextMonthSameDay(last.date);
+      if (group.some((m) => m.amount < last.amount && daysBetween(last.date, m.date) >= 15)) next = monthsLater(last.date, 2);
+      out.push({ key: `${key}:${Math.round(-last.amount)}`, party: payeeOf(last) ? payeeName(last) : last.party, amount: -last.amount, category: "altro", months: seen.length, first: seen[0].date, last: last.date, next });
     }
   }
   return out.sort((a, b) => b.amount - a.amount);

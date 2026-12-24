@@ -20,6 +20,13 @@ import { getBudget } from "./budget-store";
 import { listCatRules, listPatterns } from "./cat-store";
 import type { CatRules, PatternRule } from "./categories";
 import { EMPTY_BUDGET, type BudgetSettings } from "./budget";
+import { investInTransit, topUpsInTransit, type TransitItem } from "./in-transit";
+import { listSubMarks } from "./extras-store";
+import { closedSubs } from "./sub-reminders";
+import { listGoals } from "./goal-store";
+import type { Goal } from "./goals";
+import { getPayslipSettings, listPayslips } from "./payslip-store";
+import { getAtm } from "./withdrawal-store";
 
 /** Tutti i dati dell'app in una volta, con gli stessi totali della Panoramica. */
 export type Overview = {
@@ -46,6 +53,13 @@ export type Overview = {
   budget: BudgetSettings;
   catRules: CatRules;
   catPatterns: PatternRule[];
+  /** Spese fisse chiuse o escluse a mano (chiave → ultimo giorno in cui valgono). */
+  closed?: Record<string, string>;
+  goals?: Goal[];
+  /** I prelievi al bancomat passano al conto Contanti? */
+  atmOn?: boolean;
+  /** Ricariche arrivate e non ancora addebitate (tolte dalla liquidità) e acquisti addebitati non ancora in portafoglio (aggiunti agli investimenti). */
+  transit?: { cash: TransitItem[]; invest: TransitItem[] };
   history: Snapshot[];
   failed: number; // conti non letti, esclusi dai totali
   refreshing: boolean; // qualche banca è in rilettura in background
@@ -77,7 +91,7 @@ export type Overview = {
 };
 
 export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Promise<Overview> {
-  const [banks, portfolio, bonds, cards, manualList, history, { moves, debts }, beni, budget, catRules, pensionFunds, publicPension, catPatterns, prefs] = await Promise.all([
+  const [banks, portfolio, bonds, cards, manualList, history, { moves, debts }, beni, budget, catRules, pensionFunds, publicPension, catPatterns, prefs, marks, goals, atm, slips, payslipSettings] = await Promise.all([
     loadDashboard(psu, opts),
     loadPortfolio().then(
       (holdings) => ({ holdings, error: null }),
@@ -98,19 +112,33 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
     getPublicPension().catch(() => null),
     listPatterns().catch(() => [] as PatternRule[]),
     listAccountPrefs().catch(() => ({}) as AccountPrefs),
+    listSubMarks(),
+    listGoals().catch(() => [] as Goal[]),
+    getAtm(),
+    listPayslips().catch(() => []),
+    getPayslipSettings().catch(() => ({ pensionFundId: null })),
   ]);
   const manual = orderManual(manualList, prefs);
 
   const adjusted = await analysisMoves(moves).catch(() => moves);
   const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
   const eurAccounts = banks.flatMap((b) => b.accounts).filter((a) => a.currency === "EUR" && a.amount !== null);
-  const cash = sum(eurAccounts, (a) => a.amount ?? 0) + sum(manual.filter((a) => a.currency === "EUR"), (a) => a.amount);
-  const holdings = sum(portfolio.holdings, (h) => h.value ?? 0);
+  const date = todayRome();
+  const romeDay = (iso: string) => todayRome(new Date(iso));
+  const synced = portfolio.holdings.map((h) => h.updatedAt).sort().at(-1);
+  const transit = {
+    cash: topUpsInTransit(moves, banks.flatMap((b) => b.accounts.map((a) => ({ name: `${b.bank}, ${a.label}`, manualAt: a.manualAt ? romeDay(a.manualAt) : null }))), date),
+    invest: investInTransit(moves, synced ? romeDay(synced) : null, date),
+  };
+  const onAccounts = sum(eurAccounts, (a) => a.amount ?? 0) + sum(manual.filter((a) => a.currency === "EUR"), (a) => a.amount);
+  // Le ricariche non ancora addebitate si vedono su due conti: contano una volta
+  const inTransit = sum(transit.cash, (x) => x.amount);
+  const cash = onAccounts - inTransit;
+  const holdings = sum(portfolio.holdings, (h) => h.value ?? 0) + sum(transit.invest, (x) => x.amount);
   const withCost = portfolio.holdings.filter((h) => h.gain !== null);
   const bondsValue = sum(bonds, (b) => b.value);
   const beniValue = sum(beni, (p) => p.value);
-  const date = todayRome();
-  const funds = pensionFunds.map((f) => fundView(f, date));
+  const funds = pensionFunds.map((f) => fundView(f, date, f.id === payslipSettings.pensionFundId ? slips : []));
   const pension = summarizeFunds(funds);
   const cardsDebt = sum(cards, (c) => c.balance);
   // Con il contratto conta il capitale residuo, non la somma delle rate che mancano (dentro ci sono gli interessi futuri)
@@ -154,6 +182,10 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
     budget,
     catRules,
     catPatterns,
+    closed: closedSubs(marks),
+    goals,
+    atmOn: !!atm,
+    transit,
     history,
     failed,
     refreshing: banks.some((b) => b.refreshing),

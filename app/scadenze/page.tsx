@@ -10,7 +10,7 @@ import { hasStore } from "@/lib/store";
 import { loadOverview } from "@/lib/overview";
 import { todayRome } from "@/lib/history";
 import { calendarFor, listDeadlines, type Deadline } from "@/lib/deadline-store";
-import { daysUntil, DOCUMENT_REMIND_DAYS, DOCUMENTS, MAX_REMIND_DAYS, repeatLabel, type DueItem } from "@/lib/deadlines";
+import { daysUntil, DOCUMENT_REMIND_DAYS, DOCUMENTS, isSaving, MAX_REMIND_DAYS, repeatLabel, type DueItem } from "@/lib/deadlines";
 import { telegramChat, telegramConfigured } from "@/lib/telegram";
 import { CATEGORIES, categoryKeys } from "@/lib/categories";
 import { listCustomCategories } from "@/lib/cat-store";
@@ -30,8 +30,15 @@ const SOURCE_ICON: Record<DueItem["source"], [IconName, Tone]> = {
   debito: ["receipt", "warn"],
   ricorrente: ["repeat", "s2"],
   buono: ["coins", "s3"],
+  rata: ["receipt", "warn"],
+  risparmio: ["target", "s3"],
 };
-const SOURCE_LABEL: Record<DueItem["source"], string> = { manuale: "", carta: "carta", debito: "debito", ricorrente: "spesa fissa", buono: "buono postale" };
+const SOURCE_LABEL: Record<DueItem["source"], string> = { manuale: "", carta: "carta", debito: "debito", ricorrente: "spesa fissa", buono: "buono postale", rata: "rata", risparmio: "non è una spesa" };
+/** "≈ " davanti agli importi che cambiano ogni volta. */
+const amountOf = (i: DueItem) => (i.amount === null ? "—" : `${i.estimated ? "≈ " : ""}${eur(i.amount)}`);
+const kindOf = (i: DueItem) => (i.source === "manuale" ? repeatLabel(i.repeat, i.years) : `${SOURCE_LABEL[i.source]}${i.every || i.repeat === "yearly" ? ` · ${repeatLabel(i.repeat, i.years, i.every)}` : ""}${i.estimated ? " · stima" : ""}`);
+const spent = (list: DueItem[]) => list.filter((i) => !isSaving(i)).reduce((s, i) => s + (i.amount ?? 0), 0);
+const putAside = (list: DueItem[]) => list.filter(isSaving).reduce((s, i) => s + (i.amount ?? 0), 0);
 
 /** Scadenze: bollo, assicurazione, revisione e tutto quello che Saldi sa già (carte, debiti, spese fisse, buoni). */
 export default async function DeadlinesPage({ searchParams }: PageProps<"/scadenze">) {
@@ -63,7 +70,9 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
   const editing = editId ? manual.find((d) => d.id === editId) ?? null : null;
   const months = [...new Set(items.map((i) => i.date.slice(0, 7)))];
   const first = [...items].sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
-  const next30 = items.filter((i) => daysUntil(today, i.date) <= 30 && i.amount !== null).reduce((s, i) => s + (i.amount ?? 0), 0);
+  const soon = items.filter((i) => daysUntil(today, i.date) <= 30);
+  const next30 = spent(soon);
+  const aside30 = putAside(soon);
 
   return (
     <main className="container">
@@ -71,7 +80,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
       <h1 className="page-title">Scadenze</h1>
       <p className="page-lead">
         I prossimi 90 giorni: le scadenze che aggiungi tu (bollo, assicurazione, revisione, tasse) e quelle che Saldi conosce già, cioè addebiti delle
-        carte, debiti, spese fisse e buoni in scadenza.
+        carte, rate, affitto e altre spese fisse, piano di accumulo e buoni in scadenza. I soldi messi da parte non contano nei totali.
       </p>
 
       {error && <div className="notice error">{error}</div>}
@@ -95,16 +104,21 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
             <div className="due-next-main">
               <div className="due-next-name">{first.name}</div>
               <div className="due-next-when">
-                {dueLabel(today, first.date)} · {first.source === "manuale" ? repeatLabel(first.repeat, first.years) : SOURCE_LABEL[first.source]}
+                {dueLabel(today, first.date)} · {kindOf(first)}
               </div>
             </div>
-            <div className="due-next-amt">{first.amount !== null ? eur(first.amount) : "—"}</div>
+            <div className="due-next-amt">{amountOf(first)}</div>
           </div>
           <div className="hero-chips">
             <span className="chip">
               Nei prossimi 30 giorni <span className="hero-alt-value">{eur(next30)}</span>
             </span>
-            <span className="chip">{items.filter((i) => daysUntil(today, i.date) <= 30).length} scadenze</span>
+            {aside30 > 0 && (
+              <span className="chip">
+                Messi da parte <span className="hero-alt-value">{eur(aside30)}</span>
+              </span>
+            )}
+            <span className="chip">{soon.length} scadenze</span>
           </div>
         </section>
       )}
@@ -113,7 +127,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
         <section key={m} className="card bank">
           <div className="bank-head">
             <div className="bank-name" style={{ textTransform: "capitalize" }}>{monthLabel(m)}</div>
-            <div className="bank-sum">{eur(items.filter((i) => i.date.startsWith(m)).reduce((s, i) => s + (i.amount ?? 0), 0))}</div>
+            <div className="bank-sum">{eur(spent(items.filter((i) => i.date.startsWith(m))))}</div>
           </div>
           <div className="timeline">
             {items.filter((i) => i.date.startsWith(m)).map((i) => (
@@ -126,7 +140,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
                     {daysUntil(today, i.date) <= 7 && <span className="badge">{dueLabel(today, i.date)}</span>}
                   </div>
                   <div className="row-sub">
-                    {i.source === "manuale" ? repeatLabel(i.repeat, i.years) : SOURCE_LABEL[i.source]}
+                    {kindOf(i)}
                     {daysUntil(today, i.date) > 7 && ` · ${dueLabel(today, i.date)}`}
                   </div>
                   {i.id && (
@@ -140,7 +154,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
                   )}
                 </div>
                 <div className="row-end">
-                  <span className="amount">{i.amount !== null ? eur(i.amount) : "—"}</span>
+                  <span className="amount">{amountOf(i)}</span>
                 </div>
               </div>
             ))}

@@ -12,6 +12,8 @@ export type Deduction = {
   party: string;
   type: DeductionType;
   source: "auto" | "manuale";
+  /** Come l'hai pagata, se l'hai scritto: in contanti si detraggono solo farmaci e strutture pubbliche o convenzionate. */
+  paid?: "contanti" | "tracciabile";
   excluded: boolean; // tolta a mano (es. in farmacia hai comprato anche altro)
 };
 
@@ -35,6 +37,9 @@ export function findDeductions(moves: Movement[]): Deduction[] {
   });
 }
 
+/** Pagata in contanti a chi vuole un pagamento tracciabile (medici, dentisti, veterinari…): di norma non si detrae. */
+export const cashProblem = (d: Pick<Deduction, "paid" | "party">) => d.paid === "contanti" && !/farmaci|parafarm|\basl\b|\bausl\b|\busl\b|ospedal|ticket sanit/i.test(d.party);
+
 const daysApart = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
 
 /** Stesso addebito visto prima "in attesa" e poi contabilizzato (id diversi): conta una volta. */
@@ -52,7 +57,7 @@ export const RATE = 0.19;
 export type DeductionSummary = { health: number; vet: number; healthBack: number; vetBack: number; back: number };
 
 export function summarizeDeductions(items: Deduction[]): DeductionSummary {
-  const sum = (t: DeductionType) => items.filter((d) => d.type === t && !d.excluded).reduce((s, d) => s + d.amount, 0);
+  const sum = (t: DeductionType) => items.filter((d) => d.type === t && !d.excluded && !cashProblem(d)).reduce((s, d) => s + d.amount, 0);
   const health = sum("sanitaria");
   const vet = sum("veterinaria");
   const healthBack = Math.max(0, health - FRANCHIGIA) * RATE;

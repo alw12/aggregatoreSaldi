@@ -82,6 +82,21 @@ export function itNumber(s: string): number | null {
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
+/** Il netto del mese da confrontare con la pensione: la media degli ultimi tre cedolini normali. */
+export function usualNet(slips: Payslip[]): number | null {
+  const last = regularSlips(slips).slice(-3);
+  return last.length ? r2(last.reduce((s, p) => s + p.net, 0) / last.length) : null;
+}
+
+/**
+ * Lordo letto male: con un anticipo e il suo recupero la stessa retribuzione può finire due volte nelle competenze.
+ * Il lordo vero è circa l'imponibile più quello che è stato tolto prima (INPS e fondo pensione).
+ */
+export function grossLooksDoubled(p: Pick<Payslip, "gross" | "taxable" | "inps" | "pensionEmployee">): boolean {
+  if (!p.taxable) return false;
+  return p.gross > (p.taxable + p.inps + p.pensionEmployee) * 1.6;
+}
+
 /** Contributo dell'azienda al fondo pensione: deducibili meno la tua parte (null se non si ricava). */
 export function employerPension(p: Pick<Payslip, "pensionDeductible" | "pensionEmployee">): number | null {
   if (p.pensionDeductible === null) return null;
@@ -156,11 +171,21 @@ function parseZucchetti(all: TextItem[], now: Date): Payslip {
   const meal = mealAcc();
   // Retribuzione pagata in anticipo e poi recuperata: entra nelle competenze e nelle trattenute, ma si annulla
   let recovered = 0;
+  // Le retribuzioni pagate in anticipo, da abbinare al recupero dello stesso importo comunque sia scritto
+  const advances = rows.filter((r) => /anticip|acconto/i.test(r.desc) && !/recuper/i.test(r.desc)).map((r) => cell(r, 505, 600)).filter((v): v is number => v !== null);
+  const isRecovery = (d: string, w: number) => {
+    if (/^recupero anticip/i.test(d)) return true;
+    if (!/recup|anticip|acconto|gi[aà] (erogat|corrispost|pagat)/i.test(d)) return false;
+    const k = advances.findIndex((a) => Math.abs(a - w) < 0.015);
+    if (k < 0) return false;
+    advances.splice(k, 1);
+    return true;
+  };
   for (const r of rows) {
     const d = r.desc;
     const w = withheld(r);
     if (!d) continue;
-    if (/^recupero anticip/i.test(d) && w !== null) recovered += w;
+    if (w !== null && isRecovery(d, w)) recovered += w;
     else if (/^contribut/i.test(d) && w !== null) inps += w;
     // Esonero contributivo: torna in busta tra le competenze, quindi riduce i contributi a tuo carico
     else if (/^esonero/i.test(d) && cell(r, 505, 600) !== null) inps -= cell(r, 505, 600) ?? 0;

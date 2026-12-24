@@ -2,7 +2,7 @@
 
 import type { Movement } from "./flows";
 import { isInstallment } from "./loan-payments";
-import { displayParty, partyKey } from "./party";
+import { displayParty, partyKey, payeeOf, sameKey } from "./party";
 
 export type BuiltinKey = "rate" | "casa" | "abbonamenti" | "spesa" | "ristoranti" | "trasporti" | "salute" | "shopping" | "banca" | "altro";
 /** Le categorie personalizzate hanno la chiave che comincia con "x_" (es. "x_caffe"). */
@@ -58,14 +58,16 @@ const RULES: [CategoryKey, RegExp][] = [
   // Costi della banca: canone, commissioni, bolli, spese di tenuta e prelievi (prima di tutto: "COMMISSIONI BONIFICO A Mario" non è Mario)
   ["banca", BANK_COST],
   ["rate", /finanziament|prestito|\brata\b|\brate\b|mutuo|\bagos\b|findomestic|compass|cofidis|santander|fca ?bank|ca auto ?bank|stellantis fin|volkswagen (bank|fin)|bmw bank|mercedes.?benz (bank|fin)|toyota fin|renault (bank|fin)|ycredit|klarna|scalapay|pagodil/i],
-  ["casa", /laundry|lavanderi|guerrieri|alpsim|utenze|\benel\b|\ba2a\b|\biren\b|\bhera\b|edison|\be\.?on\b|sorgenia|\bacea\b|illumia|octopus|plenitude|servizio elettrico|acquedott|\btari\b|condomin|affitto|locazion|\btim\b|telecom|vodafone|wind ?tre|iliad|fastweb|ho\.? ?mobile|very mobile|\bkena\b|\bsky\b|linkem|eolo\b/i],
+  ["casa", /laundry|lavanderi|alpsim|utenze|\benel\b|\ba2a\b|\biren\b|\bhera\b|edison|\be\.?on\b|sorgenia|\bacea\b|illumia|octopus|plenitude|servizio elettrico|acquedott|\btari\b|condomin|affitto|locazion|\btim\b|telecom|vodafone|wind ?tre|iliad|fastweb|ho\.? ?mobile|very mobile|\bkena\b|\bsky\b|linkem|eolo\b/i],
   ["abbonamenti", /netflix|spotify|disney|prime video|amazon prime|apple\.com|itunes|icloud|google (one|storage|play)|youtube|\bdazn\b|now ?tv|chatgpt|openai|anthropic|claude\.ai|patreon|xbox|playstation|nintendo|audible|microsoft|adobe|dropbox|palestra|\bgym\b|fitness|mcfit|virgin active/i],
   ["spesa", /micasa|ne\. ?group|goodgame|tosano|\bcrf\b|esselunga|unicoop|\bcoop\b|conad|carrefour|\blidl\b|eurospin|\bpam\b|despar|\baldi\b|\bpenny\b|\bmd\b|\biper|tigros|bennet|famila|\bsimply\b|\bcrai\b|todis|naturasi|supermerc|\bmarket\b|alimentari|\bsigma\b|\bunes\b|il gigante|panific|macelleri|ortofrutt|\bdok\b|\bdeco\b|in'?s mercato/i],
   ["ristoranti", /mpr srl|\bd303\b|corciulo|\bbim\b|\btonga\b|food concept|\btps\b|falco srl|qodeup|mezzadria|doppio senso|dispensa emilia|buffet|food kiosk|arancin|patate|martinucci|neretum|\bads\b|maglione|breasy|\bapp br\b|parthenope|ai banchi|\bcaf[eéè]\b|ristorant|pizzeri|trattoria|osteria|\bbar\b|caff[eè]|pasticceri|gelateri|sushi|kebab|burger|mc ?donald|\bkfc\b|starbucks|autogrill|deliveroo|glovo|just ?eat|uber ?eats|\bpoke\b|bistrot|\bpub\b|birreri|tavola calda|rosticceri|piadineri/i],
-  ["trasporti", /metano|petroli|impianto ss|unipoltech|unipolmove|\beni\b|new gas|gas network|enilive|\bq8|tamoil|\besso\b|\bshell\b|repsol|carburant|benzin|distributor|autostrad|telepass|parchegg|easypark|trenitalia|\bitalo\b|\batac\b|\bgtt\b|\buber\b|free ?now|\bbolt\b|\btaxi\b|ryanair|easyjet|wizz|ita airways|flixbus|\blime\b|assicurazion|\brca\b|officina|meccanic|gommist|revisione/i],
-  ["salute", /crivide|tigot|acqua ?& ?sapone|\bdm\b drogerie|profumeri|buoni ?& ?belli|salone|farmaci|parafarm|medic|ospedal|clinic|dentist|ottic|analisi|\basl\b|ticket sanit|poliambulat|fisioterap|veterinar|barbier|parrucch|estetist/i],
-  ["shopping", /lefties|kasanova|amazon|amzn|zalando|shein|\btemu\b|aliexpress|\bebay\b|\bikea\b|decathlon|mediaworld|unieuro|euronics|\bzara\b|h ?& ?m\b|primark|\bovs\b|uniqlo|\bnike\b|adidas|foot ?locker|sephora|douglas|mondadori|feltrinelli|apple store|leroy merlin|brico|vinted|paypal/i],
+  ["trasporti", /\bpv ?\d{3,}|metano|petroli|impianto ss|unipoltech|unipolmove|\beni\b|new gas|gas network|enilive|\bq8|tamoil|\besso\b|\bshell\b|repsol|carburant|benzin|distributor|autostrad|telepass|parchegg|easypark|trenitalia|\bitalo\b|\batac\b|\bgtt\b|\buber\b|free ?now|\bbolt\b|\btaxi\b|ryanair|easyjet|wizz|ita airways|flixbus|\blime\b|assicurazion|\brca\b|officina|meccanic|gommist|revisione/i],
+  ["salute", /crivide|tigot|acqua ?& ?sapone|\bdm\b drogerie|profumeri|buoni ?& ?belli|salone|farmaci|parafarm|medic|ospedal|clinic|dentist|ottic|analisi|\basl\b|ticket sanit|poliambulat|fisioterap|veterinar|barbier|parrucch|\bhair\b|estetist/i],
+  ["shopping", /risparmio casa|aw ?lab|terranova|\bobi\b|lefties|kasanova|amazon|amzn|zalando|shein|\btemu\b|aliexpress|\bebay\b|\bikea\b|decathlon|mediaworld|unieuro|euronics|\bzara\b|h ?& ?m\b|primark|\bovs\b|uniqlo|\bnike\b|adidas|foot ?locker|sephora|douglas|mondadori|feltrinelli|apple store|leroy merlin|brico|vinted|paypal/i],
 ];
+
+const HOME_TRANSFER = /affitto|locazion|\butenz|bollett|condomin/i;
 
 /** Correzioni fatte a mano: chiave della controparte (partyKey) → categoria. */
 export type CatRules = Record<string, CategoryKey>;
@@ -77,8 +79,8 @@ export type CatRules = Record<string, CategoryKey>;
  */
 export type PatternRule = { id: string; pattern: string; field: "controparte" | "descrizione"; category: CategoryKey; since: string | null; createdAt: string };
 
-/** `installments`: rate dei debiti, riconosciute dall'importo; `rules`: correzioni a mano, che vincono su tutto; `patterns`: regole con i jolly. */
-export type CatOpts = { installments?: number[]; rules?: CatRules; patterns?: PatternRule[] };
+/** `installments`: rate dei debiti, riconosciute dall'importo; `rules`: correzioni a mano, che vincono su tutto; `patterns`: regole con i jolly; `closed`: spese fisse chiuse a mano (chiave → giorno). */
+export type CatOpts = { installments?: number[]; rules?: CatRules; patterns?: PatternRule[]; closed?: Record<string, string> };
 
 export const isCategory = (v: unknown): v is CategoryKey => typeof v === "string" && v in CATEGORIES;
 
@@ -115,13 +117,35 @@ export function patternMatches(rule: Pick<PatternRule, "pattern" | "field" | "si
 }
 
 /** Categoria di un'uscita. */
-export function categorize(m: Pick<Movement, "party" | "amount" | "currency"> & { date?: string; info?: Movement["info"] }, opts: CatOpts = {}): CategoryKey {
+export function categorize(m: Pick<Movement, "party" | "amount" | "currency"> & { date?: string; info?: Movement["info"]; category?: string; home?: true }, opts: CatOpts = {}): CategoryKey {
+  // La categoria della sua etichetta: riguarda proprio questo movimento, vale più delle regole per negozio
+  if (m.category && m.category in CATEGORIES) return m.category as CategoryKey;
   const rule = opts.rules?.[partyKey(m.party)];
   if (rule && rule in CATEGORIES) return rule;
+  // Un bonifico istantaneo non ha controparte: la regola vale per chi lo riceve, comunque sia scritto il nome
+  const payee = opts.rules ? payeeOf(m) : null;
+  const byPayee = payee ? Object.entries(opts.rules!).find(([k]) => sameKey(k, partyKey(payee)))?.[1] : undefined;
+  if (byPayee && byPayee in CATEGORIES) return byPayee;
   for (const p of opts.patterns ?? []) if (p.category in CATEGORIES && patternMatches(p, m)) return p.category;
   if (opts.installments?.some((i) => isInstallment(m as Movement, i))) return "rate";
   for (const [key, re] of RULES) if (re.test(m.party)) return key;
+  // Un bonifico a una persona: lo dice la causale
+  if (HOME_TRANSFER.test(m.info?.text ?? "") && payeeOf(m)) return "casa";
+  if (m.home) return "casa";
   return "altro";
+}
+
+/**
+ * Chi incassa l'affitto: se in almeno un bonifico la causale lo dice, valgono anche gli altri allo stesso nome, dove
+ * la banca scrive solo il mese o niente. Così non serve nessun nome nelle regole.
+ */
+export function learnHome(moves: Movement[]): Movement[] {
+  const payees = [...new Set(moves.flatMap((m) => (m.amount < 0 && HOME_TRANSFER.test(`${m.party} ${m.info?.text ?? ""}`) ? [payeeOf(m)] : [])).filter((p) => p !== null))].map((p) => partyKey(p)).filter(Boolean);
+  if (!payees.length) return moves;
+  return moves.map((m) => {
+    const p = m.amount < 0 ? payeeOf(m) : null;
+    return p && payees.some((k) => sameKey(k, partyKey(p))) ? { ...m, home: true as const } : m;
+  });
 }
 
 /** Categoria che darebbero le sole regole automatiche, per mostrare cosa cambia una correzione. */
@@ -148,6 +172,6 @@ export function spendingByCategory(moves: Movement[], since: string, until: stri
 }
 
 /** Opzioni di categorizzazione dai dati della panoramica: rate dei debiti, correzioni a mano e regole con i jolly. */
-export function catOptsOf(o: { debts: { installment?: number | null }[]; catRules?: CatRules; catPatterns?: PatternRule[] }): CatOpts {
-  return { installments: o.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: o.catRules ?? {}, patterns: o.catPatterns ?? [] };
+export function catOptsOf(o: { debts: { installment?: number | null }[]; catRules?: CatRules; catPatterns?: PatternRule[]; closed?: Record<string, string> }): CatOpts {
+  return { installments: o.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: o.catRules ?? {}, patterns: o.catPatterns ?? [], closed: o.closed };
 }

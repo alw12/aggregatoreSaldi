@@ -3,7 +3,7 @@ import { cache } from "react";
 import type { Movement } from "./flows";
 import { listCredits } from "./credit-store";
 import { creditStatuses } from "./credits";
-import { listOneOffTags, loadTagStore } from "./tag-store";
+import { listOneOffTags, listTagCategories, loadTagStore } from "./tag-store";
 import { resolveTags } from "./tags";
 import { adjustMoves } from "./analysis";
 import { todayRome } from "./history";
@@ -14,7 +14,7 @@ import { todayRome } from "./history";
  */
 export const analysisMoves = cache(async function analysisMoves(moves: Movement[]): Promise<Movement[]> {
   if (!moves.length) return moves;
-  const [credits, store, oneOff] = await Promise.all([listCredits().catch(() => []), loadTagStore().catch(() => ({})), listOneOffTags().catch(() => [])]);
+  const [credits, store, oneOff, cats] = await Promise.all([listCredits().catch(() => []), loadTagStore().catch(() => ({})), listOneOffTags().catch(() => []), listTagCategories()]);
   if (!credits.length && !Object.keys(store).length) return moves;
-  return adjustMoves(moves, creditStatuses(credits, moves, todayRome()), resolveTags(moves, store), oneOff);
+  return adjustMoves(moves, creditStatuses(credits, moves, todayRome()), resolveTags(moves, store), oneOff, cats);
 });

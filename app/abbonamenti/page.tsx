@@ -17,7 +17,7 @@ import { todayRome } from "@/lib/history";
 import type { Movement } from "@/lib/flows";
 import { subscriptions, type Subscription } from "@/lib/subscriptions";
 import { listDeadlines } from "@/lib/deadline-store";
-import type { Deadline } from "@/lib/deadlines";
+import { repeatLabel, type Deadline } from "@/lib/deadlines";
 import { listSubMarks } from "@/lib/extras-store";
 import { SUB_REMIND_DEFAULT, SUB_STATUS_LABELS, subMarkKey, type SubMark } from "@/lib/sub-reminders";
 
@@ -68,14 +68,14 @@ function Row({ s, reminder, mark }: { s: Subscription; reminder?: Deadline; mark
             <span className="row-sub">prossimo addebito {shortDate(s.next)}</span>
           </span>
           <span className="row-end">
-            <span className="amount">{eur(s.amount)}</span>
-            <span className="muted-sum">al mese</span>
+            <span className="amount">{s.estimated ? "≈ " : ""}{eur(s.amount)}</span>
+            <span className="muted-sum">{s.every ? repeatLabel("monthly", 1, s.every) : "al mese"}</span>
           </span>
         </>
       }
     >
       <span>
-        <strong>{eur(s.yearly)}</strong> l’anno. Addebitato ogni mese dal {monthYear(s.first)}, l’ultimo il {shortDate(s.last)}.
+        <strong>{eur(s.yearly)}</strong> l’anno. Addebitato {s.every ? repeatLabel("monthly", 1, s.every) : "ogni mese"} dal {monthYear(s.first)}, l’ultimo il {shortDate(s.last)}.{s.estimated && " L’importo cambia ogni volta: è una stima."}
         {s.previous !== null && s.changedAt && (
           <> Dal {shortDate(s.changedAt)} costa <strong>{eur(s.amount)}</strong>, prima {eur(s.previous)} ({pct(s.amount / s.previous - 1)}).</>
         )}
@@ -95,6 +95,13 @@ function Row({ s, reminder, mark }: { s: Subscription; reminder?: Deadline; mark
           </form>
         )}
         <Link className="btn btn-ghost" href={`/movimenti?q=${encodeURIComponent(name)}`}>Vedi i movimenti</Link>
+        <form method="post" action="/api/subs" className="row-actions">
+          <input type="hidden" name="key" value={s.key} />
+          <input type="hidden" name="party" value={s.party} />
+          <input type="hidden" name="amount" value={s.amount} />
+          <button className="btn btn-ghost" type="submit" name="status" value="chiuso">L’ho chiuso</button>
+          <button className="btn btn-ghost" type="submit" name="status" value="escluso">Non è una spesa fissa</button>
+        </form>
       </div>
     </RowFold>
   );
@@ -125,6 +132,10 @@ export default async function SubscriptionsPage() {
   const today = todayRome();
   const s = subscriptions(moves, today, cat);
   const marked = s.items.filter((i) => marks[subMarkKey(i)]).length;
+  const closed = Object.entries(marks).filter(([, m]) => m.status === "chiuso" || m.status === "escluso");
+  // Quelle che la banca non può mostrare (una volta l'anno): le scadenze scritte a mano con un importo
+  const yearly = deadlines.filter((d) => d.repeat === "yearly" && d.amount);
+  const yearlyShare = yearly.reduce((t, d) => t + (d.amount ?? 0) / (12 * (d.years ?? 1)), 0);
   const groups = s.byCategory.map((c) => ({ ...c, label: CATEGORIES[c.key].label, items: s.items.filter((i) => i.category === c.key) }));
 
   return (
@@ -132,7 +143,7 @@ export default async function SubscriptionsPage() {
       <Nav current="/abbonamenti" />
       <h1 className="page-title">Abbonamenti</h1>
       <p className="page-lead">
-        Quello che parte da solo ogni mese: abbonamenti, bollette, palestra. Tocca una voce per segnarla da disdire o da rivedere.
+        Quello che torna da solo: abbonamenti, affitto, bollette (anche ogni due mesi), palestra. Tocca una voce per segnarla da disdire o da rivedere.
       </p>
 
       {error && <div className="notice error">{error}</div>}
@@ -149,6 +160,7 @@ export default async function SubscriptionsPage() {
               {s.raised.length > 0 && (
                 <span className="chip chip-warn">+{eur(s.raised.reduce((t, r) => t + (r.amount - (r.previous ?? r.amount)) * 12, 0))} l’anno di aumenti recenti</span>
               )}
+              {yearlyShare > 0 && <span className="chip">+{eur(yearlyShare)} al mese di spese annuali</span>}
               {marked > 0 && <span className="chip">{marked} da sistemare</span>}
             </div>
           </section>
@@ -176,18 +188,53 @@ export default async function SubscriptionsPage() {
             </section>
           ))}
 
+          {yearly.length > 0 && (
+            <section className="card bank">
+              <div className="bank-head">
+                <div className="bank-name">Una volta l’anno</div>
+                <div className="bank-sum">{eur(yearlyShare)}<span className="muted-sum"> al mese</span></div>
+              </div>
+              {yearly.map((d) => (
+                <div key={d.id} className="tl-item">
+                  <div className="row-main">
+                    <div className="row-title"><Link href={`/scadenze?edit=${d.id}#modulo`}>{d.name}</Link></div>
+                    <div className="row-sub">{shortDate(d.date)} · {repeatLabel(d.repeat, d.years)} · {eur(d.amount! / (12 * (d.years ?? 1)))} al mese da mettere via</div>
+                  </div>
+                  <div className="row-end"><span className="amount">{eur(d.amount!)}</span></div>
+                </div>
+              ))}
+            </section>
+          )}
+
           <p className="fineprint">
             Una voce segnata “da disdire” o “da rivedere” ti manda un promemoria su Telegram prima del rinnovo. Quando la tagli, scrivilo in{" "}
             <Link href="/risparmi">Risparmi ottenuti</Link>. Le rate dei prestiti sono in <Link href="/debiti">Debiti</Link>.
           </p>
           <p className="fineprint">
-            Una spesa entra qui quando la stessa controparte addebita un importo simile una volta al mese, per almeno due mesi; esce se si ferma per più
-            di 40 giorni. Gli abbonamenti annuali non si vedono. Quando una spesa fissa aumenta o ne compare una nuova arriva anche un avviso
+            Una spesa entra qui quando la stessa controparte addebita un importo simile a intervalli regolari (ogni mese, ogni 2, 3 o 6 mesi, ogni anno); esce
+            se si ferma. Bollo, assicurazione e altre spese annuali che la banca non ha ancora mostrato si scrivono in <Link href="/scadenze">Scadenze</Link>. Quando una spesa fissa aumenta o ne compare una nuova arriva anche un avviso
             (Panoramica e notifiche).
           </p>
         </>
       ) : (
         hasBanks && !error && <div className="card empty"><p>Nessuna spesa che torna ogni mese, nei movimenti letti finora.</p></div>
+      )}
+      {closed.length > 0 && (
+        <section className="card bank">
+          <div className="bank-head"><div className="bank-name">Tolti dall’elenco</div></div>
+          {closed.map(([k, m]) => (
+            <div key={k} className="tl-item">
+              <div className="row-main">
+                <div className="row-title">{displayParty(m.party ?? k.split("|")[1])}</div>
+                <div className="row-sub">{SUB_STATUS_LABELS[m.status]}, segnato il {shortDate(m.at.slice(0, 10))}{m.status === "chiuso" && " · se addebita ancora torna da solo"}</div>
+              </div>
+              <form className="row-end" method="post" action="/api/subs">
+                <input type="hidden" name="key" value={k} />
+                <button className="btn btn-ghost" type="submit" name="status" value="riapri">Rimetti</button>
+              </form>
+            </div>
+          ))}
+        </section>
       )}
     </main>
   );

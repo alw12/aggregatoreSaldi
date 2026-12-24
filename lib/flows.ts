@@ -16,12 +16,17 @@ export type Movement = {
   info?: MoveInfo;
   /** Solo nei movimenti per le analisi (analysis.ts): importo vero sul conto, quando `amount` è la tua quota netta. */
   gross?: number;
+  /** Solo nei movimenti per le analisi: le sue etichette e la categoria che gli danno (tag-store.ts). */
+  tags?: string[];
+  category?: string;
   /** Solo nei movimenti per le analisi: spesa una tantum (regali, viaggi…), fuori da medie, spesa abituale e avvisi. */
   oneOff?: boolean;
   /** Messo da parte su un tuo conto collegato (bonifico "per accantonamento"): i soldi restano nella liquidità. */
   toOwn?: true;
   /** Per un bonifico a un tuo conto: il giorno in cui arriva sull'altro conto (`pairArrivals`), se diverso. */
   arrived?: string;
+  /** Bonifico a chi incassa l'affitto o altre spese di casa, saputo da un'altra causale (`learnHome`). */
+  home?: true;
   /** Scritto a mano (manual-moves.ts), non letto da una banca. */
   manual?: true;
   /** Arrivato da un file della banca caricato a mano (import-moves.ts). */
@@ -48,7 +53,15 @@ export type MoveInfo = {
 
 // Soldi spostati verso broker, salvadanai e risparmio: non sono spese, sono messi da parte
 const INVEST =
-  /scalable|trade ?republic|directa|degiro|fineco.*titoli|moneyfarm|revolut.*(invest|stock)|buon[oi] frutt|\bbfp\b|fondo pensione|cometa|fonte\b|investiment|risparmio|salvadanaio|conto deposito|\bvault\b|\bpocket\b|round.?up/i;
+  /scalable|trade ?republic|directa|degiro|fineco.*titoli|moneyfarm|revolut.*(invest|stock)|buon[oi] frutt|\bbfp\b|fondo pensione|cometa|fonte\b|investiment|salvadanaio|conto deposito|\bvault\b|\bpocket\b|round.?up/i;
+
+// "Risparmio" da solo può essere un negozio ("Risparmio Casa"): vale accanto a un conto, un piano o un trasferimento
+const SAVINGS = /\b(piano|conto|libretto|deposito|fondo|versamento|bonifico|giroconto|postagiro|trasferimento|accantonamento)\b.*\brisparmi|^\s*(il mio |i miei )?risparmi[o]?\s*$/i;
+
+// Conti di un broker: la banca dà spesso solo l'importo, senza descrizione e perfino senza il segno giusto
+const BROKER = /trade ?republic|scalable|degiro|directa|moneyfarm/i;
+const YIELD = /interess|dividend|cedol|\binterest\b|\bzins/i;
+const NO_NAME = /^\s*(movimento|savings? plan.*|sparplan.*|buy\b.*|sell\b.*|trade\b.*|order\b.*|execution\b.*|deposit|withdrawal|accepted.*)?\s*$/i;
 
 const TRANSFER = /giroconto|ricarica|top.?up|trasferimento tra/i;
 // Addebito diretto SEPA: se il creditore porta il tuo nome è un broker che preleva (piano di accumulo)
@@ -69,14 +82,16 @@ export function classify(amount: number, party: string, counterIban: string | nu
 }
 
 /** Come `classify`, con `toOwn` quando i soldi messi da parte sono andati su un tuo conto collegato. */
-export function classifyMove(amount: number, party: string, counterIban: string | null, ownIbans: Set<string>, own?: RegExp | null, text?: string | null): Pick<Movement, "kind" | "toOwn"> {
+/** `bank`: la banca del conto; su quello di un broker un movimento senza nome è un investimento o un giroconto. */
+export function classifyMove(amount: number, party: string, counterIban: string | null, ownIbans: Set<string>, own?: RegExp | null, text?: string | null, bank?: string): Pick<Movement, "kind" | "toOwn"> {
   const transfer = (): Pick<Movement, "kind" | "toOwn"> =>
     amount < 0 && !FEE.test(party) && SET_ASIDE.test(`${party} ${text ?? ""}`) ? { kind: "invest", toOwn: true } : { kind: "internal" };
   if (counterIban && ownIbans.has(counterIban.replace(/\s/g, "").toUpperCase())) return transfer();
   if (amount < 0 && FEE.test(party)) return { kind: "out" };
   if (amount < 0 && DIRECT_DEBIT.test(party) && own?.test(party)) return { kind: "invest" };
   if (TRANSFER.test(party) || own?.test(party)) return transfer();
-  if (amount < 0 && INVEST.test(party)) return { kind: "invest" };
+  if (bank && BROKER.test(bank) && NO_NAME.test(party) && !YIELD.test(`${party} ${text ?? ""}`)) return { kind: amount < 0 ? "invest" : "internal" };
+  if (amount < 0 && (INVEST.test(party) || SAVINGS.test(party))) return { kind: "invest" };
   return { kind: amount >= 0 ? "in" : "out" };
 }
 
@@ -176,7 +191,7 @@ export function ownPattern(bank: string, banks: string[], labels: string[]): Reg
   // BancoPosta compare anche come "Poste"
   if (banks.some((b) => b !== bank && /bancoposta|poste/i.test(b))) others.push("Poste", "BancoPosta");
   const names = labels.filter((l) => /^\p{L}+(?: \p{L}+)+$/u.test(l.trim()) && !GENERIC.test(l)).map((l) => l.trim());
-  // Le banche scrivono il nome anche al contrario ("STAPANE ALESSANDRO" sul bonifico ricevuto da BBVA)
+  // Le banche scrivono il nome anche al contrario ("ROSSI MARIO" sul bonifico ricevuto da BBVA)
   for (const n of [...names]) {
     const words = n.split(" ");
     if (words.length === 2) names.push(`${words[1]} ${words[0]}`);

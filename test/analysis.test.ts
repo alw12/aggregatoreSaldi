@@ -158,9 +158,9 @@ describe("spese una tantum", () => {
 
 describe("storni", () => {
   // L'affitto pagato due volte per sbaglio e poi restituito
-  const affitto = mv("2026-12-07", -365.21, "POSTAGIRO A guerrieri deanna per Pag. Affitto");
-  const doppio = mv("2026-12-07", -365.21, "BONIFICO SEPA ISTANTANEO A guerrieri deanna P");
-  const rientro = mv("2026-12-11", 365.21, "BONIFICO SEPA ISTANTANEO DA DI LEONARDO ROSAR");
+  const affitto = mv("2026-12-07", -310.5, "POSTAGIRO A neri deluca per Pag. Affitto");
+  const doppio = mv("2026-12-07", -310.5, "BONIFICO SEPA ISTANTANEO A neri deluca P");
+  const rientro = mv("2026-12-11", 310.5, "BONIFICO SEPA ISTANTANEO DA VERDI LUCA");
   const spesa = mv("2026-12-08", -40, "Esselunga");
   const all = [affitto, doppio, spesa, rientro];
 
@@ -169,7 +169,7 @@ describe("storni", () => {
     expect(reversals(all, tagged)).toEqual(new Map([[doppio.id, rientro.id], [rientro.id, doppio.id]]));
     const adj = adjustMoves(all, [], tagged);
     expect(adj.map((m) => m.id)).toEqual([affitto.id, spesa.id]);
-    expect(monthlyFlows(adj)[0]).toMatchObject({ income: 0, spending: 405.21 });
+    expect(monthlyFlows(adj)[0]).toMatchObject({ income: 0, spending: 350.5 });
   });
 
   it("etichettato il rientro, con due uscite uguali lo stesso giorno non sceglie: conta solo il rientro", () => {
@@ -182,8 +182,8 @@ describe("storni", () => {
   });
 
   it("senza movimento opposto (altro conto, importo diverso o troppo lontano) esce solo quello etichettato", () => {
-    const altrove = mv("2026-12-09", 365.21, "Rimborso", { account: "Revolut, Conto" });
-    const tardi = mv("2027-01-20", 365.21, "Rimborso");
+    const altrove = mv("2026-12-09", 310.5, "Rimborso", { account: "Revolut, Conto" });
+    const tardi = mv("2027-01-20", 310.5, "Rimborso");
     const diverso = mv("2026-12-09", 300, "Rimborso");
     const r = reversals([doppio, altrove, tardi, diverso], new Map([[doppio.id, ["Storno"]]]));
     expect(r).toEqual(new Map([[doppio.id, null]]));

@@ -3,7 +3,7 @@ import { kv } from "./store";
 import type { Movement } from "./flows";
 import { listCatRules, listPatterns } from "./cat-store";
 import { getBudget } from "./budget-store";
-import { periodCfg } from "./period";
+import { payPeriod } from "./pay-period";
 import { todayRome } from "./history";
 import { MAX_SINGLE, duplicateMessage, duplicateTransfer, liveMessage, pickNewSpending, spendMessage, spendSummary, fingerprint, type LiveSpend, type SentSpend } from "./spend-notify";
 import { notifySince, sendTelegram, telegramChat, telegramConfigured } from "./telegram";
@@ -64,7 +64,7 @@ export async function notifyNewSpending(moves: Movement[]): Promise<number> {
       const tags = await loadTags(claimed).catch(() => new Map<string, string[]>());
       for (const m of claimed) {
         const tagLine = tags.get(m.id)?.length ? `\n${tags.get(m.id)!.map((t) => t.replace(/[<>&]/g, "")).join(", ")}` : "";
-        await sendTelegram(spendMessage(m, today, moves, { rules, patterns }, periodCfg(budget)) + tagLine, spendButtons(m, { rules, patterns }, { trial: isFirstSubscriptionCharge(m, moves, { rules, patterns }) }));
+        await sendTelegram(spendMessage(m, today, moves, { rules, patterns }, payPeriod(budget, moves)) + tagLine, spendButtons(m, { rules, patterns }, { trial: isFirstSubscriptionCharge(m, moves, { rules, patterns }) }));
         run.notified++;
       }
     }

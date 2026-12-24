@@ -32,13 +32,14 @@ import {
   forecastMonth,
   goalHistory,
   recurringDue,
-  recurringSpending,
+  monthlyOf, recurringSpending,
   usualByCategory,
   BUDGET_WARN,
   displayParty,
   type BudgetSettings,
 } from "@/lib/budget";
-import { periodCfg, periodDay, periodDays, periodOf, periodRange, MAX_START } from "@/lib/period";
+import { periodDay, periodDays, periodOf, periodRange, MAX_START } from "@/lib/period";
+import { payPeriod } from "@/lib/pay-period";
 
 export const dynamic = "force-dynamic";
 
@@ -101,7 +102,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
 
   const today = todayRome();
   // Il mese dei conti: dal 1° o dal giorno scelto (es. dal 27, quando arriva lo stipendio)
-  const p = periodCfg(budget);
+  const p = payPeriod(budget, moves);
   const month = periodOf(today, p);
   const range = periodRange(month, p);
   // Spese programmate (Scadenze con importo e categoria) da oggi a fine mese
@@ -111,7 +112,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
   const rec = recurringSpending(moves, today, cat);
   const due = recurringDue(rec, today, p);
   const dueTotal = due.reduce((s, r) => s + r.amount, 0);
-  const recTotal = rec.reduce((s, r) => s + r.amount, 0);
+  const recTotal = rec.reduce((s, r) => s + monthlyOf(r), 0);
   const lines = budgetLines(moves, budget.limits, today, cat, p, planned);
   const micro = microCfg(budget.micro);
   const usual = usualByCategory(moves, today, cat, p);
@@ -464,7 +465,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
           </p>
           <label className="check">
             <input name="startWeekend" type="checkbox" defaultChecked={p.weekend} />
-            Se quel giorno è sabato o domenica, il mese comincia dal venerdì prima
+            Segui lo stipendio: il mese comincia il giorno in cui arriva; finché non arriva, dal giorno lavorativo prima se è festa
           </label>
           <div className="form-title" style={{ fontSize: 15, marginTop: 8 }}>Tetto al mese per categoria</div>
           <p className="form-hint">Vuoto = nessun tetto. Accanto vedi quanto spendi di solito.</p>

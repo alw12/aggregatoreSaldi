@@ -85,6 +85,13 @@ export async function renameTag(from: string, to: string | null): Promise<number
     else await r.hdel(KEY, id);
     changed++;
   }
+  // La categoria legata all'etichetta la segue
+  const cats = await listTagCategories();
+  const old = tagKey(from);
+  if (cats[old] && old !== (target && tagKey(target))) {
+    if (target) await r.hset(CATEGORY_KEY, { [tagKey(target)]: cats[old] });
+    await r.hdel(CATEGORY_KEY, old);
+  }
   return changed;
 }
 
@@ -105,4 +112,21 @@ export async function setOneOffTag(tag: string, on: boolean): Promise<void> {
   const existing = (await listOneOffTags()).filter((t) => sameTag(t, name));
   if (existing.length) await r.srem(ONE_OFF_KEY, ...existing);
   if (on) await r.sadd(ONE_OFF_KEY, name);
+}
+
+/** Etichetta (minuscola) → categoria: i movimenti con quell'etichetta vanno lì, qualunque sia il negozio. */
+const CATEGORY_KEY = "saldi:tags:category";
+const tagKey = (t: string) => cleanTag(t).toLocaleLowerCase("it");
+
+export async function listTagCategories(): Promise<Record<string, string>> {
+  return (await kv()?.hgetall<Record<string, string>>(CATEGORY_KEY).catch(() => null)) ?? {};
+}
+
+export async function setTagCategory(tag: string, category: string | null): Promise<void> {
+  const r = kv();
+  if (!r) throw new Error("Storage non configurato");
+  const name = tagKey(tag);
+  if (!name) return;
+  if (category) await r.hset(CATEGORY_KEY, { [name]: category });
+  else await r.hdel(CATEGORY_KEY, name);
 }

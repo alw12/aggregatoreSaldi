@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { averageMonth, classify, monthlyFlows, ownPattern, pairArrivals, topSpending, type Movement } from "@/lib/flows";
+import { averageMonth, classify, classifyMove, monthlyFlows, ownPattern, pairArrivals, topSpending, type Movement } from "@/lib/flows";
+import { categorize } from "@/lib/categories";
 import type { PeriodCfg } from "@/lib/period";
 
 const mv = (date: string, amount: number, party: string, kind = classify(amount, party, null, new Set())): Movement => ({
@@ -14,32 +15,33 @@ describe("movimenti", () => {
     expect(classify(-300, "Trade Republic Bank", null, own)).toBe("invest");
     expect(classify(1500, "Stipendio ACME", null, own)).toBe("in");
     expect(classify(-40, "Esselunga", null, own)).toBe("out");
-    expect(classify(-5.98, "Risparmio Casa", null, own)).toBe("invest");
+    // Un negozio, non soldi messi da parte
+    expect(classify(-5.98, "Risparmio Casa", null, own)).toBe("out");
     expect(classify(-1, "To Conto deposito senza vincoli", null, own)).toBe("invest");
   });
   it("addebito diretto a tuo nome = broker che preleva; commissioni = spese; nome al contrario = tuo conto", () => {
-    const own = ownPattern("BancoPosta", ["BancoPosta", "Revolut", "BBVA"], ["Conto Corrente BancoPosta", "Alessandro Stapane"]);
+    const own = ownPattern("BancoPosta", ["BancoPosta", "Revolut", "BBVA"], ["Conto Corrente BancoPosta", "Mario Rossi"]);
     const none = new Set<string>();
-    expect(classify(-50, "DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) Alessandro Stapane CID.DE63MUC00001787612", null, none, own)).toBe("invest");
-    expect(classify(-0.4, "COMMISSIONI DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) Alessandro Stapane CID.DE63MU", null, none, own)).toBe("out");
-    expect(classify(-1, "COMMISSIONI BONIFICO A Alessandro Stapane TRN EA26", null, none, own)).toBe("out");
-    expect(classify(-100, "BONIFICO SEPA A Alessandro Stapane TRN EA26", null, none, own)).toBe("internal");
-    expect(classify(-9.95, "DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) FASTWEB SpA CID.IT83", null, none, own)).toBe("out");
-    const bbva = ownPattern("BBVA", ["BancoPosta", "Revolut", "BBVA"], ["CONTO BBVA", "Alessandro Stapane"]);
-    expect(classify(100, "STAPANE ALESSANDRO", null, none, bbva)).toBe("internal");
+    expect(classify(-50, "DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) Mario Rossi CID.DE00ZZZ00000000001", null, none, own)).toBe("invest");
+    expect(classify(-0.4, "COMMISSIONI DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) Mario Rossi CID.DE00ZZ", null, none, own)).toBe("out");
+    expect(classify(-1, "COMMISSIONI BONIFICO A Mario Rossi TRN EA26", null, none, own)).toBe("out");
+    expect(classify(-100, "BONIFICO SEPA A Mario Rossi TRN EA26", null, none, own)).toBe("internal");
+    expect(classify(-9.95, "DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) FASTWEB SpA CID.IT00", null, none, own)).toBe("out");
+    const bbva = ownPattern("BBVA", ["BancoPosta", "Revolut", "BBVA"], ["CONTO BBVA", "Mario Rossi"]);
+    expect(classify(100, "ROSSI MARIO", null, none, bbva)).toBe("internal");
   });
   it("bonifico a te stesso per accantonamento = messo da parte, una volta sola", () => {
-    const own = ownPattern("BancoPosta", ["BancoPosta", "Revolut", "BBVA"], ["Conto Corrente BancoPosta", "Alessandro Stapane"]);
+    const own = ownPattern("BancoPosta", ["BancoPosta", "Revolut", "BBVA"], ["Conto Corrente BancoPosta", "Mario Rossi"]);
     const ibans = new Set(["IT43X0000000000000000009809"]);
     // La causale tagliata a 80 caratteri nel nome, intera nel testo
-    const party = "BONIFICO SEPA A Alessandro Stapane TRN EA26112691522694481600079660IT per accant";
+    const party = "BONIFICO SEPA A Mario Rossi TRN EA26112691522694481600079660IT per accant";
     expect(classify(-100, party, null, ibans, own, `${party}onamento`)).toBe("invest");
-    expect(classify(-100, "BONIFICO SEPA A Alessandro Stapane", null, ibans, own, "per accantonamento")).toBe("invest");
-    expect(classify(-100, "Alessandro Stapane", "IT43 X000 0000 0000 0000 0009 809", ibans, own, "risparmio")).toBe("invest");
-    expect(classify(-1, "COMMISSIONI BONIFICO A Alessandro Stapane", null, ibans, own, "per accantonamento")).toBe("out");
+    expect(classify(-100, "BONIFICO SEPA A Mario Rossi", null, ibans, own, "per accantonamento")).toBe("invest");
+    expect(classify(-100, "Mario Rossi", "IT43 X000 0000 0000 0000 0009 809", ibans, own, "risparmio")).toBe("invest");
+    expect(classify(-1, "COMMISSIONI BONIFICO A Mario Rossi", null, ibans, own, "per accantonamento")).toBe("out");
     // L'arrivo sull'altro conto resta giroconto
-    const bbva = ownPattern("BBVA", ["BancoPosta", "Revolut", "BBVA"], ["CONTO BBVA", "Alessandro Stapane"]);
-    expect(classify(100, "STAPANE ALESSANDRO", null, ibans, bbva, "per accantonamento")).toBe("internal");
+    const bbva = ownPattern("BBVA", ["BancoPosta", "Revolut", "BBVA"], ["CONTO BBVA", "Mario Rossi"]);
+    expect(classify(100, "ROSSI MARIO", null, ibans, bbva, "per accantonamento")).toBe("internal");
     // Le ricariche senza causale restano giroconti
     expect(classify(-100, "PAGAMENTO POS Revolut**1640*", null, ibans, own)).toBe("internal");
   });
@@ -93,8 +95,8 @@ describe("propri conti riconosciuti dal testo", () => {
 });
 
 describe("bonifico a un tuo conto: conta nel giorno in cui arriva", () => {
-  const out = (id: string, date: string, amount = -100): Movement => ({ id, date, amount, currency: "EUR", party: "BONIFICO SEPA A Alessandro Stapane", account: "BancoPosta, Conto", kind: "invest", toOwn: true });
-  const arr = (id: string, date: string, amount = 100, account = "BBVA, CONTO BBVA"): Movement => ({ id, date, amount, currency: "EUR", party: "STAPANE ALESSANDRO", account, kind: "internal" });
+  const out = (id: string, date: string, amount = -100): Movement => ({ id, date, amount, currency: "EUR", party: "BONIFICO SEPA A Mario Rossi", account: "BancoPosta, Conto", kind: "invest", toOwn: true });
+  const arr = (id: string, date: string, amount = 100, account = "BBVA, CONTO BBVA"): Movement => ({ id, date, amount, currency: "EUR", party: "ROSSI MARIO", account, kind: "internal" });
 
   it("prende l'arrivo dello stesso importo su un altro conto entro 5 giorni, uno per bonifico", () => {
     const moves = pairArrivals([out("a", "2026-10-28"), arr("x", "2026-10-29"), out("b", "2026-11-26"), arr("y", "2026-11-27"), out("c", "2026-12-01"), arr("z", "2026-12-01")]);
@@ -125,5 +127,30 @@ describe("bonifico a un tuo conto: conta nel giorno in cui arriva", () => {
     const flows = monthlyFlows(moves, P27);
     expect(flows.map((f) => [f.month, f.saved])).toEqual([["2026-11", 100], ["2026-12", 100]]);
     expect(flows[0]).toMatchObject({ income: 1900, saved: 100, balance: 1800, rate: 100 / 1900 });
+  });
+});
+
+describe("conto di un broker e negozi con nomi da risparmio", () => {
+  const at = (amount: number, party: string, text?: string, bank = "Trade Republic") => classifyMove(amount, party, null, new Set(), null, text, bank).kind;
+
+  it("i movimenti senza descrizione di un broker non sono entrate né spese", () => {
+    expect(at(35, "Movimento")).toBe("internal");
+    expect(at(12.5, "Savings plan execution")).toBe("internal");
+    expect(at(-40, "Movimento")).toBe("invest");
+  });
+
+  it("interessi e dividendi restano entrate, i pagamenti con un nome restano spese", () => {
+    expect(at(1.2, "Interest payment")).toBe("in");
+    expect(at(3, "Movimento", "Dividendo ETF Prova")).toBe("in");
+    expect(at(-9, "Conad")).toBe("out");
+    expect(at(35, "Movimento", undefined, "Banca Prova")).toBe("in");
+  });
+
+  it("un negozio con 'risparmio' nel nome è una spesa, un piano di risparmio no", () => {
+    expect(at(-20, "Risparmio Casa", undefined, "Revolut")).toBe("out");
+    expect(at(-20, "PAGAMENTO POS RISPARMIO CASA PROVA", undefined, "BancoPosta")).toBe("out");
+    expect(at(-20, "Piano di risparmio", undefined, "Revolut")).toBe("invest");
+    expect(at(-20, "Versamento su libretto risparmio", undefined, "BancoPosta")).toBe("invest");
+    expect(categorize({ party: "Risparmio Casa", amount: -20, currency: "EUR" })).toBe("shopping");
   });
 });

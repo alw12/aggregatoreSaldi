@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { cleanWeights, CURVES, DEFAULT_WEIGHTS, healthScore, inverseCurve, onCurve, type HealthInput } from "@/lib/health";
 
-// La situazione di dicembre 2026: 1 mese di autonomia, risparmio 5,4%, rata Compass sul reddito, prestito al 15,6%,
-// patrimonio netto negativo senza i beni, fondo pensione aperto
+// Un caso inventato: 1 mese di autonomia, risparmio 5%, una rata, un prestito caro, patrimonio netto negativo senza
+// i beni, fondo pensione aperto
 const today: HealthInput = {
   runwayMonths: 1,
-  monthlySpending: 1808.78,
-  income: 1912.73,
-  savingsRate: 103.95 / 1912.73,
-  installments: 281.82,
-  debtRate: 15.62,
+  monthlySpending: 1520,
+  income: 1600,
+  savingsRate: 80 / 1600,
+  installments: 230,
+  debtRate: 15.5,
   hasDebts: true,
-  netWorth: -1680.81,
-  netWorthWithAssets: 9279.19,
+  netWorth: -1500,
+  netWorthWithAssets: 7000,
   hasPension: true,
 };
 

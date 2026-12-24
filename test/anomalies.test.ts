@@ -25,7 +25,7 @@ describe("cose strane", () => {
   it("spesa grande verso qualcuno mai pagato prima", () => {
     expect(kinds([...base, mv("2026-11-12", -480, "Mediaworld Firenze")])).toEqual(["nuova"]);
     // Stesso destinatario scritto in un altro modo: non è nuovo
-    expect(kinds([...base, mv("2026-10-09", -330, "POSTAGIRO A guerrieri deanna TRN EA26"), mv("2026-11-06", -549.04, "POSTAGIRO A guerrieri de anna TRN EA26")])).toEqual([]);
+    expect(kinds([...base, mv("2026-10-09", -330, "POSTAGIRO A neri deluca TRN EA26"), mv("2026-11-06", -480.3, "POSTAGIRO A neri de luca TRN EA26")])).toEqual([]);
   });
   it("aumento di un abbonamento", () => {
     const sub = [mv("2026-09-08", -17.99, "Netflix.com"), mv("2026-10-08", -17.99, "Netflix.com"), mv("2026-11-08", -19.99, "Netflix.com")];

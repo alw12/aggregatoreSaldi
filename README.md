@@ -59,97 +59,18 @@ Next.js 16 · deploy su Vercel · protetta da password · storage su Postgres (N
 - **Face ID** (`/accesso`, `lib/passkey.ts`, `lib/passkey-device.ts`): si attiva una volta sul telefono, è una passkey. Da lì il login lo chiede da solo; non dopo "Esci" o un errore, e la password resta valida.
 - **Consenso**: dura al massimo quanto consente la banca (di solito 180 giorni). Da 14 giorni prima della scadenza compare un avviso; per rinnovare basta ricollegare la banca.
 
-## Novità di dicembre 2026
+## Numeri di cui fidarsi
 
-- **Prestito con contratto e simulatore di estinzione** (`lib/loan.ts`, `/debiti`): con i numeri del contratto (capitale, durata, rata base, spese d'incasso, prima rata, giorno d'addebito, TAEG dichiarato, polizza e commissione, costo di rimborso della polizza) Saldi calcola il TAN (Newton-Raphson con ripiego a bisezione), il TAEG sulla rata base e con le spese ((1+r)^12−1), il costo reale senza il premio della polizza, il piano rata per rata e lo stato a oggi (rate pagate, capitale residuo, interessi rimasti). Se il TAEG dichiarato differisce di più di 0,5 punti lo segnala. Il simulatore di estinzione parziale o totale confronta "riduci la rata" e "riduci la durata": interessi e spese risparmiati, penale (zero fino a 10.000 € in 12 mesi, art. 125-sexies TUB, altrimenti 1% o 0,5% sul capitale, mai oltre gli interessi rimasti), rimborso della polizza pro quota meno le spese, e "estinguere o investire" (conto deposito, buoni, ETF, rendimenti netti modificabili). Le estinzioni fatte si registrano e il piano si ricalcola. Nel patrimonio netto (Panoramica, Andamento, storico, Claude) un prestito con il contratto pesa per il **capitale residuo**, non per la somma delle rate rimaste: le fotografie salvate prima restano com'erano, quindi il giorno in cui inserisci il contratto il netto sale degli interessi futuri tolti (per Compass circa 900 €). Caso Compass nei test (`test/loan.test.ts`).
-- **Spese divise e rimborsi** (`lib/credits.ts`, `lib/analysis.ts`): da Movimenti una spesa si divide in parti uguali, in percentuale o a importi fissi; nasce un credito per ogni persona. I rimborsi arrivano dai bonifici riconosciuti o si scrivono a mano (contanti, app). Registro per persona in *Da ricevere*. Budget, medie, spesa abituale, report e Claude usano la tua quota (`netto`), il lordo resta visibile.
-- **Regole di categoria** (`/categorie`): per controparte o descrizione, con `*` o espressione regolare, applicabili anche al passato; categorie personalizzate. Proposta pronta: *Bim\** e *Nespresso\** → Spesa.
-- **Spese una tantum**: un'etichetta segnata "una tantum" (o l'etichetta *Una tantum*) toglie quelle spese da spesa abituale, medie e avvisi del budget; nei report si vedono a parte.
-- **Storni**: l'etichetta *Storno* toglie un movimento da spese, entrate, budget e report, e con lui il movimento opposto che lo annulla (stesso conto, stesso importo col segno contrario, entro 30 giorni): un bonifico partito per sbaglio e poi restituito non conta né come spesa né come entrata. Se i candidati sono più d'uno, etichetta *Storno* anche il rientro giusto. In Movimenti compaiono come "stornato"; nel tool MCP `movimenti` c'è il campo `stornato`.
-- **Scheda di un conto** (`/conto/<id>`, `lib/accounts.ts`): dalla Panoramica si tocca un conto e si vedono saldo con la variazione a 7 e 30 giorni, andamento, entrate e uscite del mese, saldo previsto, disponibile e contabile (se la banca dà entrambi) e ultimi movimenti. Da lì si sceglie un nome, si nasconde dalla Panoramica e si mette una soglia. Le preferenze (`saldi:account-prefs`) seguono l'IBAN, così restano ricollegando la banca; il nome della banca resta la chiave dei movimenti. L'ordine si cambia in *Conti*.
-- **Soglia per ogni conto e giroconti suggeriti** (`suggestTransfers`): se il saldo previsto di un conto scende sotto la sua soglia entro 7 giorni arriva un messaggio su Telegram, con quanto spostare, da quale conto ed entro quando. Chi manda resta sopra la sua soglia per 30 giorni. Il bonifico lo fai tu. La soglia del conto vince su quella di Previsione. Nella previsione di un conto solo contano le carte e le scadenze che partono da lì (`chargesOn`: dal conto dell'ultimo addebito, altrimenti dal principale).
-- **Saldi corretti a mano**: accanto si vede cosa dice la banca e la differenza; dopo 3 giorni un avviso ricorda la correzione.
-- **Costi bancari** (`lib/bank-costs.ts`, `/costo-conti`): canoni, commissioni su bonifici e addebiti, bolli e prelievi riconosciuti dalla descrizione (categoria *Costi bancari*), costo annuo per banca e voce, cashback del canone tolto, e suggerimenti quando lo stesso servizio è gratis su un altro tuo conto.
-- **Micro-spese** (`lib/anomalies.ts`): tra le cose strane, almeno 4 acquisti sotto 15 € in 7 giorni nella stessa categoria o allo stesso negozio, con numero e totale; soglie in Budget.
-- **Salute finanziaria** (`lib/health.ts`, `/salute`): voto da 1 a 10 da sei componenti pesate (autonomia, tasso di risparmio, rate sul reddito, tasso medio dei debiti, patrimonio netto con e senza beni, fondo pensione), pesi modificabili, storico mese per mese (salvato dal job serale) e "cosa ti porta al prossimo punto". Il voto è anche in Panoramica.
-- **Buoni pasto come conto** (`lib/meal-wallet.ts`, `/buoni-pasto`): 18 buoni da 8 € al mese di default, accredito il giorno scelto, buoni usati segnati a mano, media e per quanti mesi bastano.
-- **Spese programmate** (`lib/planned.ts`): una scadenza con importo e categoria entra nella previsione di fine mese (Panoramica, Budget) e nel budget di quella categoria.
-- **Risparmi ottenuti** (`lib/savings-log.ts`, `/risparmi`): registro delle azioni per spendere meno (es. "Netflix Premium → Standard", da 12/2026, 84 € l'anno) con totale annuo e già risparmiato.
-- **Abbonamenti da disdire o da rivedere** (`lib/sub-reminders.ts`): in Abbonamenti si segna lo stato e i giorni di preavviso; il job serale manda il promemoria su Telegram prima del rinnovo.
-- **Menu ripensato**: vedi *Menu* sopra.
+- **Mese dei conti**: comincia dal giorno in cui lo stipendio arriva davvero (o è atteso, tenendo conto di weekend e feste).
+- **Impegni futuri**: un elenco solo (`recurringSpending` e `recurringSaving` in `lib/budget.ts`) per Scadenze, Previsione, Budget, Abbonamenti, Telegram e Claude: abbonamenti, affitto anche se varia, bollette ogni 2, 3, 6 o 12 mesi, rate, soldi messi da parte (che non sono spese). Da Abbonamenti si chiude una voce o si dice che non è una spesa fissa.
+- **Soldi in viaggio** (`lib/in-transit.ts`): una ricarica già sulla carta e non ancora addebitata conta una volta sola; un acquisto del broker già addebitato resta nel patrimonio finché non arrivano le quote. Un saldo scritto a mano lascia il posto alla banca quando la banca lo raggiunge.
+- **Rata che cambia**: si riconosce anche se cambia di poco, e un avviso lo dice.
+- **Etichette**: possono dare la categoria ai loro movimenti; con "auto" nel nome entrano nel costo dell'auto; "Due acquisti" dice che due addebiti uguali non sono un doppione.
 
-### Claude (connettore MCP)
+## Documentazione
 
-Nuovi strumenti: `simula_estinzione` (debito, importo, data, modalità `rata`/`durata`), `crediti_persone`, `costo_conti`, `salute_finanziaria`, `buoni_pasto`, `risparmi_ottenuti`. Campi aggiunti, nessuno tolto: `debiti_e_carte` (`taeg`, `tan`, `capitale_residuo`, `mesi_rimasti_stimati`, `interessi_rimasti_stimati`, `contratto`…; `residuo` resta la somma delle rate rimanenti), `movimenti` (`etichette`, `una_tantum`, `quota_mia`), `spese_per_categoria` e `budget` (`lordo`, `netto`, `una_tantum`; in `budget` anche `programmate` e `spese_programmate`), `report_mese` (`di_cui_una_tantum`), `cose_strane` (micro-spese, una tantum escluse), `spese_ricorrenti` (`stato`, `promemoria_giorni_prima`), `scadenze` (`spesa_programmata`, `categoria`). `totale` di `spese_per_categoria` ora è il netto (uguale al lordo se non ci sono spese divise).
-
-**Scrittura** (`lib/mcp-write-tools.ts`): oltre alla lettura, Claude può cambiare i dati che Saldi tiene per sé, con gli stessi controlli dei moduli del sito: `aggiungi_movimento` ed `elimina_movimento` (movimenti scritti a mano, in `saldi:manual-moves`, id `man:…`: spese in contanti o di conti non collegati; entrano in `loadMovements` come quelli delle banche, con `conto` cambiano anche il saldo del conto manuale e l'eliminazione lo rimette com'era; niente movimenti dei conti collegati, che arriverebbero due volte), `etichetta_movimento` (aggiungi/togli), `categoria_controparte` (regola per tutta la controparte, `auto` la toglie), `aggiorna_conto_manuale`, `salva_scadenza` (nuova o modifica parziale con `id`) e `chiudi_scadenza` (`fatta`/`elimina`), `salva_obiettivo` ed `elimina_obiettivo`, `registra_credito` e `aggiorna_credito` (`rimborso`/`chiudi`/`riapri`/`elimina`), `imposta_tetto_budget` (una categoria o `risparmio`), `viaggio` (`inizia`/`fine`). Mai spostare soldi né leggere le banche. Gli strumenti di lettura ora restituiscono gli `id` da passare (`movimenti`, `conti`, `scadenze`, `obiettivi`, `crediti_persone`). Gli strumenti che scrivono non hanno `readOnlyHint` (quelli che tolgono hanno `destructiveHint`), così Claude chiede il permesso prima di usarli; ogni chiamata finisce nel registro della pagina Claude. Interruttore in **Claude ▸ Modifiche da Claude** (chiave `saldi:oauth:write`, accese se mai scelto): spente, il connettore non elenca gli strumenti che scrivono e torna di sola lettura. Non serve ricollegare il connettore: basta aprire una chat nuova.
-
-### Migrazione dei dati
-
-Nessuna migrazione automatica: le chiavi nuove partono vuote e i dati vecchi restano validi. Da fare una volta, dall'app:
-
-1. **Debiti ▸ Compass ▸ Modifica ▸ Numeri del contratto**: capitale 10.200, 48 mesi, rata 276,82, spese d'incasso 5, prima rata 2024-11-30 (giorno 30), TAEG dichiarato, polizza 612 e commissione 271,67, rimborso polizza 40. L'importo residuo si calcola dal piano.
-2. **Categorie ▸ Regole**: tocca la proposta *Bim\** / *Nespresso\** → Spesa (con "anche al passato").
-3. **Etichette**: segna "una tantum" le etichette delle spese eccezionali (regali, viaggi…).
-4. **Movimenti**: dividi le spese fatte con altri (caffè con i coinquilini…); i rimborsi in contanti si scrivono in *Da ricevere*.
-5. **Buoni pasto**: scrivi quanti buoni hai oggi; **Abbonamenti**: segna quelli da disdire o rivedere; **Scadenze**: aggiungi la categoria alle spese già previste.
-6. Facoltativi: soglie delle micro-spese (Budget), pesi del voto (Salute), rendimenti attesi (Debiti).
-
-Chiavi Redis nuove: `saldi:debts:alternatives`, `saldi:catpatterns`, `saldi:catcustom`, `saldi:tags:oneoff`, `saldi:health`, `saldi:health:weights`, `saldi:meal:wallet`, `saldi:meal:uses`, `saldi:savings`, `saldi:subs:marks`, `saldi:subs:sent`. Campi nuovi in oggetti esistenti (facoltativi): `loan` nei debiti, `payments` e `split` nei crediti, `micro` nel budget, `category` nelle scadenze.
-
-## Storage
-
-Due archivi, scelti chiave per chiave (`lib/kv-routes.ts`):
-
-- **Postgres (Neon)**: i dati a lungo termine (conti, sessioni bancarie, movimenti archiviati, impostazioni, storico, cedolini…), in una tabella sola `kv(key, type, value jsonb, expires_at)` (`lib/kv-postgres.ts`).
-- **Redis (Upstash)**: i dati a breve termine, che scadono da soli: lock, cache di movimenti e prezzi, codici e token OAuth, sfide delle passkey, tentativi di accesso, segni di "avviso già mandato", i punti della giornata del grafico (35 giorni).
-- **Copie su Redis dei dati di ogni giorno** (`lib/kv-hot.ts`, elenco `isHot` in `lib/kv-routes.ts`): saldi, conti, budget, regole, investimenti, storico e movimenti degli ultimi due anni si leggono da Redis; l'originale resta su Postgres e ogni scrittura annulla la copia. Cedolini, foto, scontrini, anni vecchi e altri dati rari stanno solo su Postgres. Senza Redis tutto continua a funzionare, solo più lento.
-
-Il codice usa gli stessi comandi alla Redis (`get`, `set`, `hset`, `hgetall`, …) attraverso `kv()` in `lib/store.ts`; `RoutedKv` (`lib/kv-routed.ts`) manda ogni chiave al suo archivio. Con un solo archivio configurato va tutto lì.
-
-### Cifratura e privacy
-
-Con `SALDI_DATA_KEY` tutto viene cifrato nell'app prima di arrivare a Neon o a Upstash (`lib/kv-encrypted.ts`, `lib/kv-crypto.ts`): AES-256-GCM autenticata, IV casuale per i valori, legati alla chiave in cui stanno; nomi dei campi degli hash e membri dei set cifrati in modo deterministico (come AES-SIV), così si possono ancora cercare. Restano in chiaro solo i nomi delle chiavi (`saldi:budget`, `saldi:txa:<id conto>:<anno>`…), le date dei punti del grafico e i contatori dei tentativi. Il backup settimanale su GitHub è cifrato con la stessa chiave; quello scaricato dalla pagina Backup è in chiaro, o cifrato con *Scarica cifrato*. L'IP dei tentativi di accesso falliti non si salva: solo un'impronta HMAC, per 15 minuti.
-
-- Chiave: `openssl rand -base64 32`, oppure una password casuale di almeno 32 caratteri dal gestore di password. **Salvala anche nel gestore di password**: senza, i dati e i backup cifrati non si leggono più.
-- Dopo averla aggiunta su Vercel e rifatto il deploy: **Backup ▸ Riorganizza e cifra** riscrive tutto cifrato nell'archivio giusto e cancella le copie in chiaro rimaste (anche quelle su Redis dei dati passati a Postgres). Fino ad allora l'app legge sia i dati cifrati sia quelli in chiaro.
-- Neon e Upstash tengono per un po' le versioni precedenti (ripristino a un istante passato, backup interni): le copie in chiaro di prima spariscono da lì con i loro tempi.
-- Regione: funzioni in `fra1` (Francoforte, `"regions"` in `vercel.json`), database Neon e Upstash da creare nella stessa regione, così i dati restano nell'Unione europea. La regione di un database non si cambia dopo la creazione: per spostarlo se ne crea uno nuovo. **Spostare Neon**: collega il nuovo database al progetto col prefisso `SALDI` (imposta `SALDI_DATABASE_URL`, che ha la precedenza su `DATABASE_URL`), rifai il deploy e in **Backup ▸ Database nuovo collegato** premi *Copia i dati* (`copyFromPrevious` in `lib/kv-maintenance.ts`: copia le righe così come sono, anche cifrate, dal database di `DATABASE_URL` o `SALDI_PREVIOUS_DATABASE_URL`). Controlla, poi elimina il database di prima su Vercel. **Spostare Upstash**: senza Redis va tutto su Postgres, quindi basta eliminare il vecchio (si perdono solo dati a breve termine: il connettore Claude va ricollegato), crearne uno nuovo col prefisso `SALDI` e premere *Riorganizza*.
-
-## Setup
-
-### 1. Enable Banking
-1. Registrati su https://enablebanking.com/cp e crea un'applicazione **Production**.
-   - Chiave: *Generate in the browser* → scarica il `.pem`.
-   - Redirect URL: `https://<tuo-progetto>.vercel.app/api/eb/callback` (e `http://localhost:3000/api/eb/callback` se vuoi testare in locale, se accettato).
-   - Privacy/Terms URL: in modalità restricted non vengono validati (va bene una pagina qualsiasi, es. un gist).
-2. **Activate by linking accounts**: collega nel Control Panel i tuoi conti (Poste, BBVA, Revolut…). In modalità restricted l'API restituisce **solo** i conti collegati qui.
-3. Annota l'**Application ID**.
-
-### 2. Vercel
-1. Importa il repo su Vercel.
-2. Storage → Marketplace → **Neon** (Postgres, piano free) e **Upstash Redis** (piano free), meglio in `fra1` → collegali al progetto (impostano `DATABASE_URL` e `KV_REST_API_URL` / `KV_REST_API_TOKEN`). La tabella Postgres si crea da sola al primo avvio.
-3. Environment Variables:
-   - `APP_PASSWORD`: la tua password
-   - `BOT_PASSWORD` (opzionale): password dell'utente bot
-   - `AUTH_SECRET`: `openssl rand -base64 48`
-   - `SALDI_DATA_KEY`: `openssl rand -base64 32`, la chiave che cifra i dati (tienine una copia nel gestore di password)
-   - `EB_APP_ID`: Application ID
-   - `EB_PRIVATE_KEY`: `base64 -w0 chiave.pem` (Linux) / `base64 -i chiave.pem` (macOS)
-   - `SYNC_TOKEN` (facoltativo): `openssl rand -hex 32`, per la sincronizzazione automatica del portafoglio
-   - `CRON_SECRET`: `openssl rand -hex 32`, per il job giornaliero
-   - `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (facoltative): `npx web-push generate-vapid-keys`, per le notifiche push
-   - `TELEGRAM_BOT_TOKEN` (facoltativa): token del bot creato con @BotFather (`/newbot`), per gli avvisi sulle spese; poi in **Avvisi** ▸ *Collega Telegram*
-4. Per gli avvisi Telegram ogni ora: su GitHub, Settings ▸ Secrets and variables ▸ Actions, segreto `CRON_SECRET` (lo stesso di Vercel) e variabile `SALDI_URL` (indirizzo del sito).
-5. Deploy, apri il sito, fai login, **+ Banca** e collega ogni banca.
-
-### Locale
-```bash
-cp .env.example .env.local   # compila i valori
-npm install
-npm run dev
-npm test        # vitest: numeri, simulatore, prestiti, rate automatiche, categorie, import, movimenti, avvisi
-```
+- [Com'è fatto](docs/architettura.md): novità, connettore di Claude, archivi e cifratura.
+- [Installazione](docs/installazione.md): Enable Banking, Vercel, uso in locale.
 
 ## Note di sicurezza
 - La chiave `.pem` e le env non vanno mai committate (`.gitignore` copre `.env*` e `*.pem`).

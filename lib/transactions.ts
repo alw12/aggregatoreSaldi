@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { EbError, getTransactions, type PsuHeaders, type Transaction } from "./eb";
 import { listSessions, kv } from "./store";
+import { learnHome } from "./categories";
 import { classifyMove, ownPattern, pairArrivals, type MoveInfo, type Movement } from "./flows";
 import { applyLoanPayments } from "./debts";
 import { recordDeductions } from "./deductions-store";
@@ -145,7 +146,7 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
         const own = ownPattern(s.aspsp.name, bankNames, labels);
         // La classificazione si rifà a ogni lettura: cambia se colleghi o scolleghi una banca
         const reclassify = (moves: Movement[]) =>
-          moves.filter((m) => m.date >= loadFrom).map((m) => ({ ...m, toOwn: undefined, arrived: undefined, ...classifyMove(m.amount, m.party, m.counterIban ?? null, ownIbans, own, m.info?.text) }));
+          moves.filter((m) => m.date >= loadFrom).map((m) => ({ ...m, toOwn: undefined, arrived: undefined, ...classifyMove(m.amount, m.party, m.counterIban ?? null, ownIbans, own, m.info?.text, s.aspsp.name) }));
         if (cached) {
           stamps.push(cached.fetchedAt);
           return reclassify(mergeArchive(cached.moves, archived, cached.from ?? daysAgo(0)));
@@ -172,7 +173,7 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
                 party,
                 account,
                 counterIban,
-                ...classifyMove(amount, party, counterIban, ownIbans, own, info.text),
+                ...classifyMove(amount, party, counterIban, ownIbans, own, info.text, s.aspsp.name),
                 info,
               };
             });
@@ -199,7 +200,7 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
   const manual = manualMoves.filter((m) => m.date >= loadFrom).map(asMovement);
   // I file della banca caricati a mano, senza quello che la banca ha già dato
   const imported = classifyImported(await importedMoves([...lists.flat(), ...manual], loadFrom, daysAgo(0), imports).catch(() => []), sessions, ownIbans);
-  const moves = markWithdrawals(pairArrivals([...lists.flat(), ...manual, ...imported]), atm).sort((a, b) => b.date.localeCompare(a.date));
+  const moves = learnHome(markWithdrawals(pairArrivals([...lists.flat(), ...manual, ...imported]), atm).sort((a, b) => b.date.localeCompare(a.date)));
   // Gli importati sono storia vecchia: non scalano debiti, non fanno partire avvisi e non chiudono crediti
   const live = imported.length ? moves.filter((m) => !m.imported) : moves;
   // Le rate dei prestiti con "scala in automatico" vengono tolte dal debito appena compaiono
@@ -230,7 +231,7 @@ function classifyImported(moves: Movement[], sessions: Awaited<ReturnType<typeof
   return moves.map((m) => {
     const bank = m.account.split(", ")[0];
     if (!own.has(bank)) own.set(bank, ownPattern(bank, banks, labels));
-    return { ...m, ...classifyMove(m.amount, m.party, null, ownIbans, own.get(bank), m.info?.text) };
+    return { ...m, ...classifyMove(m.amount, m.party, null, ownIbans, own.get(bank), m.info?.text, bank) };
   });
 }
 
@@ -259,7 +260,7 @@ export const loadOlderMovements = cache(async function loadOlderMovements(): Pro
     return years
       .flatMap((_, j) => lists[i * years.length + j] ?? [])
       .filter((m) => m.date <= before && !m.info?.pending)
-      .map((m): Movement => ({ ...m, toOwn: undefined, arrived: undefined, ...classifyMove(m.amount, m.party, m.counterIban ?? null, ownIbans, own, m.info?.text) }));
+      .map((m): Movement => ({ ...m, toOwn: undefined, arrived: undefined, ...classifyMove(m.amount, m.party, m.counterIban ?? null, ownIbans, own, m.info?.text, a.bank) }));
   });
   const old = [...archived, ...manual.filter((m) => m.date <= before).map(asMovement)];
   const imported = await importedMoves([...recent.moves.filter((m) => !m.imported), ...old], "1990-01-01", before);
@@ -269,7 +270,7 @@ export const loadOlderMovements = cache(async function loadOlderMovements(): Pro
 /** I movimenti recenti con in coda quelli più vecchi; se la storia non si legge restano i recenti. */
 export async function withOlder(recent: Movement[]): Promise<Movement[]> {
   const older = await loadOlderMovements().catch(() => []);
-  return older.length ? [...recent, ...older] : recent;
+  return older.length ? learnHome([...recent, ...older]) : recent;
 }
 
 /** Un movimento per id, tra quelli salvati: prima i recenti, poi tutta la storia. */

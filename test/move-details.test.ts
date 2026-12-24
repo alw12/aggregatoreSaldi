@@ -40,10 +40,10 @@ describe("online o di persona", () => {
     expect(channelOf("Negozio", "5968").channel).toBe("online");
     expect(channelOf("Supermercato", "5411").channel).toBe("card");
     expect(channelOf("PRELIEVO UP EMPOLI 1 ATM 768 14/11/2026 14.03").channel).toBe("atm");
-    expect(channelOf("DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) FORNITORE CID.IT83").channel).toBe("debit");
+    expect(channelOf("DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) FORNITORE CID.IT00").channel).toBe("debit");
     expect(channelOf("COMMISSIONI BONIFICO A Mario TRN EA26").channel).toBe("transfer");
     expect(channelOf("Rata Finanziamento Banca S.p.a.").channel).toBe("unknown");
-    expect(channelOf("Compass Banca S.p.a. CID.IT050020000000864530159").channel).toBe("debit");
+    expect(channelOf("Finanziaria Esempio S.p.a. CID.IT000020000000000000002").channel).toBe("debit");
   });
 });
 

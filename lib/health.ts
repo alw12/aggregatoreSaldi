@@ -78,10 +78,19 @@ export type HealthPart = {
   value: number | null; // il numero misurato (mesi, quota, %…)
   display: string; // il numero in parole
   target: string;
+  missing: boolean; // manca il dato: la componente non conta
 };
 
 export type NextStep = { key: HealthKey; text: string };
-export type HealthScore = { score: number; parts: HealthPart[]; next: NextStep[]; nextScore: number | null };
+export type HealthScore = {
+  score: number;
+  parts: HealthPart[];
+  next: NextStep[]; // ognuno basta da solo, ed è alla portata in un anno
+  /** Se nessuno basta da solo: piccoli passi insieme (`enough` false = in un anno non ci si arriva, ma ci si avvicina). */
+  plan: { steps: NextStep[]; enough: boolean } | null;
+  nextScore: number | null;
+  known: number; // componenti con il dato
+};
 
 const pct = (x: number) => `${(x * 100).toFixed(1).replace(".", ",")}%`;
 const num1 = (x: number) => x.toFixed(1).replace(".", ",");
@@ -102,6 +111,7 @@ export function healthParts(i: HealthInput, w: Weights = DEFAULT_WEIGHTS): Healt
     value,
     display,
     target,
+    missing: score === null,
   });
   return [
     part("autonomia", i.runwayMonths === null ? null : onCurve(CURVES.autonomia, i.runwayMonths), i.runwayMonths, i.runwayMonths === null ? "non calcolabile" : `${num1(i.runwayMonths)} mesi`, "3-6 mesi"),
@@ -129,19 +139,55 @@ export function healthScore(i: HealthInput, w: Weights = DEFAULT_WEIGHTS): Healt
   const score = toGrade(raw);
   const nextScore = score >= 10 ? null : Math.min(10, Math.floor(score) + 1);
   const next: NextStep[] = [];
+  let plan: HealthScore["plan"] = null;
   if (nextScore !== null && total > 0) {
     // Quanto deve salire il voto di una sola componente perché il totale arrivi al punto dopo
     const rawNeeded = (nextScore - 1) / 0.9;
     for (const p of parts) {
       if (!p.weight) continue;
       const target = p.score + ((rawNeeded - raw) * total) / p.weight;
-      if (target > 10.0001) continue;
+      if (target > within(p, i) + 0.0001) continue;
       const t = steps(p, target, i);
       if (t) next.push({ key: p.key, text: t });
     }
   }
-  return { score, parts, next, nextScore };
+  if (nextScore !== null && total > 0 && !next.length) {
+    const open = parts.filter((p) => p.weight).map((p) => ({ p, best: within(p, i) })).filter((x) => x.best > x.p.score + 0.05);
+    const room = open.reduce((s, x) => s + (x.best - x.p.score) * x.p.weight, 0);
+    const need = ((nextScore - 1) / 0.9 - raw) * total;
+    const f = room > 0 ? Math.min(1, need / room) : 0;
+    const list = open.flatMap(({ p, best }) => {
+      const t = steps(p, p.score + (best - p.score) * f, i);
+      return t ? [{ key: p.key, text: t }] : [];
+    });
+    if (list.length) plan = { steps: list, enough: room >= need };
+  }
+  return { score, parts, next, plan, nextScore, known: parts.filter((p) => !p.missing).length };
 }
+
+/** Fin dove può arrivare una componente in un anno senza stravolgere la vita: il voto più alto alla portata. */
+function within(p: HealthPart, i: HealthInput): number {
+  const spend = i.monthlySpending ?? 0;
+  // Quanto si può mettere via in un anno: il risparmio di oggi più il 10% delle entrate
+  const rate = Math.min(1, Math.max(0, i.savingsRate ?? 0) + MORE_SAVING);
+  const yearly = i.income && i.income > 0 ? i.income * rate * 12 : null;
+  switch (p.key) {
+    case "autonomia":
+      return yearly === null || !spend || i.runwayMonths === null ? 10 : onCurve(CURVES.autonomia, i.runwayMonths + yearly / spend);
+    case "patrimonio":
+      return yearly === null || !spend ? 10 : netScore((i.netWorth + yearly) / spend, (i.netWorthWithAssets + yearly) / spend);
+    case "risparmio":
+      return i.savingsRate === null ? 10 : onCurve(CURVES.risparmio, i.savingsRate + MORE_SAVING);
+    case "rata":
+      return p.value === null ? 10 : onCurve(CURVES.rata, p.value * 0.75);
+    case "tasso":
+      return i.debtRate === null ? 10 : onCurve(CURVES.tasso, i.debtRate - 3);
+    default:
+      return 10;
+  }
+}
+/** Un aumento del tasso di risparmio che si riesce a fare: 10 punti. */
+const MORE_SAVING = 0.1;
 
 /** Cosa cambiare in una componente per portarla al voto `target`. */
 function steps(p: HealthPart, target: number, i: HealthInput): string | null {

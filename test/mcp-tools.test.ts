@@ -38,7 +38,7 @@ beforeEach(() => {
     banks: [{ bank: "Banca", accounts: [{ uid: "acc1", label: "conto", currency: "EUR", amount: 4000 }] }] as never,
     manual: [],
     totals: { cash: 4000, net: 10_000 } as never,
-    pensionFunds: [{ id: "f", name: "Fondo", value: 10_000, contributed: 9000, monthly: 200, asOf: "2026-12-01", note: null, updatedAt: "2026-12-01", current: 10_000, paid: 9000, payments: 0, added: 0, lastPayment: "2026-12-01" }],
+    pensionFunds: [{ id: "f", name: "Fondo", value: 10_000, contributed: 9000, monthly: 200, asOf: "2026-12-01", note: null, updatedAt: "2026-12-01", current: 10_000, paid: 9000, payments: 0, added: 0, lastPayment: "2026-12-01", pending: 0, extraYear: 0 }],
     publicPension: { monthly: 2000, gross: false, from: "2056-12", early: { monthly: 1500, from: "2052-12" }, note: null, updatedAt: "2026-12-06T00:00:00Z" },
   };
   state.deadlines = [
@@ -98,31 +98,31 @@ describe("strumenti del connettore", () => {
 });
 
 describe("debiti con il contratto", () => {
-  const compass = {
-    id: "compass",
-    name: "Prestito Compass",
-    amount: 6481.86,
+  const prestito = {
+    id: "esempio",
+    name: "Prestito Esempio",
+    amount: 5475,
     dueDate: null,
     note: null,
     rate: null,
-    installment: 281.82,
+    installment: 219,
     updatedAt: "",
-    loan: { capital: 10_200, months: 48, installment: 276.82, collectionFee: 5, firstDue: "2024-11-30", dueDay: 30, insurancePremium: 612, insuranceFee: 271.67, insuranceRefundCost: 40 },
+    loan: { capital: 8000, months: 48, installment: 215, collectionFee: 4, firstDue: "2025-01-30", dueDay: 30, insurancePremium: 480, insuranceFee: 200, insuranceRefundCost: 30 },
   };
   const old = { id: "marco", name: "Prestito da Marco", amount: 600, dueDate: null, note: null, rate: null, installment: 100, updatedAt: "" };
 
   it("debiti_e_carte: TAEG, mesi e interessi dal piano, capitale residuo accanto al residuo", async () => {
-    state.overview = { ...state.overview, debts: [compass, old] as never, totals: { debts: 7081.86 } as never };
+    state.overview = { ...state.overview, debts: [prestito, old] as never, totals: { debts: 6075 } as never };
     const r = await run("debiti_e_carte");
     const [c, m] = r.debiti as Record<string, unknown>[];
-    expect(c.residuo).toBe(6481.86);
-    expect(Math.abs((c.capitale_residuo as number) - 5575.7)).toBeLessThan(0.05);
-    expect(Math.abs((c.taeg as number) - 15.62)).toBeLessThan(0.05);
-    expect(Math.abs((c.tan as number) - 13.63)).toBeLessThan(0.05);
-    expect(c.mesi_rimasti_stimati).toBe(23);
-    expect(c.rate_pagate).toBe(25);
-    expect(c.interessi_rimasti_stimati).toBeGreaterThan(700);
-    expect(c.ultima_rata).toBe("2028-10-30");
+    expect(c.residuo).toBe(5475);
+    expect(Math.abs((c.capitale_residuo as number) - 4681.97)).toBeLessThan(0.05);
+    expect(Math.abs((c.taeg as number) - 15.04)).toBeLessThan(0.05);
+    expect(Math.abs((c.tan as number) - 13.1)).toBeLessThan(0.05);
+    expect(c.mesi_rimasti_stimati).toBe(25);
+    expect(c.rate_pagate).toBe(23);
+    expect(c.interessi_rimasti_stimati).toBeGreaterThan(600);
+    expect(c.ultima_rata).toBe("2028-12-30");
     // Senza contratto né TAEG: mesi dal residuo diviso la rata, niente interessi
     expect(m.taeg).toBeNull();
     expect(m.mesi_rimasti_stimati).toBe(6);
@@ -130,18 +130,18 @@ describe("debiti con il contratto", () => {
   });
 
   it("simula_estinzione: le due modalità, il confronto e gli errori", async () => {
-    state.overview = { ...state.overview, debts: [compass, old] as never };
-    const r = await run("simula_estinzione", { debito: "compass", importo: 2000 });
+    state.overview = { ...state.overview, debts: [prestito, old] as never };
+    const r = await run("simula_estinzione", { debito: "esempio", importo: 2000 });
     expect(r.data).toBe(TODAY);
     const rata = r.rata as Record<string, number>;
     const durata = r.durata as Record<string, unknown>;
-    expect(rata.nuova_rata).toBeLessThan(276.82);
+    expect(rata.nuova_rata).toBeLessThan(215);
     expect(durata.rate_in_meno).toBeGreaterThan(5);
     expect(rata.penale).toBe(0);
     expect((r.estinguere_o_investire as { in_breve: string }).in_breve).toContain("garantito");
-    const solo = await run("simula_estinzione", { debito: "Compass", importo: 2000, modalita: "durata" });
+    const solo = await run("simula_estinzione", { debito: "Esempio", importo: 2000, modalita: "durata" });
     expect(solo.rata).toBeUndefined();
-    await expect(run("simula_estinzione", { debito: "marco", importo: 100 })).rejects.toThrow(/Prestiti con il contratto: Prestito Compass/);
+    await expect(run("simula_estinzione", { debito: "marco", importo: 100 })).rejects.toThrow(/Prestiti con il contratto: Prestito Esempio/);
   });
 });
 
@@ -171,7 +171,7 @@ describe("costo_conti", () => {
   it("costi per banca dai movimenti della banca, con i suggerimenti", async () => {
     const bp = (date: string, amount: number, party: string): Movement => ({ id: `${party}${date}`, date, amount, currency: "EUR", party, account: "BancoPosta, Conto", kind: amount < 0 ? "out" : "in" });
     const raw = [
-      bp("2026-11-28", -1, "COMMISSIONI BONIFICO A Alessandro Stapane"),
+      bp("2026-11-28", -1, "COMMISSIONI BONIFICO A Mario Rossi"),
       bp("2026-11-21", -2, "CANONE CONTO Relativo a Ottobre 2026"),
       bp("2026-11-21", 1, "Cashback Sconti Canone Conto Relativo A Ottobre 2026"),
       { ...bp("2026-11-10", -40, "Bonifico a Mario Rossi"), account: "BBVA, Cuenta" },

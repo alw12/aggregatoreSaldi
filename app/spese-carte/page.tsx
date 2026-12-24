@@ -9,7 +9,7 @@ import { loadMovements } from "@/lib/transactions";
 import type { Movement } from "@/lib/flows";
 import { todayRome } from "@/lib/history";
 import { getBudget } from "@/lib/budget-store";
-import { CALENDAR, periodCfg, type PeriodCfg } from "@/lib/period";
+import { CALENDAR, type PeriodCfg } from "@/lib/period";
 import { loadTagStore } from "@/lib/tag-store";
 import { resolveTags } from "@/lib/tags";
 import { reversals } from "@/lib/analysis";
@@ -18,6 +18,7 @@ import { linkedAccounts, listCardAccounts, listCardNames } from "@/lib/card-name
 import { addedCards, cardBills, cardSpending, type CardBills, type CardSpend } from "@/lib/card-spend";
 import { AddFold } from "@/app/add-fold";
 import { MonthBars } from "./month-bars";
+import { payPeriod } from "@/lib/pay-period";
 
 export const dynamic = "force-dynamic";
 
@@ -53,8 +54,8 @@ export default async function CardSpendPage({ searchParams }: PageProps<"/spese-
         listCardAccounts().catch(() => ({})),
       ]);
       hasBanks = sessions.length > 0;
-      p = periodCfg(budget);
       moves = data?.moves ?? [];
+      p = payPeriod(budget, moves);
       manual = cards;
       names = labels;
       cardAccounts = links;

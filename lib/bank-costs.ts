@@ -7,6 +7,10 @@
 
 import type { Movement } from "./flows";
 import { BANK_COST } from "./categories";
+import { MIN_SALARY, SALARY_RE } from "./salary";
+
+/** Sotto questo canone annuo non si propone di chiudere un conto che usi. */
+const WORTH_CLOSING = 50;
 
 export type CostItem = "canone" | "bonifico" | "domiciliazione" | "bollo" | "prelievo" | "carta" | "altro";
 
@@ -122,15 +126,20 @@ export function bankCosts(moves: Movement[], today: string, banks: string[] = []
   });
   // Suggerimenti: un servizio a pagamento qui, usato gratis su un altro conto
   const suggestions: Suggestion[] = [];
+  // Ci arriva lo stipendio o ci passano addebiti diretti: chiuderlo costa più lavoro di pochi euro di canone
+  const inUse = (bank: string) => inWindow.some((m) => bankOf(m.account) === bank && ((m.amount >= MIN_SALARY && SALARY_RE.test(`${m.party} ${m.info?.text ?? ""}`)) || (m.amount < 0 && !costItem(m) && OPS[1].re.test(`${m.party} ${m.info?.text ?? ""}`))));
   for (const b of list) {
     for (const l of b.lines) {
       if (l.item !== "bonifico" && l.item !== "domiciliazione" && l.item !== "prelievo" && l.item !== "canone") continue;
       const free = list.filter((o) => o.bank !== b.bank && !o.lines.some((x) => x.item === l.item) && (l.item === "canone" || (o.ops[l.item] ?? 0) > 0));
       if (!free.length || l.yearly < 1) continue;
+      if (l.item === "canone" && l.yearly < WORTH_CLOSING && inUse(b.bank)) continue;
       const to = free.sort((a, x) => (x.ops[l.item] ?? 0) - (a.ops[l.item] ?? 0))[0];
       const text =
         l.item === "canone"
-          ? `${b.bank} costa ${eur(l.yearly)} l'anno di canone, ${to.bank} non te lo fa pagare: se ${b.bank} non ti serve per altro, valuta di tenere lì solo il minimo o di chiuderlo.`
+          ? inUse(b.bank)
+            ? `${b.bank} costa ${eur(l.yearly)} l'anno di canone, ${to.bank} non te lo fa pagare. Prima di chiuderlo vanno spostati lo stipendio e gli addebiti che passano da lì.`
+            : `${b.bank} costa ${eur(l.yearly)} l'anno di canone, ${to.bank} non te lo fa pagare: se ${b.bank} non ti serve per altro, valuta di tenere lì solo il minimo o di chiuderlo.`
           : l.item === "domiciliazione"
             ? `Su ${b.bank} gli addebiti diretti costano ${eur(l.yearly)} l'anno (${l.count} nel periodo); su ${to.bank} ne hai già e sono gratis: sposta lì le domiciliazioni.`
             : l.item === "bonifico"

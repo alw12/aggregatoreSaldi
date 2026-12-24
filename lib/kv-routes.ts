@@ -28,7 +28,7 @@ export function isShortLived(key: string): boolean {
 
 /**
  * Dati a lungo termine letti a ogni apertura (Panoramica, movimenti, testata): l'originale resta su Postgres, ma si
- * leggono da una copia su Redis (lib/kv-hot.ts). Quelli che si aprono di rado (cedolini e PDF, foto, scontrini, 730,
+ * leggono da una copia su Redis (lib/kv-hot.ts). Quelli che si aprono di rado (PDF dei cedolini, foto, scontrini, 730,
  * file importati, OAuth, passkey, segni dei backup) stanno solo su Postgres.
  */
 const HOT = new Set(
@@ -37,7 +37,7 @@ const HOT = new Set(
     "sessions", "overrides", "account-prefs", "manual-accounts", "bal:refreshAt",
     "history", "manual-moves", "atm", "imports",
     "portfolio", "bonds", "cards", "card-names", "card-accounts", "debts", "beni", "auto",
-    "budget", "catrules", "catpatterns", "catcustom", "tags", "tags:oneoff", "credits", "deadlines", "subs:marks",
+    "budget", "catrules", "catpatterns", "catcustom", "tags", "tags:oneoff", "tags:category", "payslips", "payslip-settings", "credits", "deadlines", "subs:marks",
     "forecast", "goals", "health", "health:weights", "pension-funds", "pension-public", "pension-settings", "profile",
   ].map((k) => `saldi:${k}`),
 );
