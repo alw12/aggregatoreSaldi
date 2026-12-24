@@ -6,7 +6,8 @@ import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
 import { deductionYears, listDeductions } from "@/lib/deductions-store";
-import { FRANCHIGIA, VET_LIMIT, summarizeDeductions, type Deduction } from "@/lib/deductions";
+import { cashProblem, FRANCHIGIA, VET_LIMIT, summarizeDeductions, type Deduction } from "@/lib/deductions";
+import { listManualAccounts } from "@/lib/manual";
 import { listReceipts } from "@/lib/receipt-store";
 import { displayParty } from "@/lib/party";
 import { todayRome } from "@/lib/history";
@@ -30,6 +31,7 @@ export default async function DeductionsPage({ searchParams }: PageProps<"/730">
   let withPhoto = new Set<string>();
   let loadError: string | null = null;
   let fund: PensionDeduction | null = null;
+  let accounts: { id: string; name: string }[] = [];
   let year = today.slice(0, 4);
   if (hasStore()) {
     try {
@@ -38,6 +40,7 @@ export default async function DeductionsPage({ searchParams }: PageProps<"/730">
       years = await deductionYears();
       year = typeof sp.anno === "string" && /^\d{4}$/.test(sp.anno) ? sp.anno : (years[0] ?? year);
       items = await listDeductions(year);
+      accounts = (await listManualAccounts().catch(() => [])).filter((a) => a.currency === "EUR");
       withPhoto = new Set((await listReceipts().catch(() => [])).filter((r) => r.photo).map((r) => r.moveId));
       fund = pensionDeduction(await listPayslips(), year);
     } catch (e) {
@@ -141,6 +144,7 @@ export default async function DeductionsPage({ searchParams }: PageProps<"/730">
                     {d.type === "veterinaria" ? "Veterinaria" : "Sanitaria"}
                     {d.source === "manuale" ? " · aggiunta a mano" : ""}
                     {d.excluded ? " · esclusa" : ""}
+                    {cashProblem(d) && " · pagata in contanti: di norma non si detrae, non è nel totale"}
                     {withPhoto.has(d.id) && <> · <Link href={`/scontrini?m=${encodeURIComponent(d.id)}`}>scontrino</Link></>}
                   </span>
                 </span>
@@ -181,6 +185,27 @@ export default async function DeductionsPage({ searchParams }: PageProps<"/730">
               <option value="veterinaria">Veterinaria</option>
             </select>
           </label>
+          <label>
+            Pagata con
+            <select name="paid" defaultValue="tracciabile">
+              <option value="tracciabile">Carta, bonifico o altro tracciabile</option>
+              <option value="contanti">Contanti</option>
+            </select>
+          </label>
+          <p className="form-hint">Medici, dentisti e veterinari si detraggono solo se pagati in modo tracciabile; per farmaci e strutture pubbliche vanno bene anche i contanti.</p>
+          <label className="check"><input type="checkbox" name="move" value="1" /> Aggiungila anche ai movimenti, così conta nel budget</label>
+          {accounts.length > 0 && (
+            <label>
+              Dal conto (se la aggiungi ai movimenti)
+              <select name="account" defaultValue="">
+                <option value="">— nessun conto —</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <p className="form-hint">Non spuntarla per le spese pagate da un conto collegato: la banca le porta già, conterebbero due volte.</p>
           <button className="btn btn-primary" type="submit">Aggiungi</button>
         </form>
       </AddFold>

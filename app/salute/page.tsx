@@ -80,6 +80,7 @@ export default async function HealthPage(props: PageProps<"/salute">) {
                     "primo mese registrato"
                   )}
                 </span>
+                {health.known < health.parts.length && <span className="chip">calcolato su {health.known} componenti di {health.parts.length}</span>}
                 {weakest && (
                   <span className="chip">
                     Punto debole <span className="hero-alt-value">{weakest.label}</span>
@@ -116,6 +117,27 @@ export default async function HealthPage(props: PageProps<"/salute">) {
               <p className="chart-note">Basta una di queste, da sola (a parità del resto):</p>
               <ul className="steps">
                 {health.next.map((n) => (
+                  <li key={n.key}>
+                    <IconBubble name={ICON[n.key]} tone="s1" />
+                    <span>
+                      <strong>{HEALTH_LABELS[n.key]}:</strong> {n.text}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {health.plan && (
+            <section className="card chart-card">
+              <div className="chart-title">Verso {health.nextScore}, a piccoli passi</div>
+              <p className="chart-note">
+                {health.plan.enough
+                  ? "Nessuna cosa da sola basta senza esagerare: queste insieme sì, in un anno."
+                  : "In un anno non ci arrivi, ma questi passi insieme ti ci avvicinano."}
+              </p>
+              <ul className="steps">
+                {health.plan.steps.map((n) => (
                   <li key={n.key}>
                     <IconBubble name={ICON[n.key]} tone="s1" />
                     <span>

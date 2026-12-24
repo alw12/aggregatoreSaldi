@@ -91,5 +91,5 @@ export async function setCatRule(key: string, category: CategoryKey | null): Pro
 /** Opzioni di categorizzazione: rate dei debiti, correzioni a mano e regole con i jolly. */
 export async function loadCatOpts(debts: Debt[]): Promise<CatOpts> {
   const [rules, patterns, marks] = await Promise.all([listCatRules().catch(() => ({})), listPatterns().catch(() => []), listSubMarks()]);
-  return { installments: debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules, patterns };
+  return { installments: debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules, patterns, closed: closedSubs(marks) };
 }

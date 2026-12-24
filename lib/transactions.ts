@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { EbError, getTransactions, type PsuHeaders, type Transaction } from "./eb";
 import { listSessions, kv } from "./store";
+import { learnHome } from "./categories";
 import { classifyMove, ownPattern, pairArrivals, type MoveInfo, type Movement } from "./flows";
 import { applyLoanPayments } from "./debts";
 import { recordDeductions } from "./deductions-store";
@@ -199,7 +200,7 @@ async function readMovements(psu: PsuHeaders | null): Promise<MovementsResult> {
   const manual = manualMoves.filter((m) => m.date >= loadFrom).map(asMovement);
   // I file della banca caricati a mano, senza quello che la banca ha già dato
   const imported = classifyImported(await importedMoves([...lists.flat(), ...manual], loadFrom, daysAgo(0), imports).catch(() => []), sessions, ownIbans);
-  const moves = markWithdrawals(pairArrivals([...lists.flat(), ...manual, ...imported]), atm).sort((a, b) => b.date.localeCompare(a.date));
+  const moves = learnHome(markWithdrawals(pairArrivals([...lists.flat(), ...manual, ...imported]), atm).sort((a, b) => b.date.localeCompare(a.date)));
   // Gli importati sono storia vecchia: non scalano debiti, non fanno partire avvisi e non chiudono crediti
   const live = imported.length ? moves.filter((m) => !m.imported) : moves;
   // Le rate dei prestiti con "scala in automatico" vengono tolte dal debito appena compaiono

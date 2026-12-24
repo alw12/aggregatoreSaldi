@@ -1,6 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getDeduction, removeDeduction, saveDeduction } from "@/lib/deductions-store";
 import { parseNumber } from "@/lib/parse";
+import { addManualMove } from "@/lib/add-move";
+import { getManualAccount } from "@/lib/manual";
+import { listDebts } from "@/lib/debts";
+import { loadCatOpts } from "@/lib/cat-store";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -26,6 +30,8 @@ export async function POST(request: NextRequest) {
   }
 
   if (action === "add") {
+    const paid = String(form.get("paid") ?? "");
+    const accountId = String(form.get("account") ?? "");
     const date = String(form.get("date") ?? "");
     const party = String(form.get("party") ?? "").trim().slice(0, 80);
     const amount = parseNumber(form.get("amount"));
@@ -33,7 +39,16 @@ export async function POST(request: NextRequest) {
     if (!DATE_RE.test(date) || Number.isNaN(Date.parse(date))) return back(year, { error: "Data non valida" });
     if (!party) return back(date.slice(0, 4), { error: "Scrivi a chi hai pagato" });
     if (amount === null || Number.isNaN(amount) || amount <= 0) return back(date.slice(0, 4), { error: "Importo non valido" });
-    await saveDeduction({ id: `m:${crypto.randomUUID()}`, date, amount, party, type, source: "manuale", excluded: false });
+    await saveDeduction({ id: `m:${crypto.randomUUID()}`, date, amount, party, type, source: "manuale", excluded: false, ...(paid === "contanti" || paid === "tracciabile" ? { paid } : {}) });
+    // La stessa spesa anche tra i movimenti, così entra in budget e report (solo se nessuna banca collegata la legge)
+    if (form.get("move") === "1") {
+      try {
+        const account = accountId ? await getManualAccount(accountId) : null;
+        await addManualMove({ date, amount: -amount, party, kind: "out", account, updateBalance: !!account, category: "salute", twice: false }, () => listDebts().then(loadCatOpts));
+      } catch (e) {
+        return back(date.slice(0, 4), { error: `Salvata per il 730, ma non tra i movimenti: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200) });
+      }
+    }
     return back(date.slice(0, 4), { ok: "1" });
   }
   return back(year, { error: "Azione non valida" });

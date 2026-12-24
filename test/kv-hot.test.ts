@@ -32,8 +32,8 @@ beforeEach(async () => {
 
 describe("copie su Redis dei dati di ogni giorno", () => {
   it("quali: quelli di ogni apertura sì, quelli rari e quelli che scadono no", () => {
-    for (const k of ["saldi:sessions", "saldi:bal:abc", "saldi:bal:refreshAt", "saldi:budget", "saldi:history", "saldi:txa:u:2026", "saldi:txa:u:2025"]) expect(isHot(k, 2026), k).toBe(true);
-    for (const k of ["saldi:txa:u:2024", "saldi:txa:deep:u", "saldi:payslips", "saldi:payslip-pdf:2026-01", "saldi:receipt-photo:1", "saldi:profile:photo", "saldi:passkeys", "saldi:bal:lock:x", "saldi:tx:u"])
+    for (const k of ["saldi:sessions", "saldi:bal:abc", "saldi:bal:refreshAt", "saldi:budget", "saldi:history", "saldi:txa:u:2026", "saldi:txa:u:2025", "saldi:payslips"]) expect(isHot(k, 2026), k).toBe(true);
+    for (const k of ["saldi:txa:u:2024", "saldi:txa:deep:u", "saldi:payslip-pdf:2026-01", "saldi:receipt-photo:1", "saldi:profile:photo", "saldi:passkeys", "saldi:bal:lock:x", "saldi:tx:u"])
       expect(isHot(k, 2026), k).toBe(false);
   });
   it("la seconda lettura non tocca Postgres, anche per i valori assenti", async () => {

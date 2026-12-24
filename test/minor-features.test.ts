@@ -13,7 +13,7 @@ describe("buoni pasto", () => {
   it("accrediti il 27 di ogni mese dopo il giorno del saldo", () => {
     expect(creditDates(settings, "2026-12-12")).toEqual(["2026-10-27", "2026-11-27"]);
     expect(creditDates({ ...settings, since: "2026-10-27" }, "2026-12-12")).toEqual(["2026-11-27"]);
-    expect(nextCreditDate(settings, "2026-12-12")).toBe("2026-12-27");
+    expect(nextCreditDate(settings, "2026-12-12")).toBe("2026-12-24"); // il 27 è domenica, 25 e 26 festa
     expect(nextCreditDate(settings, "2026-12-27")).toBe("2027-01-27");
   });
 

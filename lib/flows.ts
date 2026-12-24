@@ -16,12 +16,17 @@ export type Movement = {
   info?: MoveInfo;
   /** Solo nei movimenti per le analisi (analysis.ts): importo vero sul conto, quando `amount` è la tua quota netta. */
   gross?: number;
+  /** Solo nei movimenti per le analisi: le sue etichette e la categoria che gli danno (tag-store.ts). */
+  tags?: string[];
+  category?: string;
   /** Solo nei movimenti per le analisi: spesa una tantum (regali, viaggi…), fuori da medie, spesa abituale e avvisi. */
   oneOff?: boolean;
   /** Messo da parte su un tuo conto collegato (bonifico "per accantonamento"): i soldi restano nella liquidità. */
   toOwn?: true;
   /** Per un bonifico a un tuo conto: il giorno in cui arriva sull'altro conto (`pairArrivals`), se diverso. */
   arrived?: string;
+  /** Bonifico a chi incassa l'affitto o altre spese di casa, saputo da un'altra causale (`learnHome`). */
+  home?: true;
   /** Scritto a mano (manual-moves.ts), non letto da una banca. */
   manual?: true;
   /** Arrivato da un file della banca caricato a mano (import-moves.ts). */
@@ -186,7 +191,7 @@ export function ownPattern(bank: string, banks: string[], labels: string[]): Reg
   // BancoPosta compare anche come "Poste"
   if (banks.some((b) => b !== bank && /bancoposta|poste/i.test(b))) others.push("Poste", "BancoPosta");
   const names = labels.filter((l) => /^\p{L}+(?: \p{L}+)+$/u.test(l.trim()) && !GENERIC.test(l)).map((l) => l.trim());
-  // Le banche scrivono il nome anche al contrario ("STAPANE ALESSANDRO" sul bonifico ricevuto da BBVA)
+  // Le banche scrivono il nome anche al contrario ("ROSSI MARIO" sul bonifico ricevuto da BBVA)
   for (const n of [...names]) {
     const words = n.split(" ");
     if (words.length === 2) names.push(`${words[1]} ${words[0]}`);

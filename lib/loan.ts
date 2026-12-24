@@ -1,7 +1,7 @@
 /**
  * Prestiti con il contratto in mano: piano d'ammortamento alla francese rata per rata, TAN e TAEG ricavati
  * da capitale, durata e rata, costo reale con la polizza finanziata, stato a oggi e simulatore di
- * estinzione anticipata. Logica pura (testata in loan.test.ts, con il prestito Compass come caso vero).
+ * estinzione anticipata. Logica pura (testata in loan.test.ts).
  */
 
 const r2 = (n: number) => Math.round(n * 100) / 100;

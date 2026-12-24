@@ -58,7 +58,7 @@ const RULES: [CategoryKey, RegExp][] = [
   // Costi della banca: canone, commissioni, bolli, spese di tenuta e prelievi (prima di tutto: "COMMISSIONI BONIFICO A Mario" non è Mario)
   ["banca", BANK_COST],
   ["rate", /finanziament|prestito|\brata\b|\brate\b|mutuo|\bagos\b|findomestic|compass|cofidis|santander|fca ?bank|ca auto ?bank|stellantis fin|volkswagen (bank|fin)|bmw bank|mercedes.?benz (bank|fin)|toyota fin|renault (bank|fin)|ycredit|klarna|scalapay|pagodil/i],
-  ["casa", /laundry|lavanderi|guerrieri|alpsim|utenze|\benel\b|\ba2a\b|\biren\b|\bhera\b|edison|\be\.?on\b|sorgenia|\bacea\b|illumia|octopus|plenitude|servizio elettrico|acquedott|\btari\b|condomin|affitto|locazion|\btim\b|telecom|vodafone|wind ?tre|iliad|fastweb|ho\.? ?mobile|very mobile|\bkena\b|\bsky\b|linkem|eolo\b/i],
+  ["casa", /laundry|lavanderi|alpsim|utenze|\benel\b|\ba2a\b|\biren\b|\bhera\b|edison|\be\.?on\b|sorgenia|\bacea\b|illumia|octopus|plenitude|servizio elettrico|acquedott|\btari\b|condomin|affitto|locazion|\btim\b|telecom|vodafone|wind ?tre|iliad|fastweb|ho\.? ?mobile|very mobile|\bkena\b|\bsky\b|linkem|eolo\b/i],
   ["abbonamenti", /netflix|spotify|disney|prime video|amazon prime|apple\.com|itunes|icloud|google (one|storage|play)|youtube|\bdazn\b|now ?tv|chatgpt|openai|anthropic|claude\.ai|patreon|xbox|playstation|nintendo|audible|microsoft|adobe|dropbox|palestra|\bgym\b|fitness|mcfit|virgin active/i],
   ["spesa", /micasa|ne\. ?group|goodgame|tosano|\bcrf\b|esselunga|unicoop|\bcoop\b|conad|carrefour|\blidl\b|eurospin|\bpam\b|despar|\baldi\b|\bpenny\b|\bmd\b|\biper|tigros|bennet|famila|\bsimply\b|\bcrai\b|todis|naturasi|supermerc|\bmarket\b|alimentari|\bsigma\b|\bunes\b|il gigante|panific|macelleri|ortofrutt|\bdok\b|\bdeco\b|in'?s mercato/i],
   ["ristoranti", /mpr srl|\bd303\b|corciulo|\bbim\b|\btonga\b|food concept|\btps\b|falco srl|qodeup|mezzadria|doppio senso|dispensa emilia|buffet|food kiosk|arancin|patate|martinucci|neretum|\bads\b|maglione|breasy|\bapp br\b|parthenope|ai banchi|\bcaf[eéè]\b|ristorant|pizzeri|trattoria|osteria|\bbar\b|caff[eè]|pasticceri|gelateri|sushi|kebab|burger|mc ?donald|\bkfc\b|starbucks|autogrill|deliveroo|glovo|just ?eat|uber ?eats|\bpoke\b|bistrot|\bpub\b|birreri|tavola calda|rosticceri|piadineri/i],
@@ -117,7 +117,9 @@ export function patternMatches(rule: Pick<PatternRule, "pattern" | "field" | "si
 }
 
 /** Categoria di un'uscita. */
-export function categorize(m: Pick<Movement, "party" | "amount" | "currency"> & { date?: string; info?: Movement["info"] }, opts: CatOpts = {}): CategoryKey {
+export function categorize(m: Pick<Movement, "party" | "amount" | "currency"> & { date?: string; info?: Movement["info"]; category?: string; home?: true }, opts: CatOpts = {}): CategoryKey {
+  // La categoria della sua etichetta: riguarda proprio questo movimento, vale più delle regole per negozio
+  if (m.category && m.category in CATEGORIES) return m.category as CategoryKey;
   const rule = opts.rules?.[partyKey(m.party)];
   if (rule && rule in CATEGORIES) return rule;
   // Un bonifico istantaneo non ha controparte: la regola vale per chi lo riceve, comunque sia scritto il nome
@@ -129,7 +131,21 @@ export function categorize(m: Pick<Movement, "party" | "amount" | "currency"> & 
   for (const [key, re] of RULES) if (re.test(m.party)) return key;
   // Un bonifico a una persona: lo dice la causale
   if (HOME_TRANSFER.test(m.info?.text ?? "") && payeeOf(m)) return "casa";
+  if (m.home) return "casa";
   return "altro";
+}
+
+/**
+ * Chi incassa l'affitto: se in almeno un bonifico la causale lo dice, valgono anche gli altri allo stesso nome, dove
+ * la banca scrive solo il mese o niente. Così non serve nessun nome nelle regole.
+ */
+export function learnHome(moves: Movement[]): Movement[] {
+  const payees = [...new Set(moves.flatMap((m) => (m.amount < 0 && HOME_TRANSFER.test(`${m.party} ${m.info?.text ?? ""}`) ? [payeeOf(m)] : [])).filter((p) => p !== null))].map((p) => partyKey(p)).filter(Boolean);
+  if (!payees.length) return moves;
+  return moves.map((m) => {
+    const p = m.amount < 0 ? payeeOf(m) : null;
+    return p && payees.some((k) => sameKey(k, partyKey(p))) ? { ...m, home: true as const } : m;
+  });
 }
 
 /** Categoria che darebbero le sole regole automatiche, per mostrare cosa cambia una correzione. */

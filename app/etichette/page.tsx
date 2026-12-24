@@ -9,7 +9,8 @@ import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
 import { listDebts } from "@/lib/debts";
 import { loadCatOpts } from "@/lib/cat-store";
-import { listOneOffTags, loadTagStore } from "@/lib/tag-store";
+import { listOneOffTags, listTagCategories, loadTagStore } from "@/lib/tag-store";
+import { CATEGORIES, categoryKeys } from "@/lib/categories";
 import { resolveTags, sameTag, tagSummaries, type TagSummary } from "@/lib/tags";
 import { isOneOffTag, ONE_OFF_TAG, STORNO_DAYS, STORNO_TAG } from "@/lib/analysis";
 import { displayParty } from "@/lib/party";
@@ -37,6 +38,7 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).trim() : "");
   let list: TagSummary[] = [];
   let oneOff: string[] = [];
+  let tagCats: Record<string, string> = {};
   let trip: Trip | null = null;
   let tripSum: TripSummary | null = null;
   const today = todayRome();
@@ -53,6 +55,7 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
         ]);
         list = tagSummaries(data.moves, resolveTags(data.moves, store), cat);
         oneOff = await listOneOffTags().catch(() => []);
+        tagCats = await listTagCategories();
         trip = await getTrip();
         if (trip) tripSum = tripSummary(data.moves, trip, today);
       }
@@ -202,6 +205,24 @@ export default async function TagsPage({ searchParams }: PageProps<"/etichette">
               <Link href={`/movimenti?etichetta=${encodeURIComponent(sel.name)}`}>Apri in Movimenti</Link> per togliere o aggiungere l’etichetta.
             </p>
           </section>
+
+          <AddFold title="Categoria dell’etichetta" open={!!tagCats[sel.name.toLocaleLowerCase("it")]}>
+            <form className="form-grid" method="post" action="/api/tags">
+              <input type="hidden" name="action" value="category" />
+              <input type="hidden" name="tag" value={sel.name} />
+              <label>
+                Le spese con questa etichetta vanno in
+                <select name="category" defaultValue={tagCats[sel.name.toLocaleLowerCase("it")] ?? ""}>
+                  <option value="">— decide il negozio —</option>
+                  {categoryKeys().map((k) => (
+                    <option key={k} value={k}>{CATEGORIES[k].label}</option>
+                  ))}
+                </select>
+              </label>
+              <p className="form-hint">Vale in budget, report e medie. Le etichette con la parola “auto” entrano anche nel costo dell’auto.</p>
+              <button className="btn btn-primary" type="submit">Salva</button>
+            </form>
+          </AddFold>
 
           <AddFold title="Rinomina o elimina l’etichetta" open={false}>
             <form className="form-grid" method="post" action="/api/tags">

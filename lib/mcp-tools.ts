@@ -22,7 +22,7 @@ import { periodEnd, periodOf, periodStart, type PeriodCfg } from "./period";
 import { monthsUntil } from "./pension-calc";
 import { publicPensionNet } from "./pension-tax";
 import { listPayslips } from "./payslip-store";
-import { employerPension, pensionInflow, regularSlips } from "./payslip";
+import { employerPension, grossLooksDoubled, pensionInflow, usualNet } from "./payslip";
 import { subscriptions } from "./subscriptions";
 import { calendarFor, listDeadlines } from "./deadline-store";
 import { daysUntil, isSaving, repeatLabel } from "./deadlines";
@@ -736,6 +736,8 @@ export function buildTools(): Tool[] {
         const o = await ctx.overview();
         const [weights, history] = await Promise.all([getWeights(), healthHistory()]);
         const h = healthScore(healthInput(o, ctx.today), weights);
+        // Il mese in corso vale il voto di adesso, non quello salvato stamattina
+        const current = periodOf(ctx.today, await ctx.period());
         return {
           voto: h.score,
           prossimo_punto: h.nextScore,
@@ -749,7 +751,11 @@ export function buildTools(): Tool[] {
             obiettivo: p.target,
           })),
           cosa_ti_porta_al_prossimo_punto: h.next.map((n) => ({ componente: n.key, azione: n.text })),
-          andamento: history.slice(-12).map((m) => ({ mese: m.month, voto: m.score })),
+          // Quando nessun passo da solo è alla portata: piccoli passi da fare insieme
+          piano: h.plan ? { basta: h.plan.enough, passi: h.plan.steps.map((n) => ({ componente: n.key, azione: n.text })) } : null,
+          componenti_calcolate: `${h.known} su ${h.parts.length}`,
+          dati_mancanti: h.parts.filter((p) => p.missing).map((p) => p.label),
+          andamento: history.slice(-12).map((m) => ({ mese: m.month, voto: m.month === current ? h.score : m.score })),
           pesi: weights,
         };
       },
@@ -823,7 +829,7 @@ export function buildTools(): Tool[] {
         const birthDate = settings.birthDate ?? slips.findLast((x) => x.birthDate)?.birthDate ?? null;
         const retireMonth = retirementMonth(birthDate, settings.retireAge, p?.from ?? null);
         const pr = retireMonth ? projectPension(funds, retireMonth, ctx.today) : null;
-        const netToday = regularSlips(slips).at(-1)?.net ?? null;
+        const netToday = usualNet(slips);
         // Come la pagina Pensione: netto INPS più rendita del fondo nello scenario intermedio, tassata a parte
         const scenario = (label: string, from: string, monthly: number) => {
           const x = projectPension(funds, from, ctx.today);
@@ -869,6 +875,8 @@ export function buildTools(): Tool[] {
             versamento_mensile: r2n(f.monthly),
             // Versamenti mensili sommati da soli dopo l'ultimo valore inserito: valore e versato sono una stima finché non lo si aggiorna
             versamenti_stimati: f.payments,
+            // Già trattenuti nei cedolini usciti dopo quella data (tredicesima compresa), compresi in valore e versato
+            in_arrivo: r2(f.pending),
             valore_da_estratto_conto: r2(f.value),
             valore_al: f.asOf ?? f.updatedAt.slice(0, 10),
             nota: f.note,
@@ -881,7 +889,7 @@ export function buildTools(): Tool[] {
       name: "stipendio",
       title: "Stipendio",
       description:
-        "Cedolini caricati dall'utente (PDF letti, solo i numeri): per mese (`tipo` dice se è la tredicesima o la quattordicesima, un cedolino a parte nello stesso mese di quello normale) azienda e sede, data di assunzione, banca dell'accredito, netto, lordo, IRPEF, INPS, addizionali, buoni pasto (importo, numero e valore del singolo buono se indicati), fondo pensione (tua quota, azienda, TFR), TFR maturato, ferie e permessi residui in ore.",
+        "Cedolini caricati dall'utente (PDF letti, solo i numeri): per mese (`tipo` dice se è la tredicesima o la quattordicesima, un cedolino a parte nello stesso mese di quello normale) azienda e sede, data di assunzione, banca dell'accredito, netto, lordo, IRPEF, INPS, addizionali, buoni pasto (importo, numero e valore del singolo buono se indicati), fondo pensione (tua quota, azienda, TFR), TFR maturato, ferie e permessi residui in ore. `lordo_da_verificare` true: il lordo letto è circa il doppio di quello vero (anticipo contato due volte), il netto è giusto.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const slips = await listPayslips();
@@ -903,7 +911,8 @@ export function buildTools(): Tool[] {
             fondo_pensione: { tua_quota: r2(p.pensionEmployee), azienda: r2n(employerPension(p)), tfr: p.tfrToFund ? r2n(p.tfrMonth) : 0, totale: r2(pensionInflow(p)) },
             buoni_pasto: p.mealVouchers ? { totale: r2(p.mealVouchers), numero: p.mealVoucherCount ?? null, valore_unitario: r2n(p.mealVoucherValue ?? null) } : null,
             tfr_mese: r2n(p.tfrMonth),
-            tfr_maturato_totale: r2((p.tfrPriorYears ?? 0) + (p.tfrYear ?? 0)),
+            tfr_maturato_totale: p.tfrPriorYears === null && p.tfrYear === null ? null : r2((p.tfrPriorYears ?? 0) + (p.tfrYear ?? 0)),
+            lordo_da_verificare: grossLooksDoubled(p),
             imponibile_fiscale_anno: r2n(p.taxableYear),
             ferie_ore: p.leaveHours,
             rol_ore: p.rolHours,

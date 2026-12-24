@@ -2,11 +2,11 @@
 
 import type { Movement } from "./flows";
 import type { CatRules } from "./categories";
-import { isInstallment } from "./loan-payments";
+import { installmentDebits, isInstallment } from "./loan-payments";
 import { partyKey } from "./party";
 import { completeMonths } from "./budget";
 
-export type CarPart = "rata" | "carburante" | "pedaggi" | "parcheggi" | "manutenzione" | "assicurazione" | "bollo";
+export type CarPart = "rata" | "carburante" | "pedaggi" | "parcheggi" | "manutenzione" | "assicurazione" | "bollo" | "altro";
 
 /** Colore fisso per voce (--c1…--c8): la rata ha il rosso di "Rate e prestiti", il carburante l'acqua di "Trasporti". */
 export const CAR_PARTS: Record<CarPart, { label: string; color: number }> = {
@@ -17,6 +17,7 @@ export const CAR_PARTS: Record<CarPart, { label: string; color: number }> = {
   manutenzione: { label: "Manutenzione e gomme", color: 4 },
   assicurazione: { label: "Assicurazione", color: 5 },
   bollo: { label: "Bollo", color: 2 },
+  altro: { label: "Altro con l’etichetta auto", color: 6 },
 };
 
 // L'ordine conta: "Unipol" è il Telepass (UnipolMove), l'assicurazione si riconosce dalla parola
@@ -41,10 +42,11 @@ export const EMPTY_CAR: CarSettings = { loanId: null, annual: {}, kmYear: null }
 export function carPart(m: Movement, installment: number | null, rules: CatRules = {}): CarPart | null {
   if (m.kind !== "out" || m.currency !== "EUR" || m.amount >= 0) return null;
   if (installment && isInstallment(m, installment)) return "rata";
+  const tagged = (m.tags ?? []).some((t) => /\b(auto|macchina)\b/i.test(t));
   const rule = rules[partyKey(m.party)];
-  if (rule && rule !== "trasporti") return null;
+  if (!tagged && rule && rule !== "trasporti") return null;
   for (const [part, re] of RULES) if (re.test(m.party)) return part;
-  return null;
+  return tagged ? "altro" : null;
 }
 
 export type CarLine = {
@@ -75,11 +77,12 @@ export function carCost(moves: Movement[], today: string, settings: CarSettings,
   const full = new Set(completeMonths(moves, month).slice(-3));
   const installment = loan && loan.amount > 0 ? loan.installment : null;
   const byPart = new Map<CarPart, Movement[]>();
+  const debits = new Set(installment ? installmentDebits(moves, installment) : []);
   let thisMonth = 0;
   for (const m of moves) {
     const ym = m.date.slice(0, 7);
     if (!full.has(ym) && ym !== month) continue;
-    const part = carPart(m, installment, rules);
+    const part = debits.has(m) ? "rata" : carPart(m, installment, rules);
     if (!part) continue;
     byPart.set(part, [...(byPart.get(part) ?? []), m]);
     if (ym === month && m.date <= today) thisMonth -= m.amount;

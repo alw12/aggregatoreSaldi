@@ -5,7 +5,7 @@ import { Delta } from "@/app/delta";
 import { Icon } from "@/app/icons";
 import { HeroCard, RowFold, StackBar } from "@/app/screen-ui";
 import { TrendChart } from "@/app/trend-chart";
-import { byEmployer, employerPension, extraOfId, findCredit, payslipId, pensionInflow, prettyName, regularSlips, type Payslip } from "@/lib/payslip";
+import { byEmployer, employerPension, extraOfId, findCredit, grossLooksDoubled, payslipId, pensionInflow, prettyName, regularSlips, type Payslip } from "@/lib/payslip";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore, listSessions } from "@/lib/store";
 import { loadMovements } from "@/lib/transactions";
@@ -340,7 +340,7 @@ export default async function SalaryPage({ searchParams }: PageProps<"/stipendio
                     }
                   >
                     <div>
-                      Lordo <strong>{eur(p.gross)}</strong> · IRPEF <strong>{eur(p.irpef ?? 0)}</strong> · INPS <strong>{eur(p.inps)}</strong>
+                      Lordo <strong>{eur(p.gross)}</strong>{grossLooksDoubled(p) && " (sembra contato due volte: ricarica il PDF)"} · IRPEF <strong>{eur(p.irpef ?? 0)}</strong> · INPS <strong>{eur(p.inps)}</strong>
                       {p.mealVouchers ? <> · buoni pasto <strong>{eur(p.mealVouchers)}</strong></> : null}
                     </div>
                     {(when || where) && (

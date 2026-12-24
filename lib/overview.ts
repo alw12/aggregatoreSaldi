@@ -25,6 +25,7 @@ import { listSubMarks } from "./extras-store";
 import { closedSubs } from "./sub-reminders";
 import { listGoals } from "./goal-store";
 import type { Goal } from "./goals";
+import { getPayslipSettings, listPayslips } from "./payslip-store";
 import { getAtm } from "./withdrawal-store";
 
 /** Tutti i dati dell'app in una volta, con gli stessi totali della Panoramica. */
@@ -90,7 +91,7 @@ export type Overview = {
 };
 
 export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Promise<Overview> {
-  const [banks, portfolio, bonds, cards, manualList, history, { moves, debts }, beni, budget, catRules, pensionFunds, publicPension, catPatterns, prefs, marks, goals, atm] = await Promise.all([
+  const [banks, portfolio, bonds, cards, manualList, history, { moves, debts }, beni, budget, catRules, pensionFunds, publicPension, catPatterns, prefs, marks, goals, atm, slips, payslipSettings] = await Promise.all([
     loadDashboard(psu, opts),
     loadPortfolio().then(
       (holdings) => ({ holdings, error: null }),
@@ -114,6 +115,8 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
     listSubMarks(),
     listGoals().catch(() => [] as Goal[]),
     getAtm(),
+    listPayslips().catch(() => []),
+    getPayslipSettings().catch(() => ({ pensionFundId: null })),
   ]);
   const manual = orderManual(manualList, prefs);
 
@@ -135,7 +138,7 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
   const withCost = portfolio.holdings.filter((h) => h.gain !== null);
   const bondsValue = sum(bonds, (b) => b.value);
   const beniValue = sum(beni, (p) => p.value);
-  const funds = pensionFunds.map((f) => fundView(f, date));
+  const funds = pensionFunds.map((f) => fundView(f, date, f.id === payslipSettings.pensionFundId ? slips : []));
   const pension = summarizeFunds(funds);
   const cardsDebt = sum(cards, (c) => c.balance);
   // Con il contratto conta il capitale residuo, non la somma delle rate che mancano (dentro ci sono gli interessi futuri)

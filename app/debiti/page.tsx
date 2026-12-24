@@ -141,7 +141,7 @@ export default async function DebtsPage({ searchParams }: PageProps<"/debiti">) 
               <p className="form-hint">Li trovi nel SECCI o nel contratto. Con questi calcolo il piano rata per rata, il capitale residuo vero e il costo effettivo; l’importo sopra può restare la somma delle rate (se lo lasci vuoto lo calcolo io).</p>
               <label>
                 Capitale finanziato in € (compresa la polizza)
-                <input name="loanCapital" inputMode="decimal" placeholder="es. 10.200" defaultValue={editing?.loan ? it(editing.loan.capital) : undefined} />
+                <input name="loanCapital" inputMode="decimal" placeholder="es. 8.000" defaultValue={editing?.loan ? it(editing.loan.capital) : undefined} />
               </label>
               <label>
                 Durata in mesi
@@ -149,7 +149,7 @@ export default async function DebtsPage({ searchParams }: PageProps<"/debiti">) 
               </label>
               <label>
                 Rata base in € (capitale + interessi)
-                <input name="loanInstallment" inputMode="decimal" placeholder="es. 276,82" defaultValue={editing?.loan ? it(editing.loan.installment) : undefined} />
+                <input name="loanInstallment" inputMode="decimal" placeholder="es. 215" defaultValue={editing?.loan ? it(editing.loan.installment) : undefined} />
               </label>
               <label>
                 Spese d’incasso per rata in €

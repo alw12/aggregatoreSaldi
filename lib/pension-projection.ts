@@ -46,7 +46,7 @@ export function projectPension(funds: PensionFundView[], retireMonth: string, to
   if (!active.length) return null;
   const months = monthsBetween(today, retireMonth);
   const capital = active.reduce((s, f) => s + f.current, 0);
-  const monthly = active.reduce((s, f) => s + (f.monthly ?? 0), 0);
+  const monthly = active.reduce((s, f) => s + (f.monthly ?? 0) + (f.extraYear ?? 0) / 12, 0);
   const deflator = (1 + INFLATION) ** (months / 12);
   return {
     retireMonth,

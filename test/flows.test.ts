@@ -20,28 +20,28 @@ describe("movimenti", () => {
     expect(classify(-1, "To Conto deposito senza vincoli", null, own)).toBe("invest");
   });
   it("addebito diretto a tuo nome = broker che preleva; commissioni = spese; nome al contrario = tuo conto", () => {
-    const own = ownPattern("BancoPosta", ["BancoPosta", "Revolut", "BBVA"], ["Conto Corrente BancoPosta", "Alessandro Stapane"]);
+    const own = ownPattern("BancoPosta", ["BancoPosta", "Revolut", "BBVA"], ["Conto Corrente BancoPosta", "Mario Rossi"]);
     const none = new Set<string>();
-    expect(classify(-50, "DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) Alessandro Stapane CID.DE63MUC00001787612", null, none, own)).toBe("invest");
-    expect(classify(-0.4, "COMMISSIONI DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) Alessandro Stapane CID.DE63MU", null, none, own)).toBe("out");
-    expect(classify(-1, "COMMISSIONI BONIFICO A Alessandro Stapane TRN EA26", null, none, own)).toBe("out");
-    expect(classify(-100, "BONIFICO SEPA A Alessandro Stapane TRN EA26", null, none, own)).toBe("internal");
-    expect(classify(-9.95, "DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) FASTWEB SpA CID.IT83", null, none, own)).toBe("out");
-    const bbva = ownPattern("BBVA", ["BancoPosta", "Revolut", "BBVA"], ["CONTO BBVA", "Alessandro Stapane"]);
-    expect(classify(100, "STAPANE ALESSANDRO", null, none, bbva)).toBe("internal");
+    expect(classify(-50, "DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) Mario Rossi CID.DE00ZZZ00000000001", null, none, own)).toBe("invest");
+    expect(classify(-0.4, "COMMISSIONI DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) Mario Rossi CID.DE00ZZ", null, none, own)).toBe("out");
+    expect(classify(-1, "COMMISSIONI BONIFICO A Mario Rossi TRN EA26", null, none, own)).toBe("out");
+    expect(classify(-100, "BONIFICO SEPA A Mario Rossi TRN EA26", null, none, own)).toBe("internal");
+    expect(classify(-9.95, "DOMICILIAZIONE (ADDEBITO DIRETTO SEPA) FASTWEB SpA CID.IT00", null, none, own)).toBe("out");
+    const bbva = ownPattern("BBVA", ["BancoPosta", "Revolut", "BBVA"], ["CONTO BBVA", "Mario Rossi"]);
+    expect(classify(100, "ROSSI MARIO", null, none, bbva)).toBe("internal");
   });
   it("bonifico a te stesso per accantonamento = messo da parte, una volta sola", () => {
-    const own = ownPattern("BancoPosta", ["BancoPosta", "Revolut", "BBVA"], ["Conto Corrente BancoPosta", "Alessandro Stapane"]);
+    const own = ownPattern("BancoPosta", ["BancoPosta", "Revolut", "BBVA"], ["Conto Corrente BancoPosta", "Mario Rossi"]);
     const ibans = new Set(["IT43X0000000000000000009809"]);
     // La causale tagliata a 80 caratteri nel nome, intera nel testo
-    const party = "BONIFICO SEPA A Alessandro Stapane TRN EA26112691522694481600079660IT per accant";
+    const party = "BONIFICO SEPA A Mario Rossi TRN EA26112691522694481600079660IT per accant";
     expect(classify(-100, party, null, ibans, own, `${party}onamento`)).toBe("invest");
-    expect(classify(-100, "BONIFICO SEPA A Alessandro Stapane", null, ibans, own, "per accantonamento")).toBe("invest");
-    expect(classify(-100, "Alessandro Stapane", "IT43 X000 0000 0000 0000 0009 809", ibans, own, "risparmio")).toBe("invest");
-    expect(classify(-1, "COMMISSIONI BONIFICO A Alessandro Stapane", null, ibans, own, "per accantonamento")).toBe("out");
+    expect(classify(-100, "BONIFICO SEPA A Mario Rossi", null, ibans, own, "per accantonamento")).toBe("invest");
+    expect(classify(-100, "Mario Rossi", "IT43 X000 0000 0000 0000 0009 809", ibans, own, "risparmio")).toBe("invest");
+    expect(classify(-1, "COMMISSIONI BONIFICO A Mario Rossi", null, ibans, own, "per accantonamento")).toBe("out");
     // L'arrivo sull'altro conto resta giroconto
-    const bbva = ownPattern("BBVA", ["BancoPosta", "Revolut", "BBVA"], ["CONTO BBVA", "Alessandro Stapane"]);
-    expect(classify(100, "STAPANE ALESSANDRO", null, ibans, bbva, "per accantonamento")).toBe("internal");
+    const bbva = ownPattern("BBVA", ["BancoPosta", "Revolut", "BBVA"], ["CONTO BBVA", "Mario Rossi"]);
+    expect(classify(100, "ROSSI MARIO", null, ibans, bbva, "per accantonamento")).toBe("internal");
     // Le ricariche senza causale restano giroconti
     expect(classify(-100, "PAGAMENTO POS Revolut**1640*", null, ibans, own)).toBe("internal");
   });
@@ -95,8 +95,8 @@ describe("propri conti riconosciuti dal testo", () => {
 });
 
 describe("bonifico a un tuo conto: conta nel giorno in cui arriva", () => {
-  const out = (id: string, date: string, amount = -100): Movement => ({ id, date, amount, currency: "EUR", party: "BONIFICO SEPA A Alessandro Stapane", account: "BancoPosta, Conto", kind: "invest", toOwn: true });
-  const arr = (id: string, date: string, amount = 100, account = "BBVA, CONTO BBVA"): Movement => ({ id, date, amount, currency: "EUR", party: "STAPANE ALESSANDRO", account, kind: "internal" });
+  const out = (id: string, date: string, amount = -100): Movement => ({ id, date, amount, currency: "EUR", party: "BONIFICO SEPA A Mario Rossi", account: "BancoPosta, Conto", kind: "invest", toOwn: true });
+  const arr = (id: string, date: string, amount = 100, account = "BBVA, CONTO BBVA"): Movement => ({ id, date, amount, currency: "EUR", party: "ROSSI MARIO", account, kind: "internal" });
 
   it("prende l'arrivo dello stesso importo su un altro conto entro 5 giorni, uno per bonifico", () => {
     const moves = pairArrivals([out("a", "2026-10-28"), arr("x", "2026-10-29"), out("b", "2026-11-26"), arr("y", "2026-11-27"), out("c", "2026-12-01"), arr("z", "2026-12-01")]);
