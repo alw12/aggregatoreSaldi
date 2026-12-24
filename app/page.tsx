@@ -15,7 +15,7 @@ import { getWeights, healthInput } from "@/lib/health-store";
 import { healthScore } from "@/lib/health";
 import { overviewRunway } from "@/lib/runway-funds";
 import { reportMonths } from "@/lib/report";
-import { periodCfg, periodDay, periodOf } from "@/lib/period";
+import { periodDay, periodOf } from "@/lib/period";
 import { loadMovements } from "@/lib/transactions";
 import { nextInstallment, nextSalary, type NextPay } from "@/lib/next-pay";
 import { getCarSettings } from "@/lib/car-store";
@@ -39,6 +39,7 @@ import { AutoRefresh } from "./auto-refresh";
 import { AllocationBar, BONDS_TAG, HoldingBars } from "./charts";
 import { TrendChart } from "./trend-chart";
 import { Gain, longDate, qty, share, years } from "./detail-format";
+import { overviewPeriod } from "@/lib/pay-period";
 
 export const dynamic = "force-dynamic";
 
@@ -152,7 +153,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const multiBroker = new Set(holdings.map((h) => h.broker)).size > 1;
   const today = todayRome();
   const alerts = computeAlerts(o, today);
-  const per = periodCfg(o.budget);
+  const per = overviewPeriod(o);
   const autonomy = overviewRunway(o, today, per);
   // Come finisce il mese dei conti, se ci sono abbastanza mesi interi di movimenti
   const forecast = o.moves.length ? forecastMonth(o.moves, today, per, plannedInPeriod(deadlines, today, per)) : null;

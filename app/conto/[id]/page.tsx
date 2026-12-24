@@ -15,8 +15,9 @@ import { loadForecast, loadTransfers, thresholdOf } from "@/lib/forecast-store";
 import { todayRome } from "@/lib/history";
 import { loadOverview } from "@/lib/overview";
 import { displayParty } from "@/lib/party";
-import { periodCfg, periodOf } from "@/lib/period";
+import { periodOf } from "@/lib/period";
 import { loadMovements } from "@/lib/transactions";
+import { overviewPeriod } from "@/lib/pay-period";
 
 export const dynamic = "force-dynamic";
 
@@ -60,7 +61,7 @@ export default async function AccountPage(props: PageProps<"/conto/[id]">) {
   const series = eur ? accountSeries(o.days, id, name) : [];
   const changes = [7, 30].map((n) => ({ n, c: seriesChange(series, amount, today, n) }));
   const moves = (moved?.moves ?? o.rawMoves).filter((m) => m.account === name);
-  const per = periodCfg(o.budget);
+  const per = overviewPeriod(o);
   const month = periodOf(today, per);
   const monthMoves = moves.filter((m) => m.currency === currency && m.date <= today && periodOf(m.date, per) === month);
   const income = monthMoves.reduce((s, m) => s + Math.max(0, m.amount), 0);

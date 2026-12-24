@@ -6,9 +6,13 @@
  * dicembre. Con il giorno 1 la chiave è il mese di calendario, come prima.
  */
 
+import { businessDay } from "./bank-days";
+
 export type PeriodCfg = {
   start: number; // giorno del mese in cui comincia il periodo (1-28)
-  weekend: boolean; // se quel giorno cade di sabato o domenica il periodo parte dal venerdì prima
+  weekend: boolean; // se quel giorno le banche sono chiuse (fine settimana o festa) il periodo parte dal giorno lavorativo prima
+  /** Inizi veri, dallo stipendio arrivato (pay-period.ts): chiave del periodo → primo giorno. Gli altri li dà il calendario. */
+  starts?: Record<string, string>;
 };
 
 export const CALENDAR: PeriodCfg = { start: 1, weekend: false };
@@ -35,13 +39,15 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00
 
 const isCalendar = (p: PeriodCfg) => p.start <= 1;
 
-/** Primo giorno del periodo `key`. */
+/** Il giorno scelto del mese in cui comincia il periodo `key`, com'è sul calendario. */
+export const plannedDay = (key: string, p: PeriodCfg) => `${addMonths(key, -1)}-${pad(p.start)}`;
+
+/** Primo giorno del periodo `key`: quello dello stipendio, se è già arrivato; altrimenti quello previsto. */
 export function periodStart(key: string, p: PeriodCfg = CALENDAR): string {
   if (isCalendar(p)) return `${key}-01`;
-  const d = `${addMonths(key, -1)}-${pad(p.start)}`;
-  if (!p.weekend) return d;
-  const wd = new Date(`${d}T00:00:00Z`).getUTCDay();
-  return wd === 6 ? shift(d, -1) : wd === 0 ? shift(d, -2) : d;
+  if (p.starts?.[key]) return p.starts[key];
+  const d = plannedDay(key, p);
+  return p.weekend ? businessDay(d, -1) : d;
 }
 
 /** Ultimo giorno del periodo `key`: il giorno prima dell'inizio del periodo dopo. */
@@ -53,8 +59,9 @@ export function periodEnd(key: string, p: PeriodCfg = CALENDAR): string {
 export function periodOf(date: string, p: PeriodCfg = CALENDAR): string {
   const ym = date.slice(0, 7);
   if (isCalendar(p)) return ym;
-  const next = addMonths(ym, 1);
-  return date >= periodStart(next, p) ? next : ym;
+  // L'inizio può scivolare nel mese prima (il 2 gennaio diventa il 31 dicembre) o in quello dopo (stipendio in ritardo)
+  for (let n = 2; n > -1; n--) if (date >= periodStart(addMonths(ym, n), p)) return addMonths(ym, n);
+  return addMonths(ym, -1);
 }
 
 /** Che giorno del periodo è `date` (il primo giorno è 1). */

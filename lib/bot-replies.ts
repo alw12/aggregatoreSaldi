@@ -17,11 +17,12 @@ import { payoff } from "./finance";
 import { debtOwed } from "./loan";
 import { todayRome } from "./history";
 import { escapeHtml as h, money } from "./spend-notify";
-import { periodCfg, periodName, periodOf, periodRange, periodStart } from "./period";
+import { periodName, periodOf, periodRange, periodStart } from "./period";
 import { previousPeriod } from "./compare";
 import { BACK, COMMANDS, moveKey, type Button } from "./bot-commands";
 import { coachMessage } from "./budget-coach";
 import { defaultYear, reviewYears, yearMessage, yearReview } from "./year-review";
+import { overviewPeriod } from "./pay-period";
 
 export type { Button } from "./bot-commands";
 export { COMMANDS, moveKey, spendButtons } from "./bot-commands";
@@ -55,7 +56,7 @@ const bar = (ratio: number) => {
 };
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-const per = (o: Overview) => periodCfg(o.budget);
+const per = (o: Overview) => overviewPeriod(o);
 /** " · 27 nov – 26 dic" quando il mese dei conti non è quello di calendario. */
 const rangeOf = (o: Overview, key: string) => {
   const r = periodRange(key, per(o));

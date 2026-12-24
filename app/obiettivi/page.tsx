@@ -10,10 +10,11 @@ import { loadOverview, type Overview } from "@/lib/overview";
 import { loadMovements } from "@/lib/transactions";
 import { analysisMoves } from "@/lib/analysis-store";
 import { averageMonth, monthlyFlows, type Movement } from "@/lib/flows";
-import { periodCfg, periodOf } from "@/lib/period";
+import { periodOf } from "@/lib/period";
 import { todayRome } from "@/lib/history";
 import { goalAccounts, goalCurrent, listGoals, type Goal } from "@/lib/goal-store";
 import { goalProgress, type GoalLink } from "@/lib/goals";
+import { overviewPeriod } from "@/lib/pay-period";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +55,7 @@ export default async function GoalsPage({ searchParams }: PageProps<"/obiettivi"
       loadError = e instanceof Error ? e.message : String(e);
     }
   }
-  const per = o ? periodCfg(o.budget) : undefined;
+  const per = o ? overviewPeriod(o) : undefined;
   const avg = o ? averageMonth(monthlyFlows(moves, per), periodOf(today, per)) : null;
   const accounts = o ? goalAccounts(o) : [];
   const editing = editId ? goals.find((g) => g.id === editId) ?? null : null;

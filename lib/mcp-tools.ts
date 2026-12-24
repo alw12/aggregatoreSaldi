@@ -18,7 +18,7 @@ import { summarizeDeductions } from "./deductions";
 import { getCarSettings } from "./car-store";
 import { nextInstallment, nextSalary, type NextPay } from "./next-pay";
 import { EMPTY_CAR, carCost, guessCarLoan } from "./car";
-import { periodCfg, periodEnd, periodOf, periodStart, type PeriodCfg } from "./period";
+import { periodEnd, periodOf, periodStart, type PeriodCfg } from "./period";
 import { monthsUntil } from "./pension-calc";
 import { publicPensionNet } from "./pension-tax";
 import { listPayslips } from "./payslip-store";
@@ -45,6 +45,7 @@ import { mealWallet } from "./meal-wallet";
 import { savingsSummary } from "./savings-log";
 import { SUB_STATUS_LABELS, subMarkKey } from "./sub-reminders";
 import { plannedInPeriod } from "./planned";
+import { overviewPeriod } from "./pay-period";
 
 /**
  * Gli strumenti di lettura del connettore di Claude (quelli che scrivono sono in mcp-write-tools.ts): solo dati già salvati (mai una lettura dalle
@@ -75,7 +76,7 @@ function context() {
     const ov = await overview();
     return catOptsOf(ov);
   };
-  const period = async (): Promise<PeriodCfg> => periodCfg((await overview()).budget);
+  const period = async (): Promise<PeriodCfg> => overviewPeriod(await overview());
   return { overview, catOpts, period, today: todayRome() };
 }
 

@@ -6,11 +6,12 @@ import { averageMonth, monthlyFlows } from "./flows";
 import { loadForecast } from "./forecast-store";
 import { goalCurrent, listGoals } from "./goal-store";
 import type { Overview } from "./overview";
-import { periodCfg, periodOf } from "./period";
+import { periodOf } from "./period";
 import { guessCategory } from "./suggest-category";
 import { escapeHtml as h } from "./spend-notify";
 import { BACK } from "./bot-commands";
 import type { Reply } from "./bot-replies";
+import { overviewPeriod } from "./pay-period";
 
 export type AffordResult = { result: Affordability; category: CategoryKey; accountName: string };
 
@@ -25,7 +26,7 @@ export function purchaseCategory(name: string, o: Overview): CategoryKey {
 export async function checkPurchase(purchase: Purchase, o: Overview, today: string, chosen?: CategoryKey): Promise<AffordResult> {
   const [view, goals] = await Promise.all([loadForecast(o, today), listGoals().catch(() => [])]);
   const category = chosen ?? purchaseCategory(purchase.name, o);
-  const per = periodCfg(o.budget);
+  const per = overviewPeriod(o);
   const limit = o.budget.limits[category];
   const result = affordability({
     purchase,

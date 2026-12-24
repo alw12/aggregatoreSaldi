@@ -3,17 +3,18 @@ import { kv } from "./store";
 import type { Overview } from "./overview";
 import { overviewRunway } from "./runway-funds";
 import { averageMonth, monthlyFlows } from "./flows";
-import { periodCfg, periodOf } from "./period";
+import { periodOf } from "./period";
 import { debtFigures } from "./loan";
 import { payoff } from "./finance";
 import { cleanWeights, healthScore, type HealthInput, type HealthKey, type HealthMonth, type HealthScore, type Weights } from "./health";
+import { overviewPeriod } from "./pay-period";
 
 const KEY = "saldi:health";
 const CFG = "saldi:health:weights";
 
 /** I numeri per il voto, dagli stessi dati della Panoramica. */
 export function healthInput(o: Overview, today: string): HealthInput {
-  const p = periodCfg(o.budget);
+  const p = overviewPeriod(o);
   const rw = overviewRunway(o, today, p);
   const avg = averageMonth(monthlyFlows(o.moves, p), periodOf(today, p));
   const open = o.debts.filter((d) => d.amount > 0);
@@ -55,7 +56,7 @@ export async function healthHistory(): Promise<HealthMonth[]> {
 export async function computeAndStoreHealth(o: Overview, today: string): Promise<{ health: HealthScore; input: HealthInput; month: string }> {
   const input = healthInput(o, today);
   const health = healthScore(input, await getWeights());
-  const month = periodOf(today, periodCfg(o.budget));
+  const month = periodOf(today, overviewPeriod(o));
   const parts = Object.fromEntries(health.parts.map((p) => [p.key, p.score])) as Record<HealthKey, number>;
   // Solo con dati veri: senza movimenti il voto non dice niente
   if (o.moves.length) await kv()?.hset(KEY, { [month]: { month, score: health.score, parts, at: new Date().toISOString() } satisfies HealthMonth }).catch(() => undefined);

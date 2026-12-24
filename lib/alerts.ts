@@ -1,9 +1,10 @@
 import { catOptsOf } from "./categories";
 import type { Overview } from "./overview";
 import { BUDGET_WARN, budgetLines } from "./budget";
-import { periodCfg, periodName, periodOf } from "./period";
+import { periodName, periodOf } from "./period";
 import { accountHref, OVERRIDE_DAYS, shortName } from "./accounts";
 import { findOddities, microCfg } from "./anomalies";
+import { overviewPeriod } from "./pay-period";
 
 /** Qualcosa da sistemare: mostrato in panoramica e inviato come notifica dal job giornaliero. */
 export type Alert = {
@@ -95,7 +96,7 @@ export function computeAlerts(o: Overview, today: string): Alert[] {
   for (const b of o.bonds) if (b.matured) out.push({ key: `bond:${b.id}`, level: "warn", text: `Il buono ${b.name} è scaduto: non frutta più, incassalo.`, href: "/buoni" });
 
   // Budget per categoria: un avviso all'80% e uno quando si supera, una volta al mese ciascuno
-  const per = periodCfg(o.budget);
+  const per = overviewPeriod(o);
   const month = periodOf(today, per);
   const monthName = periodName(month);
   for (const b of budgetLines(o.moves ?? [], o.budget?.limits ?? {}, today, catOptsOf(o), per)) {

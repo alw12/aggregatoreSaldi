@@ -34,14 +34,23 @@ describe("mese dei conti", () => {
     expect(periodLabel("2026-12", P27)).toBe("dicembre (27 nov – 26 dic)");
   });
 
-  it("se il 27 è sabato o domenica il mese parte dal venerdì prima", () => {
-    // 27 dicembre 2026 è domenica: gennaio parte venerdì 25
-    expect(periodStart("2027-01", P27W)).toBe("2026-12-25");
-    expect(periodOf("2026-12-25", P27W)).toBe("2027-01");
-    expect(periodOf("2026-12-24", P27W)).toBe("2026-12");
-    expect(periodEnd("2026-12", P27W)).toBe("2026-12-24");
+  it("se il 27 le banche sono chiuse il mese parte dal giorno lavorativo prima", () => {
+    // 27 dicembre 2026 è domenica, il 26 e il 25 sono festa: gennaio parte giovedì 24
+    expect(periodStart("2027-01", P27W)).toBe("2026-12-24");
+    expect(periodOf("2026-12-24", P27W)).toBe("2027-01");
+    expect(periodOf("2026-12-23", P27W)).toBe("2026-12");
+    expect(periodEnd("2026-12", P27W)).toBe("2026-12-23");
+    // 27 giugno 2026 è sabato: luglio parte venerdì 26
+    expect(periodStart("2026-07", P27W)).toBe("2026-06-26");
     // 27 novembre 2026 è venerdì: nessuno spostamento
     expect(periodStart("2026-12", P27W)).toBe("2026-11-27");
+  });
+
+  it("l'inizio può scivolare nel mese prima", () => {
+    const P2W: PeriodCfg = { start: 2, weekend: true }; // 2 gennaio 2027 è sabato, il 1° è festa
+    expect(periodStart("2027-02", P2W)).toBe("2026-12-31");
+    expect(periodOf("2026-12-31", P2W)).toBe("2027-02");
+    expect(periodOf("2026-12-30", P2W)).toBe("2027-01");
   });
 
   it("impostazione salvata", () => {
