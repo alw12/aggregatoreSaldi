@@ -31,7 +31,7 @@ export const DOCUMENT_REMIND_DAYS = 90;
 
 export const MAX_REMIND_DAYS = 180;
 
-const stepMonths = (d: Pick<Deadline, "repeat" | "years">) => (d.repeat === "monthly" ? 1 : 12 * (d.years ?? 1));
+export const stepMonths = (d: Pick<Deadline, "repeat" | "years">) => (d.repeat === "monthly" ? 1 : 12 * (d.years ?? 1));
 
 export function repeatLabel(repeat: Repeat, years = 1, every = 1): string {
   if (repeat === "monthly" && every > 1) return `ogni ${every} mesi`;

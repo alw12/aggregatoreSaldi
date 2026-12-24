@@ -11,6 +11,9 @@ import { loadOverview, type Overview } from "@/lib/overview";
 import { goalAccounts } from "@/lib/goal-store";
 import { accountHref } from "@/lib/accounts";
 import { loadForecast, thresholdOf, WARN_DAYS, type ForecastView } from "@/lib/forecast-store";
+import { listDeadlines } from "@/lib/deadline-store";
+import { loadYearPlan, spendableOf } from "@/lib/year-store";
+import type { Spendable, YearPlan } from "@/lib/year-plan";
 import { todayRome } from "@/lib/history";
 import { daysUntil } from "@/lib/deadlines";
 import { ONE_OFF, DAILY_WINDOW, type ForecastKind } from "@/lib/forecast";
@@ -21,6 +24,7 @@ const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", c
 const eur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" }).format(n);
 const dayShort = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const dayLong = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const monthLong = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" });
 const ICON: Record<ForecastKind, IconName> = { stipendio: "wallet", fissa: "repeat", risparmio: "coins", carta: "card", scadenza: "calendar" };
 const HORIZON = 30;
 const sumOf = (events: { amount: number; kind: ForecastKind }[], ...kinds: ForecastKind[]) => events.filter((e) => kinds.includes(e.kind)).reduce((s, e) => s + e.amount, 0);
@@ -35,6 +39,8 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
   let o: Overview | null = null;
   let view: ForecastView | null = null;
+  let spend: Spendable | null = null;
+  let plan: YearPlan | null = null;
   let error: string | null = str("error") || null;
   const today = todayRome();
   if (hasStore()) {
@@ -43,6 +49,11 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
       // ?conto=… (dalla scheda di un conto): la sua previsione, con la sua soglia, senza cambiare quella seguita
       const only = str("conto");
       view = await loadForecast(o, today, only && goalAccounts(o).some((a) => a.id === only) ? { account: only, threshold: thresholdOf(o, only) } : undefined);
+      // La scheda di un conto solo mostra la sua previsione; questi due conti riguardano tutti i soldi
+      if (!only) {
+        spend = spendableOf(o, await listDeadlines().catch(() => []), today);
+        plan = await loadYearPlan(o, today, view.settings.account ? null : view.settings.threshold);
+      }
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -109,6 +120,37 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
           ) : threshold !== null ? (
             <p className="chart-note">Mai sotto {eur0(threshold)} nei prossimi {HORIZON} giorni.</p>
           ) : null}
+
+          {spend && (
+            <section id="puoi-spendere" className="card ledger fc-ledger" aria-label="Quanto puoi spendere">
+              <div className="chart-title">Quanto puoi spendere {spend.payday ? "fino allo stipendio" : "nei prossimi 30 giorni"}</div>
+              <div className="alloc-legend">
+                {[
+                  { sign: "", label: "Sui conti oggi", sub: "senza le ricariche ancora da addebitare", value: spend.cash, show: true },
+                  { sign: "−", label: "Carte da addebitare", sub: "", value: -spend.cards, show: spend.cards > 0 },
+                  { sign: "−", label: "Conto delle emergenze", sub: "non si tocca", value: -(spend.emergency ?? 0), show: spend.emergency !== null },
+                  { sign: "−", label: "Impegni", sub: `spese fisse, rate, scadenze e messi da parte prima di ${dayShort(spend.until)}`, value: -spend.commitments, show: spend.commitments > 0 },
+                  { sign: "−", label: "Spese annuali", sub: "la parte che dovrebbe già esserci", value: -spend.fund, show: spend.fund > 0 },
+                ].filter((r) => r.show).map((r) => (
+                  <div key={r.label} className="alloc-item">
+                    <span className="ledger-sign" aria-hidden>{r.sign}</span>
+                    <span className="alloc-label">{r.label}{r.sub && <span className="fc-sub">{r.sub}</span>}</span>
+                    <span className="alloc-pct" />
+                    <span className="alloc-value">{eur0(r.value)}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="alloc-item ledger-total">
+                <span className="ledger-sign" aria-hidden>=</span>
+                <span className="alloc-label">Puoi spendere<span className="fc-sub">{spend.perDay !== null ? `circa ${eur0(spend.perDay)} al giorno per ${spend.days} giorni, spesa compresa` : "lo stipendio è vicino: il tanto al giorno torna dopo che è arrivato"}</span></span>
+                <span className="alloc-pct" />
+                <span className={`alloc-value${spend.amount < 0 ? " neg" : ""}`}><span className="total-rule">{eur0(spend.amount)}</span></span>
+              </div>
+              {spend.emergency === null && (
+                <p className="chart-note" style={{ margin: "12px 0 0" }}>Dentro ci sono anche i soldi per le emergenze: scegli il loro conto in <Link href="/budget">Budget</Link> e li tolgo.</p>
+              )}
+            </section>
+          )}
 
           <section className="card ledger fc-ledger" aria-label="Come si arriva al saldo previsto">
             <div className="chart-title">Come ci arrivo</div>
@@ -177,6 +219,28 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
               </div>
             )}
           </section>
+
+          {plan && (
+            <section id="anno" className="card ledger fc-ledger" aria-label="I prossimi 12 mesi">
+              <div className="chart-title">I prossimi 12 mesi</div>
+              <p className="chart-note">
+                Tutta la liquidità a fine mese, con stipendi, spese fisse, rate finché durano, scadenze e spese di tutti i giorni come quelle di adesso. {plan.tight.length ? <>Mesi stretti: {plan.tight.map(monthLong).join(", ")}.</> : "Nessun mese stretto."} Più è lontano, più è una stima.
+              </p>
+              <div className="alloc-legend">
+                {plan.months.map((m) => (
+                  <div key={m.month} className="alloc-item">
+                    <span className="ledger-sign" aria-hidden />
+                    <span className="alloc-label">
+                      <span>{monthLong(m.month)}{plan.tight.includes(m.month) && <span className="badge">stretto</span>}</span>
+                      <span className="fc-sub">entrano {eur0(m.income)} · escono {eur0(m.out)}{m.saved > 0 && ` · da parte ${eur0(m.saved)}`}{m.notes.length > 0 && ` · ${m.notes.join(", ")}`}</span>
+                    </span>
+                    <span className="alloc-pct" />
+                    <span className={`alloc-value${m.end < 0 ? " neg" : ""}`}>{eur0(m.end)}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           <details className="card fc-how">
             <summary>

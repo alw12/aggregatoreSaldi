@@ -5,7 +5,7 @@ import { kv } from "./store";
 import type { Overview } from "./overview";
 import type { Movement } from "./flows";
 import { goalAccounts } from "./goal-store";
-import { listDeadlines } from "./deadline-store";
+import { installmentsLeft, listDeadlines } from "./deadline-store";
 import { accountHref, shortName, suggestTransfers, transferText, type Transfer } from "./accounts";
 import { chargesOn, forecastBalance, lowBalanceMessage, NO_FORECAST_SETTINGS, type BalanceForecast, type ForecastSettings } from "./forecast";
 import { todayRome } from "./history";
@@ -52,7 +52,7 @@ function movesFor(o: Overview, accountName: string | null): Movement[] {
 }
 
 /** La previsione con le impostazioni salvate (o `override`). Se il conto scelto non c'è più si segue tutta la liquidità. */
-export async function loadForecast(o: Overview, today = todayRome(), override?: ForecastSettings): Promise<ForecastView> {
+export async function loadForecast(o: Overview, today = todayRome(), override?: ForecastSettings, horizon?: number): Promise<ForecastView> {
   const [settings, manual, slips] = await Promise.all([override ? Promise.resolve(override) : getForecastSettings(), deadlines(), payslips()]);
   // Il netto dell'ultimo cedolino normale, se è recente (entro 70 giorni): è lo stipendio che arriverà
   const lastSlip = sortSlips(regularSlips(slips)).at(-1);
@@ -69,6 +69,8 @@ export async function loadForecast(o: Overview, today = todayRome(), override?: 
     cat,
     threshold: settings.threshold,
     salaryNet,
+    horizon,
+    limits: o.debts.flatMap((d) => (d.installment && d.amount > 0 ? [{ amount: d.installment, times: installmentsLeft(d, today) }] : [])),
   });
   return { forecast, accountName: account?.label ?? "La liquidità", accountId: account?.id ?? null, settings };
 }

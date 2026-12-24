@@ -25,6 +25,8 @@ import { listPayslips } from "./payslip-store";
 import { employerPension, grossLooksDoubled, pensionInflow, usualNet } from "./payslip";
 import { subscriptions } from "./subscriptions";
 import { calendarFor, listDeadlines } from "./deadline-store";
+import { getForecastSettings } from "./forecast-store";
+import { fundOf, loadYearPlan, spendableOf } from "./year-store";
 import { daysUntil, isSaving, repeatLabel } from "./deadlines";
 import { goalAccounts, goalCurrent, listGoals } from "./goal-store";
 import { goalProgress } from "./goals";
@@ -101,7 +103,7 @@ export function buildTools(): Tool[] {
       name: "riepilogo",
       title: "Riepilogo del patrimonio",
       description:
-        "Patrimonio netto e sue parti (liquidità, investimenti, buoni, carte, debiti, beni, fondo pensione), variazione a 7 e 30 giorni, mesi di autonomia (sul conto emergenze, se scelto in Budget, altrimenti su tutta la liquidità), avvisi attivi, fra quanti giorni arrivano lo stipendio e la rata dell'auto (`prossimi_pagamenti`, stimati dai pagamenti passati e spostati al giorno lavorativo) e quando sono stati letti i conti. Il punto di partenza per qualsiasi domanda sui soldi.",
+        "Patrimonio netto e sue parti (liquidità, investimenti, buoni, carte, debiti, beni, fondo pensione), quanto si può spendere fino allo stipendio (`puoi_spendere`; `emergenze` null = conto non scelto, quindi non tolto), variazione a 7 e 30 giorni, mesi di autonomia (sul conto emergenze, se scelto in Budget, altrimenti su tutta la liquidità), avvisi attivi, fra quanti giorni arrivano lo stipendio e la rata dell'auto (`prossimi_pagamenti`, stimati dai pagamenti passati e spostati al giorno lavorativo) e quando sono stati letti i conti. Il punto di partenza per qualsiasi domanda sui soldi.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
         const o = await ctx.overview();
@@ -109,6 +111,7 @@ export function buildTools(): Tool[] {
         const w = changeSince(o.days, 7);
         const m = changeSince(o.days, 30);
         const rw = overviewRunway(o, ctx.today, await ctx.period());
+        const spend = spendableOf(o, await listDeadlines().catch(() => []), ctx.today);
         const car = await getCarSettings().catch(() => null);
         const carLoan = (car ? o.debts.find((d) => d.id === car.loanId) : guessCarLoan(o.debts)) ?? null;
         const pay = (p: NextPay | null) => (p ? { data: p.date, tra_giorni: p.days, ultimo_importo: p.amount === null ? null : r2(p.amount), giorno_abituale: p.day } : null);
@@ -123,6 +126,8 @@ export function buildTools(): Tool[] {
           liquidita: r2(t.cash),
           soldi_liquidi: { totale: r2(t.liquid), sui_conti: r2(t.cash), in_buoni_postali: r2(t.bonds) },
           investimenti: { totale: r2(t.invested), etf_crypto: r2(t.holdings), buoni_postali: r2(t.bonds), guadagno_noto: r2n(t.holdingsGain), costo_noto: r2n(t.holdingsCost) },
+          // Liquidità meno carte, conto emergenze, impegni prima dello stipendio e parte maturata delle spese annuali
+          puoi_spendere: spend ? { importo: r2(spend.amount), al_giorno: r2n(spend.perDay), fino_al: spend.until, fino_allo_stipendio: spend.payday, tolti: { carte: r2(spend.cards), emergenze: r2n(spend.emergency), impegni: r2(spend.commitments), spese_annuali: r2(spend.fund) } } : null,
           carte_da_addebitare: r2(t.cards),
           debiti: r2(t.debts),
           // Ricariche già sulla carta e non ancora addebitate (tolte dalla liquidità), acquisti addebitati e non ancora in portafoglio (aggiunti)
@@ -435,6 +440,7 @@ export function buildTools(): Tool[] {
         const giorni = (args.giorni as number) ?? 90;
         const [o, manual] = await Promise.all([ctx.overview(), listDeadlines()]);
         const items = calendarFor(o, manual, ctx.today, giorni);
+        const fund = fundOf(o, manual, ctx.today);
         const within = (n: number) => items.filter((i) => !isSaving(i) && daysUntil(ctx.today, i.date) <= n).reduce((s, i) => s + (i.amount ?? 0), 0);
         return {
           oggi: ctx.today,
@@ -452,8 +458,28 @@ export function buildTools(): Tool[] {
             stimato: !!i.estimated,
             si_ripete: repeatLabel(i.repeat, i.years, i.every),
           })),
+          fondo_spese_annuali: { al_mese: fund.monthly, all_anno: fund.yearly, dovrebbe_esserci_oggi: fund.ready, voci: fund.items.map((i) => ({ cosa: i.name, importo: r2(i.amount), prossima: i.next, al_mese: i.monthly, gia_pronti: i.ready })) },
           inserite_dall_utente: manual.map((d) => ({ id: d.id, cosa: d.name, data: d.date, importo: r2n(d.amount), si_ripete: repeatLabel(d.repeat, d.years), promemoria_giorni_prima: d.remindDays, nota: d.note, spesa_programmata: !!(d.category && d.amount), categoria: d.category ? catLabel(d.category) : null })),
           nota: "Le scadenze singole già passate restano finché l'utente non le segna come fatte (tra_giorni negativo).",
+        };
+      },
+    },
+    {
+      name: "piano_12_mesi",
+      title: "Piano dei prossimi 12 mesi",
+      description:
+        "Mese per mese, dal mese in corso: entrate (stipendio e mensilità in più), uscite (spese fisse, rate finché il debito dura, scadenze, spese di tutti i giorni come quelle recenti), soldi messi da parte, liquidità a fine mese e minimo del mese. `mesi_stretti` sono quelli sotto zero o sotto la soglia del Saldo previsto. È una stima, sempre meno precisa andando avanti.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      run: async () => {
+        const o = await ctx.overview();
+        const s = await getForecastSettings();
+        const p = await loadYearPlan(o, ctx.today, s.account ? null : s.threshold);
+        if (!p) return { mesi: [], nota: "Nessun movimento letto: riprova dopo aver aperto Saldi." };
+        return {
+          liquidita_oggi: r2(o.totals.cash),
+          mesi: p.months.map((m) => ({ mese: m.month, entrate: m.income, uscite: m.out, messi_da_parte: m.saved, liquidita_a_fine_mese: r2(m.end), minimo: r2(m.low), note: m.notes })),
+          mesi_stretti: p.tight,
+          minimo: { data: p.low.date, importo: r2(p.low.balance) },
         };
       },
     },
@@ -1040,7 +1066,7 @@ export function buildTools(): Tool[] {
 export const INSTRUCTIONS = [
   "Saldi è l'app personale di finanza dell'utente: conti bancari letti via PSD2, conti manuali, ETF e crypto, buoni postali, carte, debiti, beni, pensione, cedolini dello stipendio, scadenze e obiettivi di risparmio.",
   "Gli importi sono in euro, le date in YYYY-MM-DD, l'ora di riferimento è Europe/Rome.",
-  "Parti da `riepilogo`; per le spese usa `spese_per_categoria`, `movimenti` e `report_mese`; per abbonamenti e spese fisse `spese_ricorrenti`; per bollo, assicurazioni e addebiti in arrivo `scadenze`; per i traguardi di risparmio `obiettivi`; per stipendio e pensione `stipendio` e `pensione`.",
+  "Parti da `riepilogo`; per le spese usa `spese_per_categoria`, `movimenti` e `report_mese`; per abbonamenti e spese fisse `spese_ricorrenti`; per bollo, assicurazioni e addebiti in arrivo `scadenze`; per i prossimi 12 mesi `piano_12_mesi`; per i traguardi di risparmio `obiettivi`; per stipendio e pensione `stipendio` e `pensione`.",
   "I saldi sono l'ultima lettura salvata (campo `letto`), non una lettura in tempo reale; i movimenti arrivano fino a 13 mesi indietro, ma la banca ne dà solo 90-120 giorni: quelli più vecchi ci sono solo se Saldi li aveva già letti (vedi il campo `dati_disponibili`).",
   `Categorie di spesa: ${CAT_KEYS.map((k) => `${k} = ${catLabel(k)}`).join(", ")}; l'utente può averne di personalizzate (chiave x_…), con regole per nome (es. Bim* → Spesa).`,
   "Le spese divise con altri contano per la quota dell'utente (campi `netto` e `lordo`; chi deve cosa in `crediti_persone`); le spese una tantum (regali, viaggi, elettronica) contano nei totali ma non in medie, spesa abituale e avvisi.",

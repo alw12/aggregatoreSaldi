@@ -11,6 +11,8 @@ import { loadOverview } from "@/lib/overview";
 import { todayRome } from "@/lib/history";
 import { calendarFor, listDeadlines, type Deadline } from "@/lib/deadline-store";
 import { daysUntil, DOCUMENT_REMIND_DAYS, DOCUMENTS, isSaving, MAX_REMIND_DAYS, repeatLabel, type DueItem } from "@/lib/deadlines";
+import { fundOf } from "@/lib/year-store";
+import type { YearFund } from "@/lib/year-plan";
 import { telegramChat, telegramConfigured } from "@/lib/telegram";
 import { CATEGORIES, categoryKeys } from "@/lib/categories";
 import { listCustomCategories } from "@/lib/cat-store";
@@ -49,6 +51,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
 
   let items: DueItem[] = [];
   let manual: Deadline[] = [];
+  let fund: YearFund | null = null;
   let tg = false;
   let feed: CalendarFeed | null = null;
   const h = await headers();
@@ -62,6 +65,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
       feed = await getFeed();
       if (feed && (await authRole((await cookies()).get(AUTH_COOKIE)?.value)) !== "owner") feed = null;
       items = calendarFor(o, manual, today);
+      fund = fundOf(o, manual, today);
       tg = telegramConfigured() && !!(await telegramChat());
     } catch (e) {
       loadError = e instanceof Error ? e.message : String(e);
@@ -166,6 +170,29 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/scaden
       ))}
 
       {!items.length && !loadError && <div className="card empty"><p>Niente in scadenza nei prossimi 90 giorni.</p></div>}
+
+      {fund && !loadError && (
+        <section id="fondo" className="card ledger fc-ledger" aria-label="Fondo per le spese annuali">
+          <div className="chart-title">Fondo per le spese annuali</div>
+          <p className="chart-note">
+            {fund.items.length
+              ? <>Metti da parte <strong className="money">{eur(fund.monthly)}</strong> al mese dopo lo stipendio e queste spese non pesano sul mese in cui arrivano. Oggi dovresti averci già <strong className="money">{eur(fund.ready)}</strong>.</>
+              : "Aggiungi qui sotto le spese che tornano ogni anno, con l’importo: bollo, assicurazione, revisione, regali di Natale. Ti dico quanto mettere da parte ogni mese."}
+          </p>
+          {fund.items.length > 0 && (
+            <div className="alloc-legend">
+              {fund.items.map((i) => (
+                <div key={`${i.name}-${i.next}`} className="alloc-item">
+                  <span className="ledger-sign" aria-hidden />
+                  <span className="alloc-label">{i.name}<span className="fc-sub">{eur(i.amount)} {dueLabel(today, i.next)} · già pronti {eur(i.ready)}</span></span>
+                  <span className="alloc-pct" />
+                  <span className="alloc-value">{eur(i.monthly)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {manual.length > 0 && (
         <>
