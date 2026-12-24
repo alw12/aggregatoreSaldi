@@ -5,6 +5,7 @@ import type { Deadline, DueItem } from "./deadlines";
 import { buildCalendar, dueReminders, reminderMessage } from "./deadlines";
 import type { Overview } from "./overview";
 import { recurringSaving, recurringSpending } from "./budget";
+import { loanStatus } from "./loan";
 import { nextInstallment } from "./next-pay";
 import { displayParty } from "./party";
 import { sendTelegram, telegramChat, telegramConfigured } from "./telegram";
@@ -43,18 +44,27 @@ export async function removeDeadline(id: string): Promise<void> {
 export function calendarFor(o: Overview, manual: Deadline[], today: string, horizon = 90): DueItem[] {
   const moves = o.moves;
   const recurring = recurringSpending(moves, today, catOptsOf(o));
+  const near = (amount: number, d: Overview["debts"][number]) => !!d.installment && d.amount > 0 && Math.abs(amount - d.installment) <= d.installment * 0.1;
+  // Quante rate restano: dal contratto se c'è, altrimenti dal residuo
+  const left = (d: Overview["debts"][number]) => Math.max(1, d.loan ? loanStatus(d.loan, today).left : Math.ceil(d.amount / d.installment!));
   // Una rata che non si riconosce come spesa fissa (una sola letta, date irregolari) si prende dal debito
   const rates = o.debts.flatMap((d) => {
-    if (!d.installment || d.amount <= 0 || recurring.some((r) => r.category === "rate" && Math.abs(r.amount - d.installment!) <= d.installment! * 0.1)) return [];
+    if (!d.installment || d.amount <= 0 || recurring.some((r) => r.category === "rate" && near(r.amount, d))) return [];
     const next = nextInstallment(moves, d.installment, today, d.name);
-    return next && next.days >= 0 ? [{ key: `rata-${d.id}`, party: `Rata ${d.name}`, amount: next.amount ?? d.installment, next: next.date, category: "rate" as const }] : [];
+    return next && next.days >= 0 ? [{ key: `rata-${d.id}`, party: `Rata ${d.name}`, amount: next.amount ?? d.installment, next: next.date, category: "rate" as const, times: left(d) }] : [];
   });
   return buildCalendar(
     manual,
     {
       cards: o.cards,
       debts: o.debts,
-      recurring: [...recurring, ...rates],
+      recurring: [
+        ...recurring.map((r) => {
+          const debt = r.category === "rate" ? o.debts.find((d) => near(r.amount, d)) : undefined;
+          return debt ? { ...r, times: left(debt) } : r;
+        }),
+        ...rates,
+      ],
       saving: recurringSaving(o.rawMoves ?? moves, today),
       bonds: o.bonds,
     },
