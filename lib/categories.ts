@@ -2,7 +2,7 @@
 
 import type { Movement } from "./flows";
 import { isInstallment } from "./loan-payments";
-import { displayParty, partyKey } from "./party";
+import { displayParty, partyKey, payeeOf, sameKey } from "./party";
 
 export type BuiltinKey = "rate" | "casa" | "abbonamenti" | "spesa" | "ristoranti" | "trasporti" | "salute" | "shopping" | "banca" | "altro";
 /** Le categorie personalizzate hanno la chiave che comincia con "x_" (es. "x_caffe"). */
@@ -67,6 +67,8 @@ const RULES: [CategoryKey, RegExp][] = [
   ["shopping", /risparmio casa|aw ?lab|terranova|\bobi\b|lefties|kasanova|amazon|amzn|zalando|shein|\btemu\b|aliexpress|\bebay\b|\bikea\b|decathlon|mediaworld|unieuro|euronics|\bzara\b|h ?& ?m\b|primark|\bovs\b|uniqlo|\bnike\b|adidas|foot ?locker|sephora|douglas|mondadori|feltrinelli|apple store|leroy merlin|brico|vinted|paypal/i],
 ];
 
+const HOME_TRANSFER = /affitto|locazion|\butenz|bollett|condomin/i;
+
 /** Correzioni fatte a mano: chiave della controparte (partyKey) → categoria. */
 export type CatRules = Record<string, CategoryKey>;
 
@@ -77,8 +79,8 @@ export type CatRules = Record<string, CategoryKey>;
  */
 export type PatternRule = { id: string; pattern: string; field: "controparte" | "descrizione"; category: CategoryKey; since: string | null; createdAt: string };
 
-/** `installments`: rate dei debiti, riconosciute dall'importo; `rules`: correzioni a mano, che vincono su tutto; `patterns`: regole con i jolly. */
-export type CatOpts = { installments?: number[]; rules?: CatRules; patterns?: PatternRule[] };
+/** `installments`: rate dei debiti, riconosciute dall'importo; `rules`: correzioni a mano, che vincono su tutto; `patterns`: regole con i jolly; `closed`: spese fisse chiuse a mano (chiave → giorno). */
+export type CatOpts = { installments?: number[]; rules?: CatRules; patterns?: PatternRule[]; closed?: Record<string, string> };
 
 export const isCategory = (v: unknown): v is CategoryKey => typeof v === "string" && v in CATEGORIES;
 
@@ -118,9 +120,15 @@ export function patternMatches(rule: Pick<PatternRule, "pattern" | "field" | "si
 export function categorize(m: Pick<Movement, "party" | "amount" | "currency"> & { date?: string; info?: Movement["info"] }, opts: CatOpts = {}): CategoryKey {
   const rule = opts.rules?.[partyKey(m.party)];
   if (rule && rule in CATEGORIES) return rule;
+  // Un bonifico istantaneo non ha controparte: la regola vale per chi lo riceve, comunque sia scritto il nome
+  const payee = opts.rules ? payeeOf(m) : null;
+  const byPayee = payee ? Object.entries(opts.rules!).find(([k]) => sameKey(k, partyKey(payee)))?.[1] : undefined;
+  if (byPayee && byPayee in CATEGORIES) return byPayee;
   for (const p of opts.patterns ?? []) if (p.category in CATEGORIES && patternMatches(p, m)) return p.category;
   if (opts.installments?.some((i) => isInstallment(m as Movement, i))) return "rate";
   for (const [key, re] of RULES) if (re.test(m.party)) return key;
+  // Un bonifico a una persona: lo dice la causale
+  if (HOME_TRANSFER.test(m.info?.text ?? "") && payeeOf(m)) return "casa";
   return "altro";
 }
 
@@ -148,6 +156,6 @@ export function spendingByCategory(moves: Movement[], since: string, until: stri
 }
 
 /** Opzioni di categorizzazione dai dati della panoramica: rate dei debiti, correzioni a mano e regole con i jolly. */
-export function catOptsOf(o: { debts: { installment?: number | null }[]; catRules?: CatRules; catPatterns?: PatternRule[] }): CatOpts {
-  return { installments: o.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: o.catRules ?? {}, patterns: o.catPatterns ?? [] };
+export function catOptsOf(o: { debts: { installment?: number | null }[]; catRules?: CatRules; catPatterns?: PatternRule[]; closed?: Record<string, string> }): CatOpts {
+  return { installments: o.debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules: o.catRules ?? {}, patterns: o.catPatterns ?? [], closed: o.closed };
 }

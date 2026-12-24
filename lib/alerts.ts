@@ -5,6 +5,9 @@ import { periodName, periodOf } from "./period";
 import { accountHref, OVERRIDE_DAYS, shortName } from "./accounts";
 import { findOddities, microCfg } from "./anomalies";
 import { overviewPeriod } from "./pay-period";
+import { changedInstallment } from "./loan-payments";
+import { liquidAccounts } from "./runway-funds";
+import { isWithdrawal, looksLikeCash } from "./withdrawals";
 
 /** Qualcosa da sistemare: mostrato in panoramica e inviato come notifica dal job giornaliero. */
 export type Alert = {
@@ -94,6 +97,29 @@ export function computeAlerts(o: Overview, today: string): Alert[] {
   }
 
   for (const b of o.bonds) if (b.matured) out.push({ key: `bond:${b.id}`, level: "warn", text: `Il buono ${b.name} è scaduto: non frutta più, incassalo.`, href: "/buoni" });
+
+  for (const b of o.bonds)
+    if (b.looksLikeMaturity)
+      out.push({ key: `bond-value:${b.id}`, level: "warn", text: `Il valore di oggi del buono ${b.name} sembra quello a scadenza: finché non lo correggi il patrimonio netto è provvisorio.`, href: "/buoni" });
+
+  // La rata passata sul conto non è quella scritta nel debito
+  for (const d of o.debts) {
+    const c = d.installment && d.amount > 0 ? changedInstallment(o.rawMoves ?? o.moves ?? [], d.installment) : null;
+    if (c && daysBetween(c.date, today) <= 40)
+      out.push({ key: `rate:${d.id}:${c.amount.toFixed(2)}`, level: "warn", text: `${d.name}: l’ultima rata è stata di ${eur(c.amount)}, non di ${eur(d.installment!)}. Controlla il perché e aggiorna il debito.`, href: "/debiti" });
+  }
+
+  // Il fondo emergenze contato su tutti i soldi: sembra quasi pieno anche quando il conto dedicato non lo è
+  for (const g of o.goals ?? [])
+    if (g.link.kind === "cash" && /emergenz/i.test(g.name) && liquidAccounts(o).length > 1)
+      out.push({ key: `goal-cash:${g.id}`, level: "warn", text: `L’obiettivo ${g.name} conta tutta la liquidità, anche i soldi per le spese: collegalo al conto dove tieni le emergenze.`, href: `/obiettivi?edit=${g.id}#modulo` });
+
+  // Prelievi contati come spese quando c'è già un conto Contanti
+  if (o.atmOn === false && o.manual.some((a) => looksLikeCash(a.name))) {
+    const taken = (o.rawMoves ?? []).filter((m) => m.kind === "out" && daysBetween(m.date, today) <= 30 && isWithdrawal(m));
+    if (taken.length)
+      out.push({ key: `atm-off:${today.slice(0, 7)}`, level: "warn", text: `I prelievi al bancomat contano come spese (${eur(taken.reduce((s, m) => s - m.amount, 0))} negli ultimi 30 giorni): in Conti puoi farli passare al conto Contanti.`, href: "/conti#prelievi" });
+  }
 
   // Budget per categoria: un avviso all'80% e uno quando si supera, una volta al mese ciascuno
   const per = overviewPeriod(o);

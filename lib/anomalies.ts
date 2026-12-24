@@ -157,7 +157,7 @@ export function findOddities(moves: Movement[], today: string, cat: CatOpts = {}
 
   // Nuova spesa ricorrente: è passata per la seconda volta e prima dei mesi letti non c'era
   for (const r of recurringSpending(moves, today, cat)) {
-    if (r.months !== 2 || days(r.last, today) > ODD_DAYS || days(firstData, r.first) <= 35) continue;
+    if (r.months !== 2 || r.every || days(r.last, today) > ODD_DAYS || days(firstData, r.first) <= 35) continue;
     out.push({ key: `odd:ricorrente:${r.key}:${r.last}`, kind: "ricorrente", party: r.party, date: r.last, text: `Nuova spesa ricorrente: ${displayParty(r.party)}, ${eur(r.amount)} al mese.` });
   }
   return out.sort((a, b) => b.date.localeCompare(a.date));

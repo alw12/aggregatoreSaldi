@@ -1,4 +1,6 @@
 import "server-only";
+import { listSubMarks } from "./extras-store";
+import { closedSubs } from "./sub-reminders";
 import { cache } from "react";
 import { kv } from "./store";
 import { isCategory, patternMatches, registerCategories, type CatOpts, type CatRules, type CategoryInfo, type CategoryKey, type PatternRule } from "./categories";
@@ -88,6 +90,6 @@ export async function setCatRule(key: string, category: CategoryKey | null): Pro
 
 /** Opzioni di categorizzazione: rate dei debiti, correzioni a mano e regole con i jolly. */
 export async function loadCatOpts(debts: Debt[]): Promise<CatOpts> {
-  const [rules, patterns] = await Promise.all([listCatRules().catch(() => ({})), listPatterns().catch(() => [])]);
+  const [rules, patterns, marks] = await Promise.all([listCatRules().catch(() => ({})), listPatterns().catch(() => []), listSubMarks()]);
   return { installments: debts.flatMap((d) => (d.installment ? [d.installment] : [])), rules, patterns };
 }

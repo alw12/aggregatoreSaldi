@@ -10,7 +10,8 @@ import {
   type CachedBalances,
   type StoredSession,
 } from "./store";
-import { listOverrides, type BalanceOverride } from "./manual";
+import { listOverrides, matchOverride, type BalanceOverride } from "./manual";
+import { overrideCaughtUp } from "./in-transit";
 import { listAccountPrefs } from "./account-prefs";
 import { prefKey, type AccountPref } from "./accounts";
 
@@ -145,7 +146,13 @@ async function loadBank(s: StoredSession, psu: PsuHeaders, refreshAt: string | n
   return { ...base, ...(await readBank(s, psu, cached)) };
 }
 
-function applyOverride(a: AccountView, o: BalanceOverride | undefined): AccountView {
+/** Il saldo a mano sostituisce quello della banca finché la banca non lo raggiunge; da lì vale di nuovo la banca. */
+function applyOverride(a: AccountView, o: BalanceOverride | undefined, fetchedAt: string | null): AccountView {
+  if (o && overrideCaughtUp(o, { amount: a.amount, stale: !!a.staleAt, fetchedAt })) {
+    if (a.amount === null) return a;
+    if (!o.matchedAt) void matchOverride(a.uid, o).catch(() => undefined);
+    return a;
+  }
   return o ? { ...a, amount: o.amount, error: undefined, manualAt: o.updatedAt, bankAmount: a.amount } : a;
 }
 
@@ -155,7 +162,7 @@ export async function loadDashboard(psu: PsuHeaders, opts: LoadOptions = {}): Pr
   const [sessions, overrides, refreshAt, prefs] = await Promise.all([listSessions(), listOverrides(), balanceRefreshRequestedAt(), listAccountPrefs().catch(() => ({}) as Record<string, AccountPref>)]);
   const banks = await Promise.all(sessions.map((s) => loadBank(s, psu, refreshAt, opts)));
   // Gli override si applicano dopo la cache, così modificarli ha effetto subito
-  return banks.map((b) => ({ ...b, accounts: b.accounts.map((a) => withPref(applyOverride(a, overrides[a.uid]), prefs[prefKey(a)])) }));
+  return banks.map((b) => ({ ...b, accounts: b.accounts.map((a) => withPref(applyOverride(a, overrides[a.uid], b.fetchedAt), prefs[prefKey(a)])) }));
 }
 
 /** Header PSU: segnalano alla banca che l'utente è presente, evitando il limite di 4 letture/giorno. */

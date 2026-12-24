@@ -1,5 +1,6 @@
 /** Scadenze: quelle inserite a mano (bollo, assicurazione…) e quelle che Saldi conosce già. Logica pura. */
 import type { CategoryKey } from "./categories";
+import { partyKey } from "./party";
 
 export type Repeat = "none" | "monthly" | "yearly";
 
@@ -32,13 +33,14 @@ export const MAX_REMIND_DAYS = 180;
 
 const stepMonths = (d: Pick<Deadline, "repeat" | "years">) => (d.repeat === "monthly" ? 1 : 12 * (d.years ?? 1));
 
-export function repeatLabel(repeat: Repeat, years = 1): string {
+export function repeatLabel(repeat: Repeat, years = 1, every = 1): string {
+  if (repeat === "monthly" && every > 1) return `ogni ${every} mesi`;
   if (repeat === "none") return "una volta";
   if (repeat === "monthly") return "ogni mese";
   return years > 1 ? `ogni ${years} anni` : "ogni anno";
 }
 
-export type DeadlineSource = "manuale" | "carta" | "debito" | "ricorrente" | "buono";
+export type DeadlineSource = "manuale" | "carta" | "debito" | "ricorrente" | "buono" | "rata" | "risparmio";
 
 /** Una voce del calendario. */
 export type DueItem = {
@@ -52,7 +54,14 @@ export type DueItem = {
   remindDays: number;
   repeat: Repeat;
   years?: number;
+  /** L'importo cambia ogni volta: è una stima. */
+  estimated?: true;
+  /** Per le spese fisse che non partono ogni mese: ogni quanti mesi. */
+  every?: number;
 };
+
+/** I soldi messi da parte escono dal conto ma non sono una spesa. */
+export const isSaving = (i: Pick<DueItem, "source">) => i.source === "risparmio";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -88,7 +97,9 @@ export const daysUntil = (today: string, date: string) => Math.round((Date.parse
 export type AutoInputs = {
   cards: { id: string; name: string; balance: number; nextCharge: string | null }[];
   debts: { id: string; name: string; amount: number; dueDate: string | null }[];
-  recurring: { key: string; party: string; amount: number; next: string }[];
+  recurring: { key: string; party: string; amount: number; next: string; category?: CategoryKey; every?: number; estimated?: true }[];
+  /** Messi da parte ogni mese: piano di accumulo, bonifico al conto deposito. */
+  saving?: { key: string; party: string; amount: number; next: string }[];
   bonds: { id: string; name: string; subscribedAt: string; maturityYears: number | null; matured: boolean }[];
 };
 
@@ -112,9 +123,20 @@ export function buildCalendar(manual: Deadline[], auto: AutoInputs, today: strin
     if (!d.dueDate || d.amount <= 0 || !inRange(d.dueDate)) continue;
     out.push({ key: `d:${d.id}:${d.dueDate}`, id: null, name: d.name, date: d.dueDate, amount: d.amount, source: "debito", href: "/debiti", remindDays: 7, repeat: "none" });
   }
+  // Una spesa fissa già scritta a mano tra le scadenze non compare due volte
+  const written = new Set(manual.filter((d) => d.repeat !== "none").map((d) => partyKey(d.name)));
   for (const r of auto.recurring) {
+    if (written.has(partyKey(r.party))) continue;
     if (r.next < today || !inRange(r.next)) continue;
-    out.push({ key: `r:${r.key}:${r.next}`, id: null, name: displayParty(r.party), date: r.next, amount: r.amount, source: "ricorrente", href: "/abbonamenti", remindDays: 0, repeat: "monthly" });
+    const rate = r.category === "rate";
+    out.push({
+      key: `r:${r.key}:${r.next}`, id: null, name: displayParty(r.party), date: r.next, amount: r.amount, source: rate ? "rata" : "ricorrente", href: rate ? "/debiti" : "/abbonamenti", remindDays: 0,
+      repeat: r.every === 12 ? "yearly" : "monthly", ...(r.every && r.every !== 12 ? { every: r.every } : {}), ...(r.estimated ? { estimated: true as const } : {}),
+    });
+  }
+  for (const r of auto.saving ?? []) {
+    if (r.next < today || !inRange(r.next)) continue;
+    out.push({ key: `s:${r.key}:${r.next}`, id: null, name: `Messo da parte: ${displayParty(r.party)}`, date: r.next, amount: r.amount, source: "risparmio", href: "/budget", remindDays: 0, repeat: "monthly" });
   }
   for (const b of auto.bonds) {
     if (!b.maturityYears || b.matured) continue;

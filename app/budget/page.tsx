@@ -32,7 +32,7 @@ import {
   forecastMonth,
   goalHistory,
   recurringDue,
-  recurringSpending,
+  monthlyOf, recurringSpending,
   usualByCategory,
   BUDGET_WARN,
   displayParty,
@@ -112,7 +112,7 @@ export default async function BudgetPage({ searchParams }: PageProps<"/budget">)
   const rec = recurringSpending(moves, today, cat);
   const due = recurringDue(rec, today, p);
   const dueTotal = due.reduce((s, r) => s + r.amount, 0);
-  const recTotal = rec.reduce((s, r) => s + r.amount, 0);
+  const recTotal = rec.reduce((s, r) => s + monthlyOf(r), 0);
   const lines = budgetLines(moves, budget.limits, today, cat, p, planned);
   const micro = microCfg(budget.micro);
   const usual = usualByCategory(moves, today, cat, p);

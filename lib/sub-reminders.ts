@@ -8,14 +8,28 @@ import type { Recurring } from "./budget";
 import { daysUntil } from "./deadlines";
 import { partyKey } from "./party";
 
-export type SubStatus = "disdire" | "rivedere";
-export const SUB_STATUS_LABELS: Record<SubStatus, string> = { disdire: "da disdire", rivedere: "da rivedere" };
+/** "chiuso": non parte più (vale per quell'importo, e torna se addebita ancora); "escluso": non è una spesa fissa. */
+export type SubStatus = "disdire" | "rivedere" | "chiuso" | "escluso";
+export const SUB_STATUS_LABELS: Record<SubStatus, string> = { disdire: "da disdire", rivedere: "da rivedere", chiuso: "chiuso", escluso: "non è una spesa fissa" };
 export const SUB_REMIND_DEFAULT = 3;
 
 /** Il segno su un abbonamento, per controparte (resta anche se il prezzo cambia). */
 export type SubMark = { status: SubStatus; remindDays: number; at: string };
 
 export const subMarkKey = (r: Pick<Recurring, "party">) => partyKey(r.party);
+
+/** Le chiusure stanno accanto ai segni, con un prefisso: due abbonamenti della stessa controparte si chiudono uno alla volta. */
+export const closedKey = (r: Pick<Recurring, "key">, status: "chiuso" | "escluso") => `${status}|${status === "chiuso" ? r.key : r.key.slice(0, r.key.lastIndexOf(":"))}`;
+
+/** I segni "chiuso" ed "escluso" come li vuole `recurringSpending`: chiave → ultimo giorno coperto dalla chiusura. */
+export function closedSubs(marks: Record<string, SubMark>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, m] of Object.entries(marks)) {
+    if (k.startsWith("chiuso|")) out[k.slice(7)] = m.at.slice(0, 10);
+    if (k.startsWith("escluso|")) out[k.slice(8)] = "9999-12-31";
+  }
+  return out;
+}
 
 export type SubReminder = { key: string; sentKey: string; party: string; next: string; amount: number; status: SubStatus; daysLeft: number };
 

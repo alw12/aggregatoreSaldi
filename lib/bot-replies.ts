@@ -7,7 +7,7 @@ import { catOptsOf } from "./categories";
 import { changeSince, type Overview } from "./overview";
 import type { Movement } from "./flows";
 import { CATEGORIES, categorize, isCategory, spendingByCategory, type CatOpts, type CategoryKey } from "./categories";
-import { budgetLines, forecastMonth, recurringDue, recurringSpending } from "./budget";
+import { budgetLines, forecastMonth, recurringDue, monthlyOf, recurringSpending } from "./budget";
 import { overviewRunway } from "./runway-funds";
 import { computeAlerts } from "./alerts";
 import { moveDetails } from "./move-details";
@@ -290,9 +290,9 @@ export function budgetReply(o: Overview, today: string): Reply {
 
 export function recurringReply(o: Overview, today: string): Reply {
   const rec = recurringSpending(o.moves, today, catOpts(o));
-  const total = rec.reduce((s, r) => s + r.amount, 0);
+  const total = rec.reduce((s, r) => s + monthlyOf(r), 0);
   const lines = [`<b>Spese ricorrenti: ${eur(total)} al mese</b>`, ""];
-  for (const r of rec) lines.push(`• ${h(displayParty(r.party))}: ${eur(r.amount)} · ${h(CATEGORIES[r.category].label)} · prossima ${shortDay(r.next)}`);
+  for (const r of rec) lines.push(`• ${h(displayParty(r.party))}: ${r.estimated ? "circa " : ""}${eur(r.amount)}${r.every ? ` ogni ${r.every} mesi` : ""} · ${h(CATEGORIES[r.category].label)} · prossima ${shortDay(r.next)}`);
   if (!rec.length) lines.push("Nessuna spesa che torna ogni mese tra i movimenti salvati.");
   return { text: lines.join("\n") + movesNote(o), buttons: [BACK] };
 }
