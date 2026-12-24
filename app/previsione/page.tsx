@@ -25,7 +25,7 @@ const eur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", 
 const dayShort = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const dayLong = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const monthLong = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("it-IT", { month: "long", year: "numeric", timeZone: "UTC" });
-const ICON: Record<ForecastKind, IconName> = { stipendio: "wallet", fissa: "repeat", risparmio: "coins", carta: "card", scadenza: "calendar" };
+const ICON: Record<ForecastKind, IconName> = { stipendio: "wallet", entrata: "wallet", fissa: "repeat", risparmio: "coins", carta: "card", scadenza: "calendar" };
 const HORIZON = 30;
 const sumOf = (events: { amount: number; kind: ForecastKind }[], ...kinds: ForecastKind[]) => events.filter((e) => kinds.includes(e.kind)).reduce((s, e) => s + e.amount, 0);
 const it = (n: number | null) => (n === null ? undefined : String(n).replace(".", ","));
@@ -84,12 +84,14 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
       {f && view && !o?.isEmpty && (() => {
         // Il conto della previsione, come in un libretto: da oggi, più e meno, al saldo tra 30 giorni
         const pay = sumOf(f.events, "stipendio");
+        const other = sumOf(f.events, "entrata");
         const fixed = sumOf(f.events, "fissa");
         const saved = sumOf(f.events, "risparmio");
         const billed = sumOf(f.events, "carta", "scadenza");
-        const everyday = f.end - f.start - pay - fixed - saved - billed;
+        const everyday = f.end - f.start - pay - other - fixed - saved - billed;
         const rows: { sign: string; label: string; sub: string; value: number; show: boolean }[] = [
           { sign: "+", label: f.salary?.amount && pay > f.salary.amount * 1.05 ? "Stipendio e mensilità in più" : "Stipendio", sub: f.salary ? `il ${f.salary.day} del mese, ${f.salary.from === "cedolino" ? "netto dell’ultimo cedolino" : "importo abituale"}` : "nessuno stipendio riconosciuto", value: pay, show: true },
+          { sign: "+", label: "Altre entrate", sub: "tornano ogni mese con lo stesso importo", value: other, show: other > 0 },
           { sign: "−", label: "Spese fisse", sub: "abbonamenti, bollette, rate", value: fixed, show: fixed !== 0 },
           { sign: "−", label: "Messo da parte", sub: "va nei tuoi investimenti: resta tuo", value: saved, show: saved !== 0 },
           { sign: "−", label: "Carte e scadenze", sub: "addebiti delle carte, bollo, assicurazioni", value: billed, show: billed !== 0 },
@@ -251,6 +253,9 @@ export default async function ForecastPage({ searchParams }: PageProps<"/previsi
               <li>
                 <strong>Stipendio</strong>: arriva il giorno del mese in cui arriva di solito{f.salary ? ` (il ${f.salary.day})` : ""}; se cade di sabato, domenica o in un
                 festivo lo aspetto il giorno lavorativo prima. L’importo è {f.salary?.from === "cedolino" ? <>il netto dell’ultimo cedolino in <Link href="/stipendio">Stipendio</Link></> : <>quello abituale degli ultimi mesi (la mediana: un mese con tredicesima o premio non lo sposta); con i cedolini in <Link href="/stipendio">Stipendio</Link> uso il netto esatto</>}. Se l’anno scorso nello stesso mese è arrivata una mensilità in più, la aspetto di nuovo.
+              </li>
+              <li>
+                <strong>Altre entrate</strong>: quelle uguali ogni mese, viste almeno tre volte.
               </li>
               <li>
                 <strong>Spese fisse</strong>: quelle che si ripetono ogni mese, le stesse di <Link href="/abbonamenti">Abbonamenti</Link>. Quelle annuali (bollo, assicurazione)

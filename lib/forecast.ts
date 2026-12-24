@@ -18,13 +18,13 @@
 
 import type { Movement } from "./flows";
 import type { CatOpts } from "./categories";
-import { recurringSaving, recurringSpending } from "./budget";
+import { recurringIncome, recurringSaving, recurringSpending } from "./budget";
 import { addMonthsKeepDay, nextOccurrence, stepMonths, type Deadline } from "./deadlines";
 import { addMonth, businessDay, dayOf, nextPayment } from "./next-pay";
 import { displayParty, partyKey, payeeKey } from "./party";
 import { isSalary } from "./salary";
 
-export type ForecastKind = "stipendio" | "fissa" | "risparmio" | "carta" | "scadenza";
+export type ForecastKind = "stipendio" | "entrata" | "fissa" | "risparmio" | "carta" | "scadenza";
 export type ForecastEvent = { date: string; label: string; amount: number; kind: ForecastKind };
 export type ForecastDay = { date: string; balance: number; events: ForecastEvent[] };
 
@@ -177,6 +177,11 @@ export function forecastBalance(input: ForecastInput): BalanceForecast {
     const label = kind === "risparmio" ? `Messo da parte: ${displayParty(r.party)}` : `${displayParty(r.party)}${r.estimated ? " (stima)" : ""}`;
     const times = r.category === "rate" ? limits.find((l) => Math.abs(l.amount - r.amount) <= l.amount * 0.1)?.times : undefined;
     for (const d of monthly(first, today, end, r.every).slice(0, times)) events.push({ date: d, label, amount: -r.amount, kind });
+  }
+
+  for (const r of recurringIncome(moves, today)) {
+    if (r.next <= today) continue;
+    for (const d of monthly(r.next, today, end)) events.push({ date: d, label: displayParty(r.party), amount: r.amount, kind: "entrata" });
   }
 
   for (const c of cards) {

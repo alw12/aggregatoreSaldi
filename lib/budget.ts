@@ -1,5 +1,6 @@
 /** Budget, obiettivo di risparmio, previsione del mese e spese ricorrenti: logica pura (testata in budget.test.ts). */
 
+import { isSalary } from "./salary";
 import { flowDate, type Movement } from "./flows";
 import { CATEGORIES, categorize, type CategoryKey, type CatOpts } from "./categories";
 import { partyKey, payeeKey, payeeName, payeeOf } from "./party";
@@ -281,6 +282,12 @@ export function recurringSaving(moves: Movement[], today: string): Recurring[] {
     }
   }
   return out.sort((a, b) => b.amount - a.amount);
+}
+
+/** Le entrate che tornano ogni mese con lo stesso importo, oltre allo stipendio: almeno tre volte, per non scambiare due rimborsi per una rendita. */
+export function recurringIncome(moves: Movement[], today: string): Recurring[] {
+  const other = moves.filter((m) => m.kind === "in" && m.amount > 0 && !m.info?.pending && !isSalary(m, moves));
+  return recurringSaving(other.map((m) => ({ ...m, kind: "invest" as const, amount: -m.amount })), today).filter((r) => r.months >= 3);
 }
 
 /** Ricorrenti attese da domani a fine mese e non ancora passate questo mese. */

@@ -3,6 +3,7 @@
  * del messaggio Telegram. Logica pura (testata in salary.test.ts); invio e Redis sono in salary-alerts.ts.
  */
 
+import { periodName } from "./period";
 import type { Movement } from "./flows";
 import type { Goal } from "./goals";
 import { partyKey } from "./party";
@@ -94,13 +95,24 @@ export function savePlan(salary: number, goals: Goal[], budgetGoal: number | nul
   return { amount: Math.min(salary, round10(salary * 0.2)), source: "share", items: [] };
 }
 
-/** Messaggio Telegram (HTML) per lo stipendio appena arrivato. */
-export function salaryMessage(m: Movement, plan: SavePlan, prev: Movement | null): string {
+/** Il mese dei conti che lo stipendio ha appena chiuso; `prevSaved` null se quello prima non è intero. */
+export type ClosedMonth = { month: string; income: number; spending: number; saved: number; prevSaved: number | null };
+
+function closedLines(c: ClosedMonth): string[] {
+  const eur = (n: number) => escapeHtml(money(Math.abs(n)));
+  const diff = c.prevSaved === null ? null : Math.round((c.saved - c.prevSaved) * 100) / 100;
+  const versus = diff === null || Math.abs(diff) < 1 ? "" : `, ${diff > 0 ? "+" : "−"}${eur(diff)} sul mese prima`;
+  return ["", `<b>Com'è andato ${periodName(c.month)}</b>`, `Entrati ${eur(c.income)}, usciti ${eur(c.spending)}: ${c.saved >= 0 ? `risparmiati <b>${eur(c.saved)}</b>` : `spesi ${eur(c.saved)} più di quanto è entrato`}${versus}.`];
+}
+
+/** Messaggio Telegram (HTML) per lo stipendio appena arrivato: com'è andato il mese chiuso e quanto mettere da parte. */
+export function salaryMessage(m: Movement, plan: SavePlan, prev: Movement | null, closed: ClosedMonth | null = null): string {
   const lines = [`<b>È arrivato lo stipendio: ${escapeHtml(money(m.amount))}</b>`, `Su ${escapeHtml(m.account)}.`];
   if (prev) {
     const diff = Math.round((m.amount - prev.amount) * 100) / 100;
     if (Math.abs(diff) >= 1) lines.push(`${diff > 0 ? "+" : "−"}${escapeHtml(money(Math.abs(diff)))} rispetto al precedente.`);
   }
+  if (closed) lines.push(...closedLines(closed));
   lines.push("", `Metti subito da parte <b>${escapeHtml(money(plan.amount))}</b>?`);
   if (plan.source === "goals") for (const i of plan.items) lines.push(`• ${escapeHtml(i.name)}: ${escapeHtml(money(i.amount))}`);
   else if (plan.source === "budget") lines.push("È il tuo obiettivo di risparmio del mese, in Budget.");
