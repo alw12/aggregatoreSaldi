@@ -48,7 +48,15 @@ export type MoveInfo = {
 
 // Soldi spostati verso broker, salvadanai e risparmio: non sono spese, sono messi da parte
 const INVEST =
-  /scalable|trade ?republic|directa|degiro|fineco.*titoli|moneyfarm|revolut.*(invest|stock)|buon[oi] frutt|\bbfp\b|fondo pensione|cometa|fonte\b|investiment|risparmio|salvadanaio|conto deposito|\bvault\b|\bpocket\b|round.?up/i;
+  /scalable|trade ?republic|directa|degiro|fineco.*titoli|moneyfarm|revolut.*(invest|stock)|buon[oi] frutt|\bbfp\b|fondo pensione|cometa|fonte\b|investiment|salvadanaio|conto deposito|\bvault\b|\bpocket\b|round.?up/i;
+
+// "Risparmio" da solo può essere un negozio ("Risparmio Casa"): vale accanto a un conto, un piano o un trasferimento
+const SAVINGS = /\b(piano|conto|libretto|deposito|fondo|versamento|bonifico|giroconto|postagiro|trasferimento|accantonamento)\b.*\brisparmi|^\s*(il mio |i miei )?risparmi[o]?\s*$/i;
+
+// Conti di un broker: la banca dà spesso solo l'importo, senza descrizione e perfino senza il segno giusto
+const BROKER = /trade ?republic|scalable|degiro|directa|moneyfarm/i;
+const YIELD = /interess|dividend|cedol|\binterest\b|\bzins/i;
+const NO_NAME = /^\s*(movimento|savings? plan.*|sparplan.*|buy\b.*|sell\b.*|trade\b.*|order\b.*|execution\b.*|deposit|withdrawal|accepted.*)?\s*$/i;
 
 const TRANSFER = /giroconto|ricarica|top.?up|trasferimento tra/i;
 // Addebito diretto SEPA: se il creditore porta il tuo nome è un broker che preleva (piano di accumulo)
@@ -69,14 +77,16 @@ export function classify(amount: number, party: string, counterIban: string | nu
 }
 
 /** Come `classify`, con `toOwn` quando i soldi messi da parte sono andati su un tuo conto collegato. */
-export function classifyMove(amount: number, party: string, counterIban: string | null, ownIbans: Set<string>, own?: RegExp | null, text?: string | null): Pick<Movement, "kind" | "toOwn"> {
+/** `bank`: la banca del conto; su quello di un broker un movimento senza nome è un investimento o un giroconto. */
+export function classifyMove(amount: number, party: string, counterIban: string | null, ownIbans: Set<string>, own?: RegExp | null, text?: string | null, bank?: string): Pick<Movement, "kind" | "toOwn"> {
   const transfer = (): Pick<Movement, "kind" | "toOwn"> =>
     amount < 0 && !FEE.test(party) && SET_ASIDE.test(`${party} ${text ?? ""}`) ? { kind: "invest", toOwn: true } : { kind: "internal" };
   if (counterIban && ownIbans.has(counterIban.replace(/\s/g, "").toUpperCase())) return transfer();
   if (amount < 0 && FEE.test(party)) return { kind: "out" };
   if (amount < 0 && DIRECT_DEBIT.test(party) && own?.test(party)) return { kind: "invest" };
   if (TRANSFER.test(party) || own?.test(party)) return transfer();
-  if (amount < 0 && INVEST.test(party)) return { kind: "invest" };
+  if (bank && BROKER.test(bank) && NO_NAME.test(party) && !YIELD.test(`${party} ${text ?? ""}`)) return { kind: amount < 0 ? "invest" : "internal" };
+  if (amount < 0 && (INVEST.test(party) || SAVINGS.test(party))) return { kind: "invest" };
   return { kind: amount >= 0 ? "in" : "out" };
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { averageMonth, classify, monthlyFlows, ownPattern, pairArrivals, topSpending, type Movement } from "@/lib/flows";
+import { averageMonth, classify, classifyMove, monthlyFlows, ownPattern, pairArrivals, topSpending, type Movement } from "@/lib/flows";
+import { categorize } from "@/lib/categories";
 import type { PeriodCfg } from "@/lib/period";
 
 const mv = (date: string, amount: number, party: string, kind = classify(amount, party, null, new Set())): Movement => ({
@@ -14,7 +15,8 @@ describe("movimenti", () => {
     expect(classify(-300, "Trade Republic Bank", null, own)).toBe("invest");
     expect(classify(1500, "Stipendio ACME", null, own)).toBe("in");
     expect(classify(-40, "Esselunga", null, own)).toBe("out");
-    expect(classify(-5.98, "Risparmio Casa", null, own)).toBe("invest");
+    // Un negozio, non soldi messi da parte
+    expect(classify(-5.98, "Risparmio Casa", null, own)).toBe("out");
     expect(classify(-1, "To Conto deposito senza vincoli", null, own)).toBe("invest");
   });
   it("addebito diretto a tuo nome = broker che preleva; commissioni = spese; nome al contrario = tuo conto", () => {
@@ -125,5 +127,30 @@ describe("bonifico a un tuo conto: conta nel giorno in cui arriva", () => {
     const flows = monthlyFlows(moves, P27);
     expect(flows.map((f) => [f.month, f.saved])).toEqual([["2026-11", 100], ["2026-12", 100]]);
     expect(flows[0]).toMatchObject({ income: 1900, saved: 100, balance: 1800, rate: 100 / 1900 });
+  });
+});
+
+describe("conto di un broker e negozi con nomi da risparmio", () => {
+  const at = (amount: number, party: string, text?: string, bank = "Trade Republic") => classifyMove(amount, party, null, new Set(), null, text, bank).kind;
+
+  it("i movimenti senza descrizione di un broker non sono entrate né spese", () => {
+    expect(at(35, "Movimento")).toBe("internal");
+    expect(at(12.5, "Savings plan execution")).toBe("internal");
+    expect(at(-40, "Movimento")).toBe("invest");
+  });
+
+  it("interessi e dividendi restano entrate, i pagamenti con un nome restano spese", () => {
+    expect(at(1.2, "Interest payment")).toBe("in");
+    expect(at(3, "Movimento", "Dividendo ETF Prova")).toBe("in");
+    expect(at(-9, "Conad")).toBe("out");
+    expect(at(35, "Movimento", undefined, "Banca Prova")).toBe("in");
+  });
+
+  it("un negozio con 'risparmio' nel nome è una spesa, un piano di risparmio no", () => {
+    expect(at(-20, "Risparmio Casa", undefined, "Revolut")).toBe("out");
+    expect(at(-20, "PAGAMENTO POS RISPARMIO CASA PROVA", undefined, "BancoPosta")).toBe("out");
+    expect(at(-20, "Piano di risparmio", undefined, "Revolut")).toBe("invest");
+    expect(at(-20, "Versamento su libretto risparmio", undefined, "BancoPosta")).toBe("invest");
+    expect(categorize({ party: "Risparmio Casa", amount: -20, currency: "EUR" })).toBe("shopping");
   });
 });
