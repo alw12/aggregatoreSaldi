@@ -104,4 +104,13 @@ describe("quanto mettere da parte", () => {
     expect(text).toContain("Vacanze &lt;2027&gt;");
     expect(text).toContain("restano 1.550,00 €");
   });
+  it("chiude il mese dei conti appena finito, con il confronto se c'è", () => {
+    const now = mv("2026-12-24", 1850, "STIPENDIO");
+    const plan = { amount: 300, source: "budget" as const, items: [] };
+    const text = plain(salaryMessage(now, plan, null, { month: "2026-12", income: 1800, spending: 1400, saved: 400, prevSaved: 250 }));
+    expect(text).toContain("Com'è andato dicembre");
+    expect(text).toContain("risparmiati <b>400,00 €</b>, +150,00 € sul mese prima");
+    expect(plain(salaryMessage(now, plan, null, { month: "2026-12", income: 1800, spending: 1900, saved: -100, prevSaved: null }))).toContain("spesi 100,00 € più di quanto è entrato");
+    expect(plain(salaryMessage(now, plan, null))).not.toContain("Com'è andato");
+  });
 });

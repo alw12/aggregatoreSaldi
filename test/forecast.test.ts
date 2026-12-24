@@ -123,3 +123,16 @@ describe("saldo previsto", () => {
     expect(f.range!.high).toBeGreaterThanOrEqual(f.end);
   });
 });
+
+describe("entrate ricorrenti oltre allo stipendio", () => {
+  const T = "2026-12-10";
+  const inc = (dates: string[], amount: number, party: string) => dates.map((d) => mv(d, amount, party));
+  const run = (moves: ReturnType<typeof inc>) => forecastBalance({ start: 500, today: T, moves, cards: [], manual: [] }).events.filter((e) => e.amount > 0).map((e) => `${e.date} ${e.kind} ${e.amount}`);
+  it("un'entrata uguale ogni mese, vista almeno tre volte, torna nella previsione", () => {
+    expect(run(inc(["2026-09-18", "2026-10-18", "2026-11-18"], 120, "Affitto box Rossi"))).toEqual(["2026-12-18 entrata 120"]);
+  });
+  it("due volte non bastano, e lo stipendio non si conta due volte", () => {
+    expect(run(inc(["2026-10-18", "2026-11-18"], 120, "Affitto box Rossi"))).toEqual([]);
+    expect(run(inc(["2026-09-25", "2026-10-27", "2026-11-27"], 1500, "ACME Stipendio"))).toEqual(["2026-12-24 stipendio 1500"]);
+  });
+});
