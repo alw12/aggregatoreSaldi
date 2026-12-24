@@ -120,6 +120,7 @@ export function buildTools(): Tool[] {
           patrimonio_netto: r2(t.net),
           patrimonio_con_beni: r2(t.netWithBeni),
           liquidita: r2(t.cash),
+          soldi_liquidi: { totale: r2(t.liquid), sui_conti: r2(t.cash), in_buoni_postali: r2(t.bonds) },
           investimenti: { totale: r2(t.invested), etf_crypto: r2(t.holdings), buoni_postali: r2(t.bonds), guadagno_noto: r2n(t.holdingsGain), costo_noto: r2n(t.holdingsCost) },
           carte_da_addebitare: r2(t.cards),
           debiti: r2(t.debts),
@@ -133,7 +134,7 @@ export function buildTools(): Tool[] {
           conti_letti: o.accountsCount,
           conti_non_letti: o.failed,
           lettura_piu_vecchia: o.oldestFetch,
-          nota: "Il patrimonio netto è liquidità + investimenti − carte − debiti; i beni (auto, casa…) e il fondo pensione sono a parte.",
+          nota: "Il patrimonio netto è liquidità + investimenti − carte − debiti; i beni (auto, casa…) e il fondo pensione sono a parte. I buoni postali sono investiti ma liquidi (si rimborsano quando si vuole): stanno in soldi_liquidi e anche in investimenti, da non sommare due volte. I mesi di autonomia contano solo i conti.",
         };
       },
     },

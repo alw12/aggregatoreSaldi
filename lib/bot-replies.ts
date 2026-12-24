@@ -97,7 +97,7 @@ export function balancesReply(o: Overview, today: string): Reply {
   const m = changeSince(o.days, 30);
   const rw = overviewRunway(o, today, per(o));
   const lines = [`<b>Patrimonio netto: ${eur(t.net)}</b>`];
-  const parts = [`Liquidità ${eur(t.cash)}`, t.invested ? `Investimenti ${eur(t.invested)}` : null, t.cards ? `Carte −${eur(t.cards)}` : null, t.debts ? `Debiti −${eur(t.debts)}` : null];
+  const parts = [`Liquidità ${eur(t.cash)}`, t.bonds ? `Con i buoni postali ${eur(t.liquid)}` : null, t.invested ? `Investimenti ${eur(t.invested)}` : null, t.cards ? `Carte −${eur(t.cards)}` : null, t.debts ? `Debiti −${eur(t.debts)}` : null];
   lines.push(parts.filter(Boolean).join(" · "));
   const changes = [w && `7 giorni ${signed(w.delta)}`, m && `30 giorni ${signed(m.delta)}`].filter(Boolean);
   if (changes.length) lines.push(changes.join(" · "));

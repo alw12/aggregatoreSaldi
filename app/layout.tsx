@@ -4,6 +4,7 @@ import "./globals.css";
 import { FIRST_VISIT_BOOT } from "@/lib/motion";
 import { FirstVisit } from "./first-visit";
 import { FoldMotion } from "./fold-motion";
+import { PageSearch } from "./page-search";
 import { RevealOnView } from "./reveal-on-view";
 import { ServiceWorker } from "./service-worker";
 
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <FirstVisit />
         <RevealOnView />
         <FoldMotion />
+        <PageSearch />
         <ServiceWorker />
       </body>
     </html>

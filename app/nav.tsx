@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { ProfileAvatar } from "./profile-avatar";
 import { BottomNav } from "./bottom-nav";
 import { Icon } from "./icons";
+import { SearchButton } from "./page-search";
 import { PrivacyToggle } from "./privacy";
 import { RefreshButton } from "./refresh-button";
 import { SubnavScroll } from "./subnav-scroll";
@@ -14,7 +15,7 @@ const active = (name: string, on: boolean) => (on ? { viewTransitionName: name }
 /**
  * Testata comune. Due livelli: i gruppi (in alto su web, nella barra in basso su telefono) e,
  * sotto, le pagine del gruppo in cui sei; per le pagine affini, le schede per passare dall'una all'altra.
- * A destra cerca, privacy, aggiorna ed esci.
+ * A destra cerca una pagina, privacy, aggiorna ed esci.
  */
 export function Nav({ current }: { current: string }) {
   const { group, item } = locate(current);
@@ -44,10 +45,7 @@ export function Nav({ current }: { current: string }) {
           ))}
         </nav>
         <div className="tools">
-          <Link className="btn btn-quiet icon-btn" href="/movimenti?cerca=1" title="Cerca tra i movimenti">
-            <Icon name="search" size={20} />
-            <span className="sr-only">Cerca tra i movimenti</span>
-          </Link>
+          <SearchButton />
           <PrivacyToggle />
           <Suspense fallback={<ProfileAvatar.Fallback />}>
             <ProfileAvatar />
