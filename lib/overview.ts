@@ -59,6 +59,7 @@ export type Overview = {
   days: Snapshot[];
   totals: {
     cash: number; // solo EUR
+    liquid: number; // conti + buoni postali: investiti, ma si possono riavere quando si vuole
     holdings: number;
     holdingsCost: number | null; // solo posizioni con prezzo di carico
     holdingsGain: number | null;
@@ -164,6 +165,7 @@ export async function loadOverview(psu: PsuHeaders, opts: LoadOptions = {}): Pro
     days,
     totals: {
       cash,
+      liquid: cash + bondsValue,
       holdings,
       holdingsCost: withCost.length ? sum(withCost, (h) => h.cost ?? 0) : null,
       holdingsGain: withCost.length ? sum(withCost, (h) => h.gain ?? 0) : null,

@@ -5,7 +5,8 @@ import { neon } from "@neondatabase/serverless";
 import { PostgresKv, type Row } from "./kv-postgres";
 import type { Kv } from "./kv-types";
 import { RoutedKv } from "./kv-routed";
-import { isShortLived } from "./kv-routes";
+import { HotKv, hotPrefix } from "./kv-hot";
+import { isHot, isShortLived } from "./kv-routes";
 import { EncryptedKv } from "./kv-encrypted";
 import { dataKeyFrom, type DataKey } from "./kv-crypto";
 
@@ -103,7 +104,7 @@ export function dataKey(): DataKey | null {
 export function plainKv(): Kv | null {
   const long = postgres();
   const short = upstash() as unknown as Kv | null;
-  if (long && short) return new RoutedKv(long, short, isShortLived);
+  if (long && short) return new RoutedKv(new HotKv(long, short, (k) => isHot(k), hotPrefix(databaseUrl()!)), short, isShortLived);
   return long ?? short;
 }
 
@@ -111,7 +112,8 @@ let composed: { sig: string; kv: Kv | null } | null = null;
 
 /**
  * Dove Saldi salva i dati: a lungo termine su Postgres (Neon), a breve termine (lock, cache, token,
- * avvisi già mandati) su Redis (Upstash); con SALDI_DATA_KEY tutto cifrato prima di uscire dall'app.
+ * avvisi già mandati) su Redis (Upstash), dove c'è anche una copia dei dati letti a ogni apertura
+ * (lib/kv-hot.ts); con SALDI_DATA_KEY tutto cifrato prima di uscire dall'app.
  * Con un solo archivio configurato va tutto lì.
  */
 export function kv(): Kv | null {

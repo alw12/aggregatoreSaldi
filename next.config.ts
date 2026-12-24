@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Una pagina appena vista si riapre subito, senza rifare la strada fino al server. Una modifica (modulo o
+  // router.refresh) svuota comunque questa memoria
+  experimental: { staleTimes: { dynamic: 30 } },
   // Pagine unite ad altre: i vecchi indirizzi (segnalibri, app installata) portano a quella nuova
   async redirects() {
     return [

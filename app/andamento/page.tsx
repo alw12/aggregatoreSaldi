@@ -2,7 +2,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { Nav } from "@/app/nav";
-import { AllocationBar, HoldingBars, SplitChart } from "@/app/charts";
+import { AllocationBar, BONDS_TAG, HoldingBars, SplitChart } from "@/app/charts";
 import { TrendChart } from "@/app/trend-chart";
 import { psuHeadersFrom } from "@/lib/data";
 import { hasStore } from "@/lib/store";
@@ -144,7 +144,7 @@ export default async function TrendPage({ searchParams }: PageProps<"/andamento"
           <SplitChart cash={t.cash} etf={t.holdings} bonds={t.bonds} />
           {days.length >= 2 && (
             <div className="split-sub">
-              <p className="chart-note">Quota investita giorno per giorno.</p>
+              <p className="chart-note">Quota investita giorno per giorno, buoni postali compresi.</p>
               <TrendChart
                 points={days
                   .filter((s) => s.cash + s.invested > 0)
@@ -165,8 +165,8 @@ export default async function TrendPage({ searchParams }: PageProps<"/andamento"
         <AllocationBar
           parts={[
             { key: "cash", label: "Liquidità", value: t.cash, slot: 1 },
+            { key: "bfp", label: "Buoni postali", value: t.bonds, slot: 3, tag: BONDS_TAG },
             { key: "etf", label: "ETF e crypto", value: t.holdings, slot: 2 },
-            { key: "bfp", label: "Buoni postali", value: t.bonds, slot: 3 },
             { key: "beni", label: "Beni", value: t.beni, slot: 4 },
             { key: "pensione", label: "Fondo pensione", value: t.pension, slot: 5 },
           ]}

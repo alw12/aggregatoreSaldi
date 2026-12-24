@@ -1,6 +1,7 @@
 import "server-only";
 import { exportAll, restoreAll, type BackupEntry } from "./backup";
 import { CRYPTO_MARKER, EncryptedKv, type CryptoMarker } from "./kv-encrypted";
+import { hotPrefix } from "./kv-hot";
 import { isShortLived } from "./kv-routes";
 import { databaseUrl, dataKey, kv, plainKv, postgres, postgresAt, previousDatabaseUrl, upstash } from "./store";
 import type { Kv } from "./kv-types";
@@ -149,5 +150,9 @@ export async function copyFromPrevious(): Promise<CopyMarker> {
   }
   const marker: CopyMarker = { from: regionOf(from), keys, at: new Date().toISOString() };
   await dst.set(COPY_MARKER, marker);
+  // La copia scrive direttamente su Postgres: le copie su Redis lette finora non valgono più
+  const redis = upstash() as unknown as Kv | null;
+  const copies = redis ? await redis.keys(`${hotPrefix(to)}*`) : [];
+  if (copies.length) await redis?.del(...copies);
   return marker;
 }

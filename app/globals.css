@@ -639,7 +639,7 @@ a.tile-link:hover { text-decoration: none; background: var(--raised); }
 /* ── Nascondi importi ────────────────────────────────── */
 
 [data-private] :is(.hero-value, .hero-alt-value, .amount, .bank-sum, .gain,
-  .alloc-value, .tile-value, .tile-sub, .hbar-value, .money, .tooltip-value, .split-amt, .trend .tick, .meter-text,
+  .alloc-value, .tile-value, .tile-sub, .hbar-value, .money, .tooltip-value, .split-amt, .split-in-bonds, .trend .tick, .meter-text,
   .chart-note strong, .step-body strong, .tx-amount, .flow-value, .flow-rate, .loan-figure) {
   filter: blur(7px); user-select: none;
 }
@@ -2248,3 +2248,35 @@ a.account-label { color: inherit; }
 .add-amount { font-size: var(--fs-32); font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .add-done { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); }
 .head-acts { display: flex; flex: none; gap: var(--sp-2); }
+
+/* ---------- Cerca una pagina (lente in testata) ---------- */
+html:has(.find[open]) { overflow: hidden; }
+.find {
+  position: fixed; inset: 0; width: calc(100% - var(--sp-6)); max-width: 520px; max-height: none; height: fit-content;
+  margin: calc(var(--sp-3) + env(safe-area-inset-top)) auto auto; padding: 0; overflow: hidden;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg);
+  opacity: 0; transform: translateY(-8px);
+  transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease), overlay var(--t-fast) allow-discrete, display var(--t-fast) allow-discrete;
+}
+.find[open] { opacity: 1; transform: none; }
+@starting-style { .find[open] { opacity: 0; transform: translateY(-8px); } }
+.find::backdrop { background: rgb(0 0 0 / .5); }
+.find-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--border); }
+.find-head .ico { flex: none; color: var(--muted); }
+.find-head input, .find-head input:hover, .find-head input:focus { flex: 1; min-width: 0; padding: 0 var(--sp-1); border: 0; background: none; box-shadow: none; }
+/* Sul telefono resta sopra la tastiera */
+.find-list { max-height: min(48dvh, 440px); overflow-y: auto; overscroll-behavior: contain; padding: var(--sp-2); }
+.find-row {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 44px; padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-sm); color: var(--text); text-decoration: none; overflow-wrap: anywhere;
+}
+.find-row:hover { background: var(--sunken); text-decoration: none; }
+.find-row[aria-selected="true"] { background: var(--accent-soft); }
+.find-row:active { background: var(--raised); }
+.find-group { flex: none; color: var(--muted); font-size: var(--fs-14); }
+.find-moves { color: var(--accent-fg); }
+@media (min-width: 760px) { .find { margin-top: 12dvh; } }
+@media (prefers-reduced-motion: reduce) { .find { transition: none; transform: none; } }
+.split-figures { align-items: flex-start; }
+.split-tag.flush { display: block; margin-left: 0; }
+@media (max-width: 759px) { .alloc-label .split-tag { display: block; margin-left: 0; } }

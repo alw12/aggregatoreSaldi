@@ -36,7 +36,7 @@ import { TxAvatar, avatarColor } from "./avatar";
 import { QuickEdit } from "./quick-edit";
 import { Nav } from "./nav";
 import { AutoRefresh } from "./auto-refresh";
-import { AllocationBar, HoldingBars } from "./charts";
+import { AllocationBar, BONDS_TAG, HoldingBars } from "./charts";
 import { TrendChart } from "./trend-chart";
 import { Gain, longDate, qty, share, years } from "./detail-format";
 
@@ -247,6 +247,11 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                   <Delta now={t.net} before={t.net - month.delta} good="up" suffix={`dal ${shortDate(month.from)}`} />
                 </span>
               )}
+              {t.bonds > 0 && (
+                <span className="chip" title="Conti e buoni postali: i buoni si possono rimborsare quando vuoi">
+                  Soldi liquidi <span className="hero-alt-value">{fmt(t.liquid, "EUR")}</span>
+                </span>
+              )}
               {t.debts > 0 && (
                 <span className="chip">
                   Senza debiti <span className="hero-alt-value">{fmt(t.net + t.debts, "EUR")}</span>
@@ -280,8 +285,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             <AllocationBar
               parts={[
                 { key: "cash", label: "Liquidità", value: t.cash, slot: 1 },
+                { key: "bfp", label: "Buoni postali", value: t.bonds, slot: 3, tag: BONDS_TAG },
                 { key: "etf", label: "ETF e crypto", value: t.holdings, slot: 2 },
-                { key: "bfp", label: "Buoni postali", value: t.bonds, slot: 3 },
               ]}
             />
             {(cards.length > 0 || debts.length > 0) && (
@@ -505,8 +510,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
           <h2 className="section-head">Dove sono i soldi</h2>
           <p className="chart-note">
-            I tuoi {fmt(owned, "EUR")}: liquidità {share(Math.max(0, t.cash) / (owned || 1))}, investimenti{" "}
-            {share(t.invested / (owned || 1))}. La percentuale di ogni riga è la sua parte del totale; tocca una riga per i singoli conti, e un conto per la sua scheda.
+            I tuoi {fmt(owned, "EUR")}: liquidi {share((Math.max(0, t.cash) + t.bonds) / (owned || 1))}
+            {t.bonds > 0 && <> (conti {share(Math.max(0, t.cash) / (owned || 1))}, buoni postali {share(t.bonds / (owned || 1))})</>}, investimenti{" "}
+            {share(t.holdings / (owned || 1))}. La percentuale di ogni riga è la sua parte del totale; tocca una riga per i singoli conti, e un conto per la sua scheda.
             {hiddenCount > 0 && <> <Link href="/conti#ordine">{hiddenCount === 1 ? "1 conto nascosto" : `${hiddenCount} conti nascosti`}</Link>, già nel totale.</>}
           </p>
 

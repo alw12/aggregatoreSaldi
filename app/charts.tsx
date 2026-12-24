@@ -11,7 +11,10 @@ const eur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", c
 const pct = (n: number) => new Intl.NumberFormat("it-IT", { style: "percent", maximumFractionDigits: 1 }).format(n);
 
 export type Slot = 1 | 2 | 3 | 4 | 5;
-export type Part = { key: string; label: string; value: number; slot: Slot };
+export type Part = { key: string; label: string; value: number; slot: Slot; tag?: string };
+
+/** I buoni postali rendono come un investimento ma si rimborsano quando vuoi: contano tra i soldi liquidi. */
+export const BONDS_TAG = "liquidi, ma investiti";
 
 /** Composizione del patrimonio: una barra impilata + legenda con importi e percentuali. */
 export function AllocationBar({ parts }: { parts: Part[] }) {
@@ -34,7 +37,10 @@ export function AllocationBar({ parts }: { parts: Part[] }) {
         {shown.map((p) => (
           <div key={p.key} className="alloc-item">
             <span className={`swatch s${p.slot}`} aria-hidden />
-            <span className="alloc-label">{p.label}</span>
+            <span className="alloc-label">
+              {p.label}
+              {p.tag && <span className="split-tag">{p.tag}</span>}
+            </span>
             <span className="alloc-pct">{pct(p.value / sum)}</span>
             <span className="alloc-value">{eur(p.value)}</span>
           </div>
@@ -103,33 +109,34 @@ export function Meter({ used, limit, label }: { used: number; limit: number; lab
 
 /**
  * Liquido contro investito: le due cifre grandi, la barra e sotto una legenda con ogni voce
- * (importo e quota del totale). L'investito resta diviso nei suoi colori (ETF e crypto, buoni)
- * come nella composizione: il colore segue sempre la stessa voce in tutta l'app.
+ * (importo e quota del totale). I buoni postali stanno tra i soldi liquidi, con la loro quota scritta sotto,
+ * e tengono il loro colore come nella composizione: il colore segue sempre la stessa voce in tutta l'app.
  */
 export function SplitChart({ cash, etf, bonds }: { cash: number; etf: number; bonds: number }) {
   const c = Math.max(0, cash);
   const e = Math.max(0, etf);
   const b = Math.max(0, bonds);
-  const invested = e + b;
-  const sum = c + invested;
+  const liquid = c + b;
+  const sum = liquid + e;
   if (sum <= 0) return null;
   const segs = [
-    { key: "cash", value: c, slot: 1, label: "Liquidità", group: "Liquido" },
-    { key: "etf", value: e, slot: 2, label: "ETF e crypto", group: "Investito" },
-    { key: "bfp", value: b, slot: 3, label: "Buoni postali", group: "Investito" },
+    { key: "cash", value: c, slot: 1, label: "Conti", tag: "" },
+    { key: "bfp", value: b, slot: 3, label: "Buoni postali", tag: BONDS_TAG },
+    { key: "etf", value: e, slot: 2, label: "ETF e crypto", tag: "investito" },
   ].filter((s) => s.value > 0);
   return (
-    <figure className="alloc" aria-label={`Liquido ${pct(c / sum)}, investito ${pct(invested / sum)}`}>
+    <figure className="alloc" aria-label={`Liquido ${pct(liquid / sum)}, investito ${pct(e / sum)}`}>
       <div className="split-figures">
         <div className="split-fig">
           <span className="split-name">Liquido</span>
-          <span className="split-pct">{pct(c / sum)}</span>
-          <span className="split-amt">{eur(c)}</span>
+          <span className="split-pct">{pct(liquid / sum)}</span>
+          <span className="split-amt">{eur(liquid)}</span>
+          {b > 0 && <span className="split-tag flush">di cui <span className="split-in-bonds">{eur(b)}</span> in buoni</span>}
         </div>
         <div className="split-fig right">
           <span className="split-name">Investito</span>
-          <span className="split-pct">{pct(invested / sum)}</span>
-          <span className="split-amt">{eur(invested)}</span>
+          <span className="split-pct">{pct(e / sum)}</span>
+          <span className="split-amt">{eur(e)}</span>
         </div>
       </div>
       <div className="split-bar" aria-hidden>
@@ -143,7 +150,7 @@ export function SplitChart({ cash, etf, bonds }: { cash: number; etf: number; bo
             <span className={`swatch s${s.slot}`} aria-hidden />
             <span className="alloc-label">
               {s.label}
-              {s.group === "Investito" && <span className="split-tag">investito</span>}
+              {s.tag && <span className="split-tag">{s.tag}</span>}
             </span>
             <span className="alloc-pct">{pct(s.value / sum)}</span>
             <span className="alloc-value">{eur(s.value)}</span>
