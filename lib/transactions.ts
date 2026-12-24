@@ -270,7 +270,7 @@ export const loadOlderMovements = cache(async function loadOlderMovements(): Pro
 /** I movimenti recenti con in coda quelli più vecchi; se la storia non si legge restano i recenti. */
 export async function withOlder(recent: Movement[]): Promise<Movement[]> {
   const older = await loadOlderMovements().catch(() => []);
-  return older.length ? [...recent, ...older] : recent;
+  return older.length ? learnHome([...recent, ...older]) : recent;
 }
 
 /** Un movimento per id, tra quelli salvati: prima i recenti, poi tutta la storia. */

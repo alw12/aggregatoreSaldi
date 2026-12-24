@@ -1,0 +1,32 @@
+# Test, tipi, lint e build a ogni pull request. Per bloccare l'unione se falliscono: GitHub, Settings, Branches,
+# regola su main con "Require status checks" e il controllo "controlli".
+name: Controlli
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Un push nuovo ferma i controlli del precedente: meno minuti di Actions
+concurrency:
+  group: controlli-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  controlli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run
+      - run: npx tsc --noEmit
+      - run: npx eslint app lib test next.config.ts
+      - run: npm run build

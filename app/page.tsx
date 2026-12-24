@@ -253,6 +253,16 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                   Soldi liquidi <span className="hero-alt-value">{fmt(t.liquid, "EUR")}</span>
                 </span>
               )}
+              {!!o.transit?.cash.length && (
+                <span className="chip" title={o.transit.cash.map((x) => `${shortDate(x.date)}: su ${x.to}${x.from ? ` da ${x.from}` : ""}`).join("; ")}>
+                  Ricariche non ancora addebitate <span className="hero-alt-value">{fmt(-o.transit.cash.reduce((s, x) => s + x.amount, 0), "EUR")}</span>
+                </span>
+              )}
+              {!!o.transit?.invest.length && (
+                <span className="chip" title="Già usciti dal conto, le quote arrivano in un giorno o due">
+                  Acquisti in arrivo <span className="hero-alt-value">{fmt(o.transit.invest.reduce((s, x) => s + x.amount, 0), "EUR")}</span>
+                </span>
+              )}
               {t.debts > 0 && (
                 <span className="chip">
                   Senza debiti <span className="hero-alt-value">{fmt(t.net + t.debts, "EUR")}</span>

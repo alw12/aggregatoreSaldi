@@ -33,7 +33,7 @@ const SOURCE_ICON: Record<DueItem["source"], [IconName, Tone]> = {
   rata: ["receipt", "warn"],
   risparmio: ["target", "s3"],
 };
-const SOURCE_LABEL: Record<DueItem["source"], string> = { manuale: "", carta: "carta", debito: "debito", ricorrente: "spesa fissa", buono: "buono postale", rata: "rata", risparmio: "messo da parte, non è una spesa" };
+const SOURCE_LABEL: Record<DueItem["source"], string> = { manuale: "", carta: "carta", debito: "debito", ricorrente: "spesa fissa", buono: "buono postale", rata: "rata", risparmio: "non è una spesa" };
 /** "≈ " davanti agli importi che cambiano ogni volta. */
 const amountOf = (i: DueItem) => (i.amount === null ? "—" : `${i.estimated ? "≈ " : ""}${eur(i.amount)}`);
 const kindOf = (i: DueItem) => (i.source === "manuale" ? repeatLabel(i.repeat, i.years) : `${SOURCE_LABEL[i.source]}${i.every || i.repeat === "yearly" ? ` · ${repeatLabel(i.repeat, i.years, i.every)}` : ""}${i.estimated ? " · stima" : ""}`);

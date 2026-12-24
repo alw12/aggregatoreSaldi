@@ -116,3 +116,17 @@ describe("regole per nome e categorie personalizzate", () => {
     expect(categorize(m("Nespresso Boutique"), { patterns })).toBe("altro");
   });
 });
+
+describe("chi incassa l'affitto si impara dalla causale", () => {
+  it("vale per lo stesso nome scritto in altri modi dalla banca, non per gli altri", () => {
+    const moves = [
+      mv("2026-12-07", -300, "POSTAGIRO A bianchini lucanna TRN EA26120000000000PO1600000000IT per Pag. Affitto"),
+      mv("2026-12-07", -300, "BONIFICO SEPA ISTANTANEO TRN BPPIITRRXXX CCTX00000000000000 A bianchini lucanna P"),
+      mv("2026-11-06", -400, "POSTAGIRO A bianchini luc anna TRN EA26000000000000PO1600000000IT per mese novembre"),
+      mv("2026-10-09", -280, "POSTAGIRO A bianchini lucanna TRN EA26"),
+      mv("2026-10-09", -28, "BONIFICO SEPA ISTANTANEO TRN CCTX00000000000000 A verdi paolo P"),
+      mv("2026-10-10", -8, "Conad City"),
+    ];
+    expect(learnHome(moves).map((m) => categorize(m))).toEqual(["casa", "casa", "casa", "casa", "altro", "spesa"]);
+  });
+});
