@@ -14,7 +14,7 @@ export const SUB_STATUS_LABELS: Record<SubStatus, string> = { disdire: "da disdi
 export const SUB_REMIND_DEFAULT = 3;
 
 /** Il segno su un abbonamento, per controparte (resta anche se il prezzo cambia). */
-export type SubMark = { status: SubStatus; remindDays: number; at: string };
+export type SubMark = { status: SubStatus; remindDays: number; at: string; party?: string; amount?: number };
 
 export const subMarkKey = (r: Pick<Recurring, "party">) => partyKey(r.party);
 
@@ -39,7 +39,7 @@ export function subReminders(items: Recurring[], marks: Record<string, SubMark>,
   for (const r of items) {
     const key = subMarkKey(r);
     const mark = key ? marks[key] : undefined;
-    if (!key || !mark) continue;
+    if (!key || !mark || mark.status === "chiuso" || mark.status === "escluso") continue;
     const left = daysUntil(today, r.next);
     const sentKey = `${key}:${r.next}`;
     if (left < 0 || left > mark.remindDays || sent[sentKey]) continue;

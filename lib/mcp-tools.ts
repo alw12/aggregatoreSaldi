@@ -6,7 +6,7 @@ import { todayRome } from "./history";
 import { computeAlerts } from "./alerts";
 import { findOddities, microCfg } from "./anomalies";
 import { CATEGORIES, categorize, isCategory, spendingByCategory, type CategoryKey, type CatOpts } from "./categories";
-import { budgetLines, forecastMonth, recurringDue, recurringSpending, displayParty } from "./budget";
+import { budgetLines, forecastMonth, recurringDue, recurringSaving, recurringSpending, displayParty } from "./budget";
 import { overviewRunway } from "./runway-funds";
 import { monthReport, reportMonths } from "./report";
 import { averageMonth, monthlyFlows, type Kind, type Movement } from "./flows";
@@ -25,7 +25,7 @@ import { listPayslips } from "./payslip-store";
 import { employerPension, pensionInflow, regularSlips } from "./payslip";
 import { subscriptions } from "./subscriptions";
 import { calendarFor, listDeadlines } from "./deadline-store";
-import { daysUntil, repeatLabel } from "./deadlines";
+import { daysUntil, isSaving, repeatLabel } from "./deadlines";
 import { goalAccounts, goalCurrent, listGoals } from "./goal-store";
 import { goalProgress } from "./goals";
 import { INFLATION, PAYOUT_YEARS, projectPension, retirementMonth } from "./pension-projection";
@@ -125,6 +125,9 @@ export function buildTools(): Tool[] {
           investimenti: { totale: r2(t.invested), etf_crypto: r2(t.holdings), buoni_postali: r2(t.bonds), guadagno_noto: r2n(t.holdingsGain), costo_noto: r2n(t.holdingsCost) },
           carte_da_addebitare: r2(t.cards),
           debiti: r2(t.debts),
+          // Ricariche già sulla carta e non ancora addebitate (tolte dalla liquidità), acquisti addebitati e non ancora in portafoglio (aggiunti)
+          in_transito: { ricariche: (o.transit?.cash ?? []).map((x) => ({ data: x.date, importo: r2(x.amount), da: x.from, a: x.to })), investimenti: (o.transit?.invest ?? []).map((x) => ({ data: x.date, importo: r2(x.amount), da: x.from })) },
+          patrimonio_provvisorio: o.bonds.some((b) => b.looksLikeMaturity),
           beni: r2(t.beni),
           fondo_pensione: r2(t.pension),
           altre_valute: o.otherCurrencies.map(([valuta, importo]) => ({ valuta, importo: r2(importo) })),
@@ -381,10 +384,11 @@ export function buildTools(): Tool[] {
       name: "spese_ricorrenti",
       title: "Abbonamenti e spese fisse",
       description:
-        "Abbonamenti, bollette e altre spese che tornano ogni mese, riconosciute dai movimenti: importo al mese e all'anno, prossimo addebito, da quando, cambi di prezzo e quelli comparsi da poco. `stato` è \"da disdire\" o \"da rivedere\" se l'utente l'ha segnato (con promemoria su Telegram `promemoria_giorni_prima` del rinnovo), altrimenti null. Le rate dei prestiti sono a parte (vedi anche `debiti_e_carte`).",
+        "Abbonamenti, bollette e altre spese che tornano ogni mese, riconosciute dai movimenti: importo (`ogni_mesi`: 1 = ogni mese, 2 = ogni due mesi…; `stimato` se cambia ogni volta) e costo all'anno, prossimo addebito, da quando, cambi di prezzo e quelli comparsi da poco. `stato` è \"da disdire\" o \"da rivedere\" se l'utente l'ha segnato (con promemoria su Telegram `promemoria_giorni_prima` del rinnovo), altrimenti null. Le rate dei prestiti sono a parte (vedi anche `debiti_e_carte`), come i soldi messi da parte ogni mese (`messi_da_parte`, non sono spese) e le spese annuali scritte in Scadenze.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       run: async () => {
-        const [o, marks] = await Promise.all([ctx.overview(), listSubMarks()]);
+        const [o, marks, manual] = await Promise.all([ctx.overview(), listSubMarks(), listDeadlines()]);
+        const yearly = manual.filter((d) => d.repeat === "yearly" && d.amount);
         const cat = await ctx.catOpts();
         const s = subscriptions(o.moves, ctx.today, cat);
         const rate = recurringSpending(o.moves, ctx.today, cat).filter((r) => r.category === "rate");
@@ -395,6 +399,8 @@ export function buildTools(): Tool[] {
           spese: s.items.map((x) => ({
             controparte: displayParty(x.party),
             importo: r2(x.amount),
+            ogni_mesi: x.every ?? 1,
+            stimato: !!x.estimated,
             all_anno: r2(x.yearly),
             categoria: catLabel(x.category),
             volte: x.months,
@@ -409,6 +415,9 @@ export function buildTools(): Tool[] {
           })),
           aumenti_ultimi_90_giorni: s.raised.map((x) => ({ controparte: displayParty(x.party), prima: r2(x.previous ?? 0), adesso: r2(x.amount), dal: x.changedAt })),
           rate_mensili: rate.map((x) => ({ controparte: displayParty(x.party), importo: r2(x.amount), prossima_prevista: x.next })),
+          messi_da_parte: recurringSaving(o.rawMoves ?? o.moves, ctx.today).map((x) => ({ controparte: displayParty(x.party), importo: r2(x.amount), prossima_prevista: x.next })),
+          annuali_da_scadenze: yearly.map((d) => ({ cosa: d.name, importo: r2(d.amount!), data: d.date, al_mese: r2(d.amount! / (12 * (d.years ?? 1))) })),
+          tolte_dall_elenco: Object.values(marks).filter((m) => m.status === "chiuso" || m.status === "escluso").map((m) => ({ controparte: displayParty(m.party ?? ""), stato: SUB_STATUS_LABELS[m.status], dal: m.at.slice(0, 10) })),
         };
       },
     },
@@ -416,7 +425,7 @@ export function buildTools(): Tool[] {
       name: "scadenze",
       title: "Scadenze",
       description:
-        "Calendario dei prossimi giorni: scadenze inserite dall'utente (bollo, assicurazione, revisione, tasse; con ripetizione e promemoria su Telegram; con importo e categoria sono spese programmate, che entrano nella previsione di fine mese e nel budget) e quelle che Saldi conosce già (addebiti delle carte, debiti in scadenza, spese ricorrenti, buoni postali che scadono).",
+        "Calendario dei prossimi giorni: scadenze inserite dall'utente (bollo, assicurazione, revisione, tasse; con ripetizione e promemoria su Telegram; con importo e categoria sono spese programmate, che entrano nella previsione di fine mese e nel budget) e quelle che Saldi conosce già (addebiti delle carte, debiti in scadenza, rate, affitto e altre spese ricorrenti, buoni postali che scadono, soldi messi da parte come il piano di accumulo: questi hanno `tipo` risparmio e non contano nei totali).",
       inputSchema: {
         type: "object",
         properties: { giorni: { type: "integer", description: "Quanti giorni avanti (default 90)", minimum: 1, maximum: 365 } },
@@ -426,19 +435,22 @@ export function buildTools(): Tool[] {
         const giorni = (args.giorni as number) ?? 90;
         const [o, manual] = await Promise.all([ctx.overview(), listDeadlines()]);
         const items = calendarFor(o, manual, ctx.today, giorni);
-        const within = (n: number) => items.filter((i) => daysUntil(ctx.today, i.date) <= n).reduce((s, i) => s + (i.amount ?? 0), 0);
+        const within = (n: number) => items.filter((i) => !isSaving(i) && daysUntil(ctx.today, i.date) <= n).reduce((s, i) => s + (i.amount ?? 0), 0);
         return {
           oggi: ctx.today,
           fino_al: shift(ctx.today, giorni),
           totale_prossimi_30_giorni: r2(within(30)),
           totale_periodo: r2(within(giorni)),
+          messi_da_parte_nel_periodo: r2(items.filter(isSaving).reduce((s, i) => s + (i.amount ?? 0), 0)),
           scadenze: items.map((i) => ({
             data: i.date,
             tra_giorni: daysUntil(ctx.today, i.date),
             cosa: i.name,
             importo: r2n(i.amount),
             origine: i.source,
-            si_ripete: repeatLabel(i.repeat, i.years),
+            tipo: isSaving(i) ? "risparmio" : i.source === "rata" || i.source === "debito" ? "rata" : "spesa",
+            stimato: !!i.estimated,
+            si_ripete: repeatLabel(i.repeat, i.years, i.every),
           })),
           inserite_dall_utente: manual.map((d) => ({ id: d.id, cosa: d.name, data: d.date, importo: r2n(d.amount), si_ripete: repeatLabel(d.repeat, d.years), promemoria_giorni_prima: d.remindDays, nota: d.note, spesa_programmata: !!(d.category && d.amount), categoria: d.category ? catLabel(d.category) : null })),
           nota: "Le scadenze singole già passate restano finché l'utente non le segna come fatte (tra_giorni negativo).",
