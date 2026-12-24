@@ -15,7 +15,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <input type="hidden" name="next" value={next} />
         <input type="password" name="password" placeholder="Password" autoFocus required autoComplete="current-password" />
         <button className="btn btn-primary" type="submit">Entra</button>
-        <PasskeyLogin next={next} />
+        <PasskeyLogin next={next} auto={!sp.error && sp.out !== "1"} />
       </form>
     </main>
   );

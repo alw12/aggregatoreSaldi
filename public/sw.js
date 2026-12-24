@@ -1,7 +1,34 @@
-// Service worker di Saldi: solo notifiche push. Nessuna cache: i saldi devono essere sempre freschi.
+// Service worker di Saldi: notifiche push e schermata "Sei offline". In cache c'è solo quella schermata (pubblica,
+// senza dati): i saldi devono essere sempre freschi e non restano sul telefono.
 
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+// Da cambiare quando cambia public/offline/, altrimenti i telefoni tengono la versione vecchia
+const CACHE = "saldi-offline-v1";
+const OFFLINE_PAGE = "/offline/index.html";
+const OFFLINE_FILES = [OFFLINE_PAGE, "/offline/geist.woff2"];
+
+self.addEventListener("install", (event) => {
+  self.skipWaiting();
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(OFFLINE_FILES.map((url) => new Request(url, { cache: "reload" })))));
+});
+
+self.addEventListener("activate", (event) =>
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  ),
+);
+
+// Sempre dalla rete. Solo se non risponde: al posto della pagina, la schermata offline (e il suo font)
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return;
+  const { origin, pathname } = new URL(request.url);
+  const own = origin === self.location.origin && OFFLINE_FILES.includes(pathname);
+  if (request.mode !== "navigate" && !own) return;
+  event.respondWith(fetch(request).catch(async () => (await caches.match(own ? pathname : OFFLINE_PAGE)) ?? Response.error()));
+});
 
 self.addEventListener("push", (event) => {
   let data = {};

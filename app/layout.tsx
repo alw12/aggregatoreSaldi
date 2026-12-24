@@ -5,6 +5,7 @@ import { FIRST_VISIT_BOOT } from "@/lib/motion";
 import { FirstVisit } from "./first-visit";
 import { FoldMotion } from "./fold-motion";
 import { RevealOnView } from "./reveal-on-view";
+import { ServiceWorker } from "./service-worker";
 
 // Un solo font nel repo (OFL), la build non dipende da Google Fonts (DESIGN.md, "Design system"):
 // Geist per tutto, i totali in semibold con le cifre tabellari
@@ -45,6 +46,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <FirstVisit />
         <RevealOnView />
         <FoldMotion />
+        <ServiceWorker />
       </body>
     </html>
   );
