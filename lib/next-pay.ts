@@ -5,6 +5,7 @@
  * next-pay.test.ts).
  */
 
+import { extraPays } from "./extra-pay";
 import type { Movement } from "./flows";
 import { addMonth, businessDay, dayOf, daysBetween, shift } from "./bank-days";
 import { isSalary } from "./salary";
@@ -52,10 +53,11 @@ export function nextPayment(dates: string[], today: string, dir: -1 | 1, amount:
   return { date, days, amount, day, seen: sorted.length };
 }
 
-/** Il prossimo stipendio, dagli stipendi degli ultimi 6 mesi. */
+/** Il prossimo stipendio, dagli stipendi degli ultimi 6 mesi. La tredicesima del 15 non fa saltare lo stipendio del 24. */
 export function nextSalary(moves: Movement[], today: string): NextPay | null {
   const since = shift(today, -190);
-  const pays = moves.filter((m) => m.date >= since && m.date <= today && !m.info?.pending && isSalary(m, moves)).sort((a, b) => a.date.localeCompare(b.date));
+  const extra = new Set(extraPays(moves.filter((m) => m.date <= today)).map((m) => m.id));
+  const pays = moves.filter((m) => m.date >= since && m.date <= today && !m.info?.pending && !extra.has(m.id) && isSalary(m, moves)).sort((a, b) => a.date.localeCompare(b.date));
   if (!pays.length) return null;
   return nextPayment(
     pays.map((m) => m.date),

@@ -66,7 +66,8 @@ export type Forecast = {
  * Come finisce il mese. Uscite: quelle fatte finora più quelle che negli ultimi mesi interi sono
  * arrivate dopo questo giorno del mese (affitto il 1°, carta il 15… contano al loro posto).
  * Entrate: almeno la media dei mesi interi, così lo stipendio non ancora arrivato conta. Tredicesima e
- * quattordicesima restano fuori dalla media (e con loro il risparmio di quei mesi): contano solo quando arrivano.
+ * quattordicesima restano fuori dalla media (e con loro il risparmio di quei mesi): si sommano allo stipendio solo
+ * nel mese in cui arrivano, e se un anno fa c'erano si aspettano anche prima dell'accredito.
  */
 export function forecastMonth(moves: Movement[], today: string, p: PeriodCfg = CALENDAR, planned: { amount: number }[] = []): Forecast {
   const month = periodOf(today, p);
@@ -95,7 +96,8 @@ export function forecastMonth(moves: Movement[], today: string, p: PeriodCfg = C
   const usual = plain.length ? plain : full;
   const restInvested = usual.reduce((s, ym) => s + sums(ym, Infinity).invested - sums(ym, Math.min(d, periodDays(ym, p))).invested, 0) / (usual.length || 1);
   const extraNow = extra.get(month) ?? 0;
-  const income = { sofar: now.income, expected: Math.max(now.income - extraNow, avgIncome) + extraNow };
+  const extraDue = extraNow || (extra.get(addMonths(month, -12)) ?? 0);
+  const income = { sofar: now.income, expected: Math.max(now.income - extraNow, avgIncome) + extraDue };
   // Le spese programmate (un regalo, il bollo) si aggiungono: nei mesi passati di solito non c'erano
   const plannedSum = planned.reduce((t, x) => t + x.amount, 0);
   const spending = { sofar: now.spending, expected: now.spending + Math.max(0, restSpending) + plannedSum };

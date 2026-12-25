@@ -40,6 +40,7 @@ vi.mock("@/lib/overview", async (orig) => ({ ...(await orig<object>()), loadOver
 
 const { buildWriteTools, writeEnabled, setWriteEnabled, WRITE_INSTRUCTIONS } = await import("@/lib/mcp-write-tools");
 const { buildTools } = await import("@/lib/mcp-tools");
+const { listSubMarks } = await import("@/lib/extras-store");
 const { listDeadlines } = await import("@/lib/deadline-store");
 const { listGoals } = await import("@/lib/goal-store");
 const { listCredits } = await import("@/lib/credit-store");
@@ -177,6 +178,22 @@ describe("strumenti che scrivono", () => {
     await run("imposta_tetto_budget", { categoria: "ristoranti", importo: 0 });
     await run("imposta_tetto_budget", { categoria: "risparmio", importo: 500 });
     expect(await getBudget()).toMatchObject({ limits: { spesa: 400 }, goal: 500 });
+  });
+
+  it("spesa fissa: chiusa sparisce, riaperta torna; con due importi serve sceglierne uno", async () => {
+    const before = overview.moves;
+    const fee = (d: string, amount: number, k: string): Movement => ({ ...mv(`${k}${d}`, amount, "Servizio Prova"), date: d });
+    overview.moves = [...before, ...["2026-10-03", "2026-11-03", "2026-12-03"].flatMap((d) => [fee(d, -20, "a"), fee(d, -3, "b")])];
+    try {
+      await expect(run("chiudi_spesa_fissa", { controparte: "Servizio Prova", azione: "chiusa" })).rejects.toThrow(/indica `importo`/);
+      expect(await run("chiudi_spesa_fissa", { controparte: "Servizio Prova", importo: 20, azione: "chiusa" })).toMatchObject({ fatto: "spesa fissa chiusa", importo: 20 });
+      expect(Object.values(await listSubMarks())).toMatchObject([{ status: "chiuso", amount: 20 }]);
+      await run("chiudi_spesa_fissa", { controparte: "Servizio Prova", azione: "riapri" });
+      expect(await listSubMarks()).toEqual({});
+      await expect(run("chiudi_spesa_fissa", { controparte: "Mai Vista", azione: "chiusa" })).rejects.toThrow(/non trovata/);
+    } finally {
+      overview.moves = before;
+    }
   });
 
   it("conto manuale: nuovo saldo", async () => {

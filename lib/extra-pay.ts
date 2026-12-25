@@ -19,12 +19,11 @@ const dayGap = (a: number, b: number) => Math.min(Math.abs(a - b), 31 - Math.abs
 /** Giorni di distanza dal solito oltre i quali non è lo stipendio in anticipo per le feste. */
 const FAR = 7;
 
-/** Quanto è arrivato di mensilità in più in ogni mese dei conti (solo i mesi in cui c'è). */
-export function extraPayByPeriod(moves: Movement[], p: PeriodCfg = CALENDAR): Map<string, number> {
-  const out = new Map<string, number>();
+/** Gli accrediti che sono una mensilità in più, non lo stipendio del mese. */
+export function extraPays(moves: Movement[], p: PeriodCfg = CALENDAR): Movement[] {
+  const out: Movement[] = [];
   const add = (m: Movement) => {
-    const key = periodOf(m.date, p);
-    out.set(key, (out.get(key) ?? 0) + m.amount);
+    out.push(m);
   };
   const byPayer = new Map<string, Movement[]>();
   for (const m of [...moves].sort((a, b) => a.date.localeCompare(b.date))) {
@@ -54,6 +53,16 @@ export function extraPayByPeriod(moves: Movement[], p: PeriodCfg = CALENDAR): Ma
     // Il mese in corso, con lo stipendio che deve ancora arrivare: un accredito lontano dal solito giorno è quella in più
     const last = [...periods.values()].at(-1)!;
     if (periods.size > 3 && last.length === 1 && dayGap(dayOf(last[0]), usual) > FAR) add(last[0]);
+  }
+  return out;
+}
+
+/** Quanto è arrivato di mensilità in più in ogni mese dei conti (solo i mesi in cui c'è). */
+export function extraPayByPeriod(moves: Movement[], p: PeriodCfg = CALENDAR): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const m of extraPays(moves, p)) {
+    const key = periodOf(m.date, p);
+    out.set(key, (out.get(key) ?? 0) + m.amount);
   }
   return out;
 }
