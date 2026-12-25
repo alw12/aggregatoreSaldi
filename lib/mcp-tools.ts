@@ -492,7 +492,7 @@ export function buildTools(): Tool[] {
       run: async () => {
         const [o, goals] = await Promise.all([ctx.overview(), listGoals()]);
         const p = await ctx.period();
-        const avg = averageMonth(monthlyFlows(o.moves, p), periodOf(ctx.today, p));
+        const avg = averageMonth(monthlyFlows(o.moves, p), periodOf(ctx.today, p), true);
         const accounts = goalAccounts(o);
         const source = (l: (typeof goals)[number]["link"]) =>
           l.kind === "manual" ? "scritto a mano" : l.kind === "cash" ? "tutta la liquidità" : l.kind === "net" ? "patrimonio netto" : `conto: ${accounts.find((a) => a.id === l.id)?.name ?? "non più collegato"}`;

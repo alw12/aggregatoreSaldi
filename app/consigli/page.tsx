@@ -55,7 +55,7 @@ function facts(o: Overview, moves: Movement[]): Facts {
     overlaps,
     sameOnBrokers: instruments.filter((i) => i.brokers.length > 1).map((i) => i.name),
     brokers: new Set(o.holdings.map((h) => h.broker)).size,
-    flow: averageMonth(monthlyFlows(moves, overviewPeriod(o)), periodOf(todayRome(), overviewPeriod(o))),
+    flow: averageMonth(monthlyFlows(moves, overviewPeriod(o)), periodOf(todayRome(), overviewPeriod(o)), true),
   };
 }
 

@@ -1,5 +1,6 @@
 /** Classificazione e somme mensili dei movimenti: logica pura (testata in flows.test.ts). */
 
+import { extraPayByPeriod } from "./extra-pay";
 import { CALENDAR, periodOf, type PeriodCfg } from "./period";
 
 export type Kind = "in" | "out" | "invest" | "internal";
@@ -100,7 +101,7 @@ export function classifyMove(amount: number, party: string, counterIban: string 
  * `saved` = `invested`, `rate` = risparmio / entrate. `balance` è quanto sale o scende il conto:
  * entrate − uscite − risparmio (negativo = hai usato soldi che c'erano già).
  */
-export type MonthFlow = { month: string; income: number; spending: number; invested: number; saved: number; balance: number; rate: number | null; oneOff?: number };
+export type MonthFlow = { month: string; income: number; spending: number; invested: number; saved: number; balance: number; rate: number | null; oneOff?: number; /** Tredicesima o quattordicesima, già dentro income. */ extra?: number };
 
 /** Il giorno con cui un movimento conta nei mesi: per un bonifico a un tuo conto, quello in cui arriva. */
 export const flowDate = (m: Movement) => m.arrived ?? m.date;
@@ -120,6 +121,10 @@ export function monthlyFlows(moves: Movement[], p: PeriodCfg = CALENDAR): MonthF
     }
     map.set(key, f);
   }
+  for (const [key, extra] of extraPayByPeriod(moves, p)) {
+    const f = map.get(key);
+    if (f) f.extra = extra;
+  }
   return [...map.values()].map(withSaved).sort((a, b) => a.month.localeCompare(b.month));
 }
 
@@ -130,11 +135,22 @@ export function withSaved<T extends { income: number; spending: number; invested
 
 export type AverageMonth = { income: number; spending: number; saved: number; balance: number; months: number };
 
-/** Media sui mesi completi (escluso quello in corso e il primo, spesso parziale), senza le spese una tantum. */
-export function averageMonth(flows: MonthFlow[], currentMonth: string): AverageMonth | null {
+/**
+ * Media sui mesi completi (escluso quello in corso e il primo, spesso parziale), senza le spese una tantum.
+ * Con `usual` è il mese di sempre: le entrate senza mensilità in più, e il risparmio dei soli mesi in cui non
+ * ce n'erano (quello di dicembre viene quasi tutto dalla tredicesima e non si ripete).
+ */
+export function averageMonth(flows: MonthFlow[], currentMonth: string, usual = false): AverageMonth | null {
   const full = flows.filter((f) => f.month < currentMonth).slice(1).slice(-3);
   const use = (full.length ? full : flows.filter((f) => f.month < currentMonth).slice(-3)).map((f) => (f.oneOff ? { ...f, spending: f.spending - f.oneOff, balance: f.balance + f.oneOff } : f));
   if (!use.length) return null;
+  if (usual && use.some((f) => f.extra)) {
+    const mean = (l: MonthFlow[], f: (x: MonthFlow) => number) => l.reduce((s, x) => s + f(x), 0) / l.length;
+    const plain = use.filter((f) => !f.extra);
+    const income = mean(use, (f) => f.income - (f.extra ?? 0)), spending = mean(use, (f) => f.spending);
+    const saved = mean(plain.length ? plain : use, (f) => f.saved);
+    return { income, spending, saved, balance: income - spending - saved, months: use.length };
+  }
   const avg = (k: "income" | "spending" | "saved" | "balance") => use.reduce((s, f) => s + f[k], 0) / use.length;
   return { income: avg("income"), spending: avg("spending"), saved: avg("saved"), balance: avg("balance"), months: use.length };
 }

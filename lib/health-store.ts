@@ -16,7 +16,7 @@ const CFG = "saldi:health:weights";
 export function healthInput(o: Overview, today: string): HealthInput {
   const p = overviewPeriod(o);
   const rw = overviewRunway(o, today, p);
-  const avg = averageMonth(monthlyFlows(o.moves, p), periodOf(today, p));
+  const avg = averageMonth(monthlyFlows(o.moves, p), periodOf(today, p), true);
   const open = o.debts.filter((d) => d.amount > 0);
   const known = open.map((d) => ({ d, f: debtFigures(d, today, payoff) })).filter((x) => x.f.taeg !== null);
   const weight = (x: (typeof known)[number]) => x.f.capitalLeft ?? x.d.amount;

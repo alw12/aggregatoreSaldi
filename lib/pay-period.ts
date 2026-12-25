@@ -5,14 +5,13 @@
  */
 
 import { businessDay, daysBetween, shift } from "./bank-days";
+import { EXTRA_PAY } from "./extra-pay";
 import type { Movement } from "./flows";
 import { addMonths, periodCfg, plannedDay, type PeriodCfg } from "./period";
 import { isSalary, SALARY_RE } from "./salary";
 
 /** Quanti giorni prima o dopo il giorno previsto un accredito è ancora lo stipendio di quel mese. */
 const NEAR = 4;
-/** Le mensilità in più non aprono un mese. */
-const EXTRA_PAY = /tredicesim|quattordicesim|13[ªa^]|14[ªa^]|gratifica/i;
 
 /** Impostazione del budget più gli inizi veri dagli stipendi in `moves`. Vale solo con "il mese segue lo stipendio". */
 export function payPeriod(budget: Parameters<typeof periodCfg>[0], moves: Movement[]): PeriodCfg {
@@ -26,6 +25,7 @@ export function payPeriod(budget: Parameters<typeof periodCfg>[0], moves: Moveme
     const planned = plannedDay(key, p);
     const expected = businessDay(planned, -1);
     const from = shift(expected, -NEAR), to = shift(planned, NEAR);
+    // Le mensilità in più non aprono un mese
     const near = income.filter((m) => m.date >= from && m.date <= to && !EXTRA_PAY.test(`${m.party} ${m.info?.text ?? ""}`) && isSalary(m, moves));
     // Chi scrive "stipendio" nella causale vince su chi assomiglia soltanto a uno stipendio
     const named = near.filter((m) => SALARY_RE.test(`${m.party} ${m.info?.text ?? ""}`));
