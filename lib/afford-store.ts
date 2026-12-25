@@ -38,7 +38,7 @@ export async function checkPurchase(purchase: Purchase, o: Overview, today: stri
       const current = goalCurrent(goal, o);
       return current === null ? [] : [{ goal, current }];
     }),
-    avgSaved: averageMonth(monthlyFlows(o.moves, per), periodOf(today, per))?.saved ?? null,
+    avgSaved: averageMonth(monthlyFlows(o.moves, per), periodOf(today, per), true)?.saved ?? null,
   });
   return { result, category, accountName: view.accountName };
 }

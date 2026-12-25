@@ -56,7 +56,7 @@ export default async function GoalsPage({ searchParams }: PageProps<"/obiettivi"
     }
   }
   const per = o ? overviewPeriod(o) : undefined;
-  const avg = o ? averageMonth(monthlyFlows(moves, per), periodOf(today, per)) : null;
+  const avg = o ? averageMonth(monthlyFlows(moves, per), periodOf(today, per), true) : null;
   const accounts = o ? goalAccounts(o) : [];
   const editing = editId ? goals.find((g) => g.id === editId) ?? null : null;
   // In testa: quanto hai messo da parte in tutto, su quanto ti serve, e quanti sono in ritardo

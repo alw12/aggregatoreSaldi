@@ -1,5 +1,6 @@
 /** Budget, obiettivo di risparmio, previsione del mese e spese ricorrenti: logica pura (testata in budget.test.ts). */
 
+import { extraPayByPeriod } from "./extra-pay";
 import { isSalary } from "./salary";
 import { flowDate, type Movement } from "./flows";
 import { CATEGORIES, categorize, type CategoryKey, type CatOpts } from "./categories";
@@ -64,7 +65,8 @@ export type Forecast = {
 /**
  * Come finisce il mese. Uscite: quelle fatte finora più quelle che negli ultimi mesi interi sono
  * arrivate dopo questo giorno del mese (affitto il 1°, carta il 15… contano al loro posto).
- * Entrate: almeno la media dei mesi interi, così lo stipendio non ancora arrivato conta.
+ * Entrate: almeno la media dei mesi interi, così lo stipendio non ancora arrivato conta. Tredicesima e
+ * quattordicesima restano fuori dalla media (e con loro il risparmio di quei mesi): contano solo quando arrivano.
  */
 export function forecastMonth(moves: Movement[], today: string, p: PeriodCfg = CALENDAR, planned: { amount: number }[] = []): Forecast {
   const month = periodOf(today, p);
@@ -85,11 +87,15 @@ export function forecastMonth(moves: Movement[], today: string, p: PeriodCfg = C
   };
   const now = sums(month, d);
   const avg = (f: (ym: string) => number) => (full.length ? full.reduce((s, ym) => s + f(ym), 0) / full.length : 0);
-  const avgIncome = avg((ym) => sums(ym, Infinity).income);
+  const extra = extraPayByPeriod(moves.filter((m) => m.date <= today), p);
+  const avgIncome = avg((ym) => sums(ym, Infinity).income - (extra.get(ym) ?? 0));
   const restSpending = avg((ym) => sums(ym, Infinity, true).spending - sums(ym, Math.min(d, periodDays(ym, p)), true).spending);
   // Come per le uscite: i soldi che di solito metti da parte dopo questo giorno del mese
-  const restInvested = avg((ym) => sums(ym, Infinity).invested - sums(ym, Math.min(d, periodDays(ym, p))).invested);
-  const income = { sofar: now.income, expected: Math.max(now.income, avgIncome) };
+  const plain = full.filter((ym) => !extra.has(ym));
+  const usual = plain.length ? plain : full;
+  const restInvested = usual.reduce((s, ym) => s + sums(ym, Infinity).invested - sums(ym, Math.min(d, periodDays(ym, p))).invested, 0) / (usual.length || 1);
+  const extraNow = extra.get(month) ?? 0;
+  const income = { sofar: now.income, expected: Math.max(now.income - extraNow, avgIncome) + extraNow };
   // Le spese programmate (un regalo, il bollo) si aggiungono: nei mesi passati di solito non c'erano
   const plannedSum = planned.reduce((t, x) => t + x.amount, 0);
   const spending = { sofar: now.spending, expected: now.spending + Math.max(0, restSpending) + plannedSum };
