@@ -21,6 +21,9 @@ import type { GoalLink } from "./goals";
 import { getCredit, newCredit, removeCredit, saveCredit } from "./credit-store";
 import type { CreditPayment } from "./credits";
 import { getBudget, saveBudget } from "./budget-store";
+import { listSubMarks, setSubMark } from "./extras-store";
+import { closedKey } from "./sub-reminders";
+import { subscriptions } from "./subscriptions";
 import { endTrip, startTrip, tagTripSpends } from "./trip-store";
 
 /**
@@ -47,7 +50,7 @@ export async function setWriteEnabled(on: boolean): Promise<void> {
 export const READ_ONLY_NOTE = "Tutti gli strumenti sono in sola lettura: l'utente ha spento le modifiche da Claude nella pagina Claude di Saldi.";
 
 export const WRITE_INSTRUCTIONS = [
-  "Puoi anche cambiare i dati di Saldi (mai spostare soldi né leggere le banche): `aggiungi_movimento`, `elimina_movimento`, `etichetta_movimento`, `categoria_controparte`, `aggiorna_conto_manuale`, `salva_scadenza`, `chiudi_scadenza`, `salva_obiettivo`, `elimina_obiettivo`, `registra_credito`, `aggiorna_credito`, `imposta_tetto_budget`, `viaggio`.",
+  "Puoi anche cambiare i dati di Saldi (mai spostare soldi né leggere le banche): `aggiungi_movimento`, `elimina_movimento`, `etichetta_movimento`, `categoria_controparte`, `aggiorna_conto_manuale`, `salva_scadenza`, `chiudi_scadenza`, `chiudi_spesa_fissa`, `salva_obiettivo`, `elimina_obiettivo`, `registra_credito`, `aggiorna_credito`, `imposta_tetto_budget`, `viaggio`.",
   "Gli `id` da passare li danno gli strumenti di lettura (`movimenti`, `conti`, `scadenze`, `obiettivi`, `crediti_persone`). Cambia qualcosa solo se l'utente lo chiede, e dopo digli in breve cosa hai cambiato.",
   "`aggiungi_movimento` è per le spese e le entrate che nessuna banca collegata leggerà (contanti, conti manuali): quelle dei conti collegati arrivano da sole, scriverle a mano le conterebbe due volte.",
 ].join(" ");
@@ -369,6 +372,44 @@ export function buildWriteTools(): Tool[] {
         if (next) await saveDeadline({ ...d, date: next, updatedAt: new Date().toISOString() });
         else await removeDeadline(d.id);
         return { fatto: "scadenza segnata come fatta", cosa: d.name, prossima: next };
+      },
+    },
+    {
+      name: "chiudi_spesa_fissa",
+      title: "Chiudi una spesa fissa",
+      write: "change",
+      description:
+        "Toglie una spesa da abbonamenti, budget e previsioni. `chiusa`: non parte più (disdetta o passata all'annuale; se addebita ancora torna da sola). `non_fissa`: non è una spesa fissa. `riapri`: la rimette. Non disdice niente presso il fornitore. `controparte` e `importo` vengono da `spese_ricorrenti`; l'importo serve se la stessa controparte ha più spese.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          controparte: { type: "string", description: "Nome come in `spese_ricorrenti` (o in `tolte_dall_elenco` per riaprire)" },
+          importo: { type: "number", description: "Importo della spesa, per distinguerla da altre della stessa controparte", minimum: 0 },
+          azione: { type: "string", description: "chiusa, non_fissa o riapri", enum: ["chiusa", "non_fissa", "riapri"] },
+        },
+        required: ["controparte", "azione"],
+        additionalProperties: false,
+      },
+      run: async (args) => {
+        const wanted = partyKey(str(args.controparte) ?? "");
+        const amount = num(args.importo);
+        const same = (party: string, value?: number) => !!wanted && (partyKey(party) === wanted || partyKey(displayParty(party)) === wanted) && (amount === undefined || value === undefined || Math.abs(value - amount) < 0.01);
+        if (args.azione === "riapri") {
+          const hits = Object.entries(await listSubMarks()).filter(([k, m]) => /^(chiuso|escluso)\|/.test(k) && same(m.party ?? "", m.amount));
+          if (!hits.length) throw new Error("Nessuna spesa chiusa con quel nome: guarda `tolte_dall_elenco` in `spese_ricorrenti`.");
+          if (hits.length > 1) throw new Error("Più spese chiuse con quel nome: indica anche `importo`.");
+          await setSubMark(hits[0][0], null);
+          return { fatto: "spesa fissa rimessa in elenco", controparte: displayParty(hits[0][1].party ?? "") };
+        }
+        const o = await ctx.overview();
+        await listCustomCategories();
+        const hits = subscriptions(o.moves, todayRome(), catOptsOf(o)).items.filter((x) => same(x.party, x.amount));
+        if (!hits.length) throw new Error("Spesa fissa non trovata: prendi nome e importo da `spese_ricorrenti`.");
+        if (hits.length > 1) throw new Error(`Più spese con quel nome: indica \`importo\` (${hits.map((x) => r2(x.amount)).join(", ")}).`);
+        const [x] = hits;
+        const status = args.azione === "chiusa" ? "chiuso" : "escluso";
+        await setSubMark(closedKey(x, status), { status, remindDays: 0, at: new Date().toISOString(), party: x.party.slice(0, 120), ...(status === "chiuso" ? { amount: x.amount } : {}) });
+        return { fatto: status === "chiuso" ? "spesa fissa chiusa" : "tolta dalle spese fisse", controparte: displayParty(x.party), importo: r2(x.amount) };
       },
     },
     {

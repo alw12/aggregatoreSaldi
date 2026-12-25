@@ -16,6 +16,7 @@
  *   pesante (il 25° e il 75° percentile delle settimane degli ultimi 90 giorni).
  */
 
+import { extraPays } from "./extra-pay";
 import type { Movement } from "./flows";
 import type { CatOpts } from "./categories";
 import { recurringIncome, recurringSaving, recurringSpending } from "./budget";
@@ -126,7 +127,10 @@ function monthly(first: string, today: string, end: string, every = 1, day = Num
 function salaryEvents(moves: Movement[], today: string, end: string, net: number | null): { events: ForecastEvent[]; info: BalanceForecast["salary"] } {
   const since = shiftDay(today, -190);
   const pays = moves.filter((m) => m.date <= today && !m.info?.pending && isSalary(m, moves));
-  const recent = pays.filter((m) => m.date >= since);
+  // Le mensilità in più già arrivate: non spostano la data dello stipendio e non si aspettano una seconda volta
+  const extras = extraPays(moves.filter((m) => m.date <= today));
+  const extraIds = new Set(extras.map((m) => m.id));
+  const recent = pays.filter((m) => m.date >= since && !extraIds.has(m.id));
   if (!recent.length) return { events: [], info: null };
   const byMonth = new Map<string, number>();
   for (const m of pays) byMonth.set(m.date.slice(0, 7), (byMonth.get(m.date.slice(0, 7)) ?? 0) + m.amount);
@@ -141,7 +145,8 @@ function salaryEvents(moves: Movement[], today: string, end: string, net: number
     if (date > today) {
       const ym = date.slice(0, 7);
       const lastYear = byMonth.get(addMonth(ym, -12)) ?? 0;
-      const extra = lastYear > usual * 1.3 ? r2(lastYear - usual) : 0;
+      const arrived = extras.some((m) => m.date.slice(0, 7) === ym);
+      const extra = !arrived && lastYear > usual * 1.3 ? r2(lastYear - usual) : 0;
       const m = Number(ym.slice(5));
       const name = m === 12 ? "tredicesima" : m >= 6 && m <= 7 ? "quattordicesima" : "mensilità in più";
       events.push({ date, label: extra ? `Stipendio e ${name}` : "Stipendio", amount: r2(usual + extra), kind: "stipendio" });

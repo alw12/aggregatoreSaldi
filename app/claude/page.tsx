@@ -39,6 +39,7 @@ const TOOL_LABELS: Record<string, string> = {
   aggiorna_conto_manuale: "Saldo di un conto manuale",
   salva_scadenza: "Scadenza salvata",
   chiudi_scadenza: "Scadenza fatta o eliminata",
+  chiudi_spesa_fissa: "Spesa fissa chiusa o riaperta",
   salva_obiettivo: "Obiettivo salvato",
   elimina_obiettivo: "Obiettivo eliminato",
   registra_credito: "Credito registrato",
